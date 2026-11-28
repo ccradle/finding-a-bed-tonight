@@ -266,6 +266,8 @@ ROLLBACK (after smoke-gate window, beyond shell-session):
 
 ### #4 JWT secret per-tenant kid-rotation (already supported, never exercised)
 
+> **CORRECTION 2026-11-28 (issue #199 assessment; code-verified):** the procedure below does **not** rotate a key today. `KeyDerivationService.deriveJwtSigningKey(tenantId)` derives the per-tenant signing key from the master KEK + tenant id + purpose only — `generation` is not an input — and `JwtService.validateNew` re-derives the same way from the kid-resolved tenant. Bumping the generation mints a new `kid` that resolves to the **identical key**; old-kid tokens keep validating indefinitely because `resolveKid` does not check `active`/`rotated_at` (the read-path rule below is not implemented). What the schema provides today is key *identification* and revocation, not rotation. Real rotation of tenant signing keys = master-KEK rotation (§7 item 16, #200) plus generation-aware derivation + the grace rule on the read path (tracked as the #199 follow-up issue). Keep this section as the target design; do not execute it as a rotation until that lands. The exposed `FABT_JWT_SECRET` env value is handled separately as a plain env rotation (`rotate-jwt-env-secret.md`): it feeds only the legacy no-kid path, which no prod token uses.
+
 ```
 PREREQUISITES: psql access, knowledge of kid-keyed JWT validation.
 GLOSSARY: kid = key-id JWT header field; tenant_key_material partial-unique on
@@ -495,6 +497,8 @@ The encryption-key envelope round-trip drill cannot ship until the dual-key enve
 
 ### §6.4 — Step 8.11: JWT-secret per-tenant kid-rotation drill (HIGHEST VALUE)
 
+> **CORRECTION 2026-11-28:** as written, this drill passes without proving a rotation — the new kid resolves to the same HKDF key (see §4 #4 correction). It stays deferred until generation-aware derivation + the read-path grace rule ship (#199 follow-up / #200), at which point steps 5-6 must ALSO assert that the old-kid token is **rejected after** the grace window. The env-secret rotation drill is **Step 8.10** (`rotate-jwt-env-secret.md`), which asserts tokens minted before and after the env rotation both still validate via the kid path and that the legacy-validate counter stays at zero.
+
 Retires the "code supports it but never exercised end-to-end" risk. Schema verified 2026-05-22 against prod: `tenant_key_material` PK `(tenant_id, generation)`, partial unique `(tenant_id) WHERE active=true`, check constraint `active ↔ rotated_at IS NULL`. RLS-protected — drill MUST set `fabt.current_tenant_id` before mutations.
 
 ```bash
@@ -576,8 +580,8 @@ Once `FABT_ENCRYPTION_KEY_PREVIOUS` envelope wiring + kid back-fill migration la
 | 9 | Author `rotate-oci-svc-principal.md` (no rehearsal — vendor-console; documents the `systemd-network:systemd-journal` ownership constraint AND the two-key-active detection step per Marcus v3.2) | 2 hr | Rollback addresses the sudo / docker-stop / file-replace sequence. |
 | 10 | Author `rotate-grafana-admin.md` + add Step 8.x drill | 2 hr | Drill green. |
 | 11 | Author `rotate-cloudflare-token.md` + `rotate-github-pat.md` | 2 hr | Both reference vendor-console; no drill required. |
-| 12 | Add Step 8.11 JWT per-tenant kid-rotation drill (schema-grounded, includes Marcus v3.2 audit-emit + `rotated_at < now() - grace_window` read-path assertion) | 3 hr | Drill green for 2 consecutive runs; uses real per-tenant SQL with RLS context; positive control for grace-window expiry. |
-| 13 | Author `rotate-jwt-secret.md` + dry-run on prod-demo | 4 hr | Authorize prod rotation ONLY after drill green for 2 consecutive runs AND dry-run successful AND read-path correctness fix shipped. |
+| 12 | ⏸ BLOCKED by #210 (generation is not an input to the per-tenant key derivation; the drill would pass without rotating anything — see §4 #4 correction) — Add Step 8.11 JWT per-tenant kid-rotation drill (schema-grounded, includes Marcus v3.2 audit-emit + `rotated_at < now() - grace_window` read-path assertion) | 3 hr | Drill green for 2 consecutive runs; uses real per-tenant SQL with RLS context; positive control for grace-window expiry. |
+| 13 | ⏸ BLOCKED by #210 / #200 — Author `rotate-jwt-secret.md` + dry-run on prod-demo | 4 hr | Authorize prod rotation ONLY after drill green for 2 consecutive runs AND dry-run successful AND read-path correctness fix shipped. |
 | 14 | Calendar entries for Tier 0 cadences (operator calendar + repository CALENDAR.md) | 30 min | Forcing function. |
 | 15 | OpenSpec change: `platform-jwt-key-rotation-tooling` (admin endpoint + flip job + Step 8.12 drill + `SERIALIZABLE` transaction wrap + audit-emit-on-every-flip per Marcus v3.2). **Note:** kid emission already in schema; only mint tooling needed. | 1-2 d | Tier 2 deliverable. |
 | 16 | OpenSpec change: `master-kek-dual-key-accept` (envelope + kid back-fill migration + Step 8.13 drill — pilot on TOTP path first; **AEAD construction MUST cover kid in associated data per Marcus v3.2 CRITICAL**) | 2-3 d spec + 2-3 wk impl (back-fill is the bulk) | Tier 3 deliverable; AEAD assertion is a spec-level requirement, not implementation detail. |
@@ -586,6 +590,7 @@ Once `FABT_ENCRYPTION_KEY_PREVIOUS` envelope wiring + kid back-fill migration la
 | 19 | **Prometheus alert: backup-destruction-staleness (Marcus v3.2 CRITICAL)** — fires when any `~/fabt-secrets/*.pre-*` file is older than 72h. Catches the §0 bypass-clause hygiene rule when the operator forgets to `shred`. | 2 hr | Alert wired; rule tested by leaving a stale backup in rehearsal env. |
 | 20 | ✅ 2026-11-28 — **CODEOWNERS / branch-protection for `scripts/deploy-rehearsal.sh` (Marcus v3.2 SIGNIFICANT)** — adds the script to a CODEOWNERS allow-list so GitHub flags any change to the rehearsal harness. Interim until second operator exists. | 30 min | `.github/CODEOWNERS` updated; PR-time review enforced. |
 | 21 | **Audit emit for rotations** — §4 procedures assume `SMTP_PASSWORD_ROTATED` / `DB_ROLE_ROTATED` / `DB_ROLE_ROTATION_ROLLED_BACK` audit events; as of v0.57.5 only `PLATFORM_KEY_ROTATED` exists in `AuditEventType`. Add the events + an operator-invocable emit path (platform-admin endpoint or CLI). Until then the ledger is the record (noted in `rotate-smtp-password.md` §4.4). | 3 hr | Events in `AuditEventType`; emit path covered by an IT; runbooks updated to call it. |
+| 22 | **`FABT_JWT_SECRET` env rotation** (issue #199) — legacy no-kid path only; `scripts/rotate-env-secret.sh` + rehearsal Step 8.10 (asserts pre/post-rotation tokens validate, legacy counter stays 0) + `rotate-jwt-env-secret.md`. Closes the 2026-05-05 exposure for this value. | 1 hr | Step 8.10 green; prod run recorded in the ledger. |
 
 Items 0-5 ship the first rotation under the new policy in ~5 hr (added item 4 ledger setup per Marcus v3.2 sequencing). Full Tier 0 set lands across items 6-14 in ~12 hr plus calendar entries. Marcus v3.2 hardening items 18-20 add ~5.5 hr.
 

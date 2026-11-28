@@ -664,6 +664,117 @@ fi
 
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 8.10: FABT_JWT_SECRET env-rotation drill (issue #199) ─────────────────
+# FABT_JWT_SECRET feeds ONLY the legacy no-kid JWT path; every prod token carries a
+# kid (per-tenant HKDF key from the master KEK). Rotating the env value must
+# therefore be invisible to token validation. This drill proves exactly that:
+#   (1) a token minted BEFORE the rotation still validates after the backend
+#       recreate, (2) a token minted AFTER validates, (3) the legacy-validate
+#       counter stays absent/zero, (4) --restore-from returns the env file
+#       byte-identical and the backend comes back. Values are never printed.
+log "=== Step 8.10: FABT_JWT_SECRET env-rotation drill (issue #199) ==="
+
+[[ "$ENV_FILE" == *.rehearsal ]] \
+    || fail "STEP_8.10_GUARD" "drill REFUSES to run against non-rehearsal env: $ENV_FILE"
+
+jwt_drill_wait_backend() {  # $1 label
+    local i
+    for i in $(seq 1 60); do
+        if curl -sf "http://localhost:19091/actuator/health" 2>/dev/null | grep -q '"status":"UP"'; then
+            ok "  backend UP after $1 (${i}x3s)"; return 0
+        fi
+        sleep 3
+    done
+    docker logs --tail 300 "$BACKEND_CONTAINER" > "$ARTIFACT_DIR/step-8.10-backend-$1.log" 2>&1 || true
+    warn "  backend log captured: $ARTIFACT_DIR/step-8.10-backend-$1.log"
+    return 1
+}
+jwt_drill_login() {  # prints an access token (dev seed user; token is a rehearsal artifact, not a secret)
+    curl -sS -X POST http://localhost:18080/api/v1/auth/login -H 'Content-Type: application/json' \
+        -d '{"tenantSlug":"dev-coc","email":"outreach@dev.fabt.org","password":"admin123"}' | jq -r '.accessToken // empty'
+}
+jwt_drill_probe() {  # $1 token -> HTTP code of an authenticated DB-backed read
+    curl -sS -o /dev/null -w '%{http_code}' http://localhost:18080/api/v1/shelters -H "Authorization: Bearer $1"
+}
+jwt_drill_legacy_count() {  # value of the legacy-validate counter, or "absent"
+    curl -sf http://localhost:19091/actuator/prometheus 2>/dev/null | awk '/^fabt_security_legacy_jwt_validate_count_total/ {print $2; f=1} END {if(!f) print "absent"}' | head -1
+}
+
+if [[ $FAIL -eq 0 ]]; then
+    JWT_DRILL_SCRIPT="$REPO_ROOT/scripts/rotate-env-secret.sh"
+    [[ -x "$JWT_DRILL_SCRIPT" ]] || chmod +x "$JWT_DRILL_SCRIPT"
+    JWT_DRILL_BACKUP_PRE="$ENV_FILE.pre-jwt-drill-$$"
+    cp "$ENV_FILE" "$JWT_DRILL_BACKUP_PRE"
+    trap "mv -f '$JWT_DRILL_BACKUP_PRE' '$ENV_FILE' 2>/dev/null || true; cleanup" EXIT
+    JWT_OLD_TOKEN="$(jwt_drill_login)"
+    [[ -n "$JWT_OLD_TOKEN" ]] || fail "STEP_8.10_LOGIN" "could not mint a pre-rotation token"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    JWT_OLD_KID="$(echo "$JWT_OLD_TOKEN" | cut -d. -f1 | tr '_-' '/+' | awk '{l=length($0);p=(4-l%4)%4;printf "%s",$0;for(i=0;i<p;i++)printf "="}' | base64 -d 2>/dev/null | jq -r '.kid // empty')"
+    [[ -n "$JWT_OLD_KID" ]] && ok "  pre-rotation token carries a kid (per-tenant key path)" \
+        || fail "STEP_8.10_KID" "pre-rotation token has no kid header — legacy path in use; env rotation would invalidate sessions"
+    log "  legacy-validate counter before: $(jwt_drill_legacy_count)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    if "$JWT_DRILL_SCRIPT" --var FABT_JWT_SECRET --env-file "$ENV_FILE" --length 64 >>"$ARTIFACT_DIR/step-8.10.log" 2>&1; then
+        JWT_DRILL_BACKUP="$(ls -t "$ENV_FILE".pre-fabt_jwt_secret-* | head -1)"
+        set -a; source "$ENV_FILE"; set +a   # compose: shell env beats --env-file
+        ok "  FABT_JWT_SECRET rotated in env file (value never printed)"
+    else
+        fail "STEP_8.10_ROTATE" "rotate-env-secret.sh failed — see $ARTIFACT_DIR/step-8.10.log"
+    fi
+fi
+if [[ $FAIL -eq 0 ]]; then
+    rehearsal_compose up -d --force-recreate backend >>"$ARTIFACT_DIR/step-8.10.log" 2>&1 \
+        || fail "STEP_8.10_RECREATE" "backend recreate failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    jwt_drill_wait_backend "rotation" || fail "STEP_8.10_HEALTH" "backend not UP within 180s after env rotation"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    code_old="$(jwt_drill_probe "$JWT_OLD_TOKEN")"
+    [[ "$code_old" == "200" ]] && ok "  token minted BEFORE rotation still validates (HTTP $code_old) — kid path unaffected" \
+        || fail "STEP_8.10_OLD_TOKEN" "pre-rotation token no longer validates (HTTP $code_old)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    JWT_NEW_TOKEN="$(jwt_drill_login)"; code_new="$(jwt_drill_probe "$JWT_NEW_TOKEN")"
+    [[ "$code_new" == "200" ]] && ok "  token minted AFTER rotation validates (HTTP $code_new)" \
+        || fail "STEP_8.10_NEW_TOKEN" "post-rotation token rejected (HTTP $code_new)"
+    lc="$(jwt_drill_legacy_count)"
+    [[ "$lc" == "absent" || "$lc" == "0" || "$lc" == "0.0" ]] && ok "  legacy-validate counter after: $lc (no token used the env secret)" \
+        || fail "STEP_8.10_LEGACY" "legacy JWT path was exercised (counter=$lc)"
+fi
+# Rollback leg
+if [[ $FAIL -eq 0 ]]; then
+    "$JWT_DRILL_SCRIPT" --var FABT_JWT_SECRET --env-file "$ENV_FILE" --restore-from "$JWT_DRILL_BACKUP" >>"$ARTIFACT_DIR/step-8.10.log" 2>&1 \
+        && { set -a; source "$ENV_FILE"; set +a; ok "  env file restored via --restore-from"; } \
+        || fail "STEP_8.10_RESTORE" "restore failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    cmp -s "$JWT_DRILL_BACKUP_PRE" "$ENV_FILE" && ok "  env file byte-identical to pre-drill state (M1 invariant)" \
+        || fail "STEP_8.10_ENV_RESTORE" "env file differs from pre-drill state after rollback"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    rehearsal_compose up -d --force-recreate backend >>"$ARTIFACT_DIR/step-8.10.log" 2>&1 || fail "STEP_8.10_RECREATE2" "recreate after rollback failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    jwt_drill_wait_backend "rollback" || fail "STEP_8.10_HEALTH2" "backend not UP after rollback"
+fi
+# Always leave the env file as it was; shred the drill's credential-bearing backup.
+if [[ -f "$JWT_DRILL_BACKUP_PRE" ]]; then
+    cmp -s "$JWT_DRILL_BACKUP_PRE" "$ENV_FILE" || { cp "$JWT_DRILL_BACKUP_PRE" "$ENV_FILE"; warn "  env file restored from pre-drill backup (failure path)"; }
+    set -a; source "$ENV_FILE"; set +a
+    rm -f "$JWT_DRILL_BACKUP_PRE"
+fi
+for f in "$ENV_FILE".pre-fabt_jwt_secret-*; do [[ -f "$f" ]] && { shred -u -n 1 "$f" 2>/dev/null || rm -f "$f"; }; done
+trap cleanup EXIT
+unset JWT_OLD_TOKEN JWT_NEW_TOKEN
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.10: FABT_JWT_SECRET env-rotation drill PASSED (rotate + rollback; sessions unaffected)"
+fi
+
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
 # ── Step 9: Synthetic alert routing (catches v0.49 issue #3 — template errors) ─
 log "=== Step 9: Synthetic alert routing ==="
 # amtool is bundled in the alertmanager image — no Windows install needed
