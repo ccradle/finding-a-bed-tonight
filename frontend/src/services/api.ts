@@ -79,7 +79,7 @@ async function request<T>(
   method: string,
   path: string,
   body?: unknown,
-  options?: { headers?: Record<string, string>; isFormData?: boolean }
+  options?: { headers?: Record<string, string>; isFormData?: boolean; cache?: RequestCache }
 ): Promise<T> {
   const url = path.startsWith('http') ? path : `${BASE_URL}${path}`;
 
@@ -96,6 +96,9 @@ async function request<T>(
     method,
     headers,
   };
+  if (options?.cache) {
+    fetchOptions.cache = options.cache;
+  }
 
   if (body !== undefined) {
     if (options?.isFormData) {
@@ -159,8 +162,8 @@ async function request<T>(
 }
 
 export const api = {
-  get<T>(path: string, headers?: Record<string, string>): Promise<T> {
-    return request<T>('GET', path, undefined, { headers });
+  get<T>(path: string, headers?: Record<string, string>, cache?: RequestCache): Promise<T> {
+    return request<T>('GET', path, undefined, { headers, cache });
   },
 
   post<T>(path: string, body?: unknown, options?: { headers?: Record<string, string>; isFormData?: boolean }): Promise<T> {

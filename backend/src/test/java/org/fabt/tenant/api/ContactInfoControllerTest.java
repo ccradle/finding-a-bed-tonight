@@ -151,7 +151,7 @@ class ContactInfoControllerTest extends BaseIntegrationTest {
 
     @Test
     @Order(1)
-    @DisplayName("Unauthed has Cache-Control: public + ETag, no Vary")
+    @DisplayName("Unauthed has Cache-Control: public + ETag + Vary: Authorization")
     void unauthedCacheHeaders() {
         ResponseEntity<Map<String, Object>> response = get(null, null);
 
@@ -165,17 +165,18 @@ class ContactInfoControllerTest extends BaseIntegrationTest {
         assertThat(response.getHeaders().getETag())
                 .as("ETag MUST be set so 304 conditional GET works")
                 .isNotBlank();
-        // The Spring CorsFilter contributes its own Vary entries
-        // (Origin, Access-Control-Request-*) on every response. Those are
-        // necessary for correct CORS-aware caching and unrelated to our
-        // auth-state Vary policy. Assert the more precise invariant: the
-        // controller MUST NOT add Authorization to the Vary list for unauthed
-        // responses — that would unnecessarily fragment shared-cache hits.
+        // v0.57.5 hotfix: the anonymous response MUST carry Vary: Authorization.
+        // The representation varies by Authorization (tenant block present only
+        // when authenticated). Without it, a browser that cached the anonymous
+        // body on the login page reused it for the SPA's authenticated request
+        // and the DV-policy mailto gate stayed off — observed on prod
+        // 2026-11-28. (Spring CorsFilter adds Origin/Access-Control-Request-*
+        // Vary entries too; we assert only our invariant.)
         assertThat(response.getHeaders().getVary().stream()
                         .map(String::toLowerCase).toList())
-                .as("Unauthed response MUST NOT carry Vary: Authorization "
-                        + "(unnecessary fragmentation of shared-cache hits)")
-                .doesNotContain("authorization");
+                .as("Unauthed response MUST carry Vary: Authorization so a cached "
+                        + "anonymous body is never reused for an authenticated request")
+                .contains("authorization");
     }
 
     @Test

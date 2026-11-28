@@ -78,6 +78,12 @@ jobs:
           # has a runtime guard rejecting this key under the prod profile, so
           # it cannot leak to production. Source: SecretEncryptionService.java:42.
           FABT_ENCRYPTION_KEY: s4FgjCrVQONb65lQmfYHyuvC7AL2VnkVufwB9ZihvlA=
+          # Platform contact email. On DV-policy tenants tenant.email is
+          # suppressed on read (ContactInfoController), so the Report-a-Problem
+          # mailto gate resolves ONLY through this value. Without it the real-
+          # flow DV-gate test (feedback-link-discipline §6.4) cannot pass and
+          # the gate is untestable in CI. CI-only placeholder address.
+          FABT_PLATFORM_CONTACT_EMAIL: ci-contact@example.test
           # CI-ONLY encryption key for SecretEncryptionService.
           # DO NOT use this key in production — generate a unique key with:
           #   openssl rand -base64 32
@@ -206,6 +212,12 @@ jobs:
           # has a runtime guard rejecting this key under the prod profile, so
           # it cannot leak to production. Source: SecretEncryptionService.java:42.
           FABT_ENCRYPTION_KEY: s4FgjCrVQONb65lQmfYHyuvC7AL2VnkVufwB9ZihvlA=
+          # Platform contact email. On DV-policy tenants tenant.email is
+          # suppressed on read (ContactInfoController), so the Report-a-Problem
+          # mailto gate resolves ONLY through this value. Without it the real-
+          # flow DV-gate test (feedback-link-discipline §6.4) cannot pass and
+          # the gate is untestable in CI. CI-only placeholder address.
+          FABT_PLATFORM_CONTACT_EMAIL: ci-contact@example.test
 
       - name: Wait for backend readiness
         run: |
@@ -359,6 +371,12 @@ jobs:
           # has a runtime guard rejecting this key under the prod profile, so
           # it cannot leak to production. Source: SecretEncryptionService.java:42.
           FABT_ENCRYPTION_KEY: s4FgjCrVQONb65lQmfYHyuvC7AL2VnkVufwB9ZihvlA=
+          # Platform contact email. On DV-policy tenants tenant.email is
+          # suppressed on read (ContactInfoController), so the Report-a-Problem
+          # mailto gate resolves ONLY through this value. Without it the real-
+          # flow DV-gate test (feedback-link-discipline §6.4) cannot pass and
+          # the gate is untestable in CI. CI-only placeholder address.
+          FABT_PLATFORM_CONTACT_EMAIL: ci-contact@example.test
           # Test-only TOTP encryption key (NOT the dev-start.sh key, NOT the production key)
           FABT_TOTP_ENCRYPTION_KEY: dGVzdC1vbmx5LXRvdHAtZW5jcnlwdGlvbi1rZXktMzI=
 

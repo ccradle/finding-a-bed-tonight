@@ -55,10 +55,17 @@ import java.time.Duration;
  *
  * <p><b>Cache headers split by auth state (§4.3 / B1):</b>
  * <ul>
- *   <li>Unauthed 200: {@code Cache-Control: public, max-age=3600} + ETag.
- *       NO {@code Vary: Authorization} — the response does not vary by
- *       Authorization for anonymous callers, and adding Vary would
- *       fragment shared-cache hits unnecessarily.</li>
+ *   <li>Unauthed 200: {@code Cache-Control: public, max-age=3600} + ETag
+ *       + {@code Vary: Authorization}. The Vary is REQUIRED (v0.57.5 hotfix):
+ *       the representation of this URL does vary by Authorization — anonymous
+ *       callers get no {@code tenant} block, authenticated callers do. Without
+ *       Vary on the anonymous response, a browser that fetched it on the login
+ *       page reuses it for the SPA's post-login request (same URL; the cache
+ *       key ignores the Authorization header unless Vary names it) and the
+ *       DV-policy mailto gate silently stays off for up to max-age. Observed
+ *       on prod 2026-11-28 with a CDP cache-disabled control experiment.
+ *       Shared-cache fragmentation is a non-issue: Cloudflare reports this
+ *       endpoint as DYNAMIC.</li>
  *   <li>Authed 200: {@code Cache-Control: private, max-age=3600} +
  *       {@code Vary: Authorization} + ETag. {@code private} keeps tenant-
  *       varying responses out of shared caches; {@code Vary: Authorization}
@@ -145,8 +152,11 @@ public class ContactInfoController {
             headers.setCacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate());
             headers.setVary(java.util.List.of(HttpHeaders.AUTHORIZATION));
         } else {
-            // public + no Vary: anonymous response is cacheable across users.
+            // public + Vary: Authorization. Anonymous body is cacheable across
+            // users, but the cache entry must not be reused for an
+            // authenticated request to the same URL (see class javadoc).
             headers.setCacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic());
+            headers.setVary(java.util.List.of(HttpHeaders.AUTHORIZATION));
         }
 
         if (ifNoneMatchHits) {
