@@ -114,6 +114,25 @@ jobs:
         working-directory: e2e/karate
         run: mvn test -Dtest="KarateRunnerTest" -Dkarate.options="classpath:features/dv-access" --batch-mode --no-transfer-progress
 
+      # Diagnostic: without this, a canary failure leaves only the surefire
+      # assertion line in the job log (no response bodies). Mirrors the
+      # e2e-tests job's upload so a failing scenario is readable in one pass.
+      - name: Upload Karate report (canary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: karate-report-canary
+          path: e2e/karate/target/karate-reports/
+          if-no-files-found: ignore
+
+      - name: Upload backend log (canary)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-log-canary
+          path: logs/backend.log
+          if-no-files-found: ignore
+
   # -------------------------------------------------------------------------
   # E2E Tests — Karate API + Playwright UI (blocked by dv-canary)
   # -------------------------------------------------------------------------
