@@ -22,7 +22,7 @@
     {
       "secret_id": "FABT_ALERT_SMTP_PASSWORD",
       "tier": 0,
-      "rotated_at": "2026-04-22T00:00:00Z",
+      "rotated_at": "2026-04-20T00:00:00Z",
       "operator": "sole_operator",
       "runbook": "ad hoc (post v0.49 deploy leak; see feedback_never_print_rendered_secrets.md)",
       "rehearsal_run_id": null,
@@ -32,9 +32,9 @@
       "backup_path": null,
       "backup_destroyed_at": null,
       "snapshot_path": null,
-      "next_due": "2026-07-21T00:00:00Z",
+      "next_due": "2026-07-19T00:00:00Z",
       "grandfathered": "pre-policy",
-      "notes": "Incident rotation after the SMTP password was echoed to an operator session log during the v0.49 deploy. Time-of-day not recorded; date from plan §1 inventory (ground-truthed 2026-05-22)."
+      "notes": "Incident rotation after the SMTP password was echoed to an operator session log during the v0.49 deploy. Date corrected 2026-11-28 from the Google app-passwords console (\"Created on Apr 20\"); plan §1 had said 04-22. Time-of-day not recorded."
     },
     {
       "secret_id": "oci_svc_principal_fabt-audit-anchor",
@@ -69,6 +69,23 @@
       "next_due": null,
       "grandfathered": "pre-policy",
       "notes": "Generation 1 minted at platform-auth bootstrap. Rotation tooling is plan §7 item 15 (platform-jwt-key-rotation-tooling); no cadence until it ships."
+    },
+    {
+      "secret_id": "FABT_ALERT_SMTP_PASSWORD",
+      "tier": 0,
+      "rotated_at": "2026-11-28T20:09:00Z",
+      "operator": "sole_operator",
+      "runbook": "docs/operations/runbooks/rotate-smtp-password.md@cec208ec9ff5840950b68fcfa23fc2919bbb73ef",
+      "rehearsal_run_id": "deploy-rehearsal-20261128-135930",
+      "rehearsal_script_sha": "c05da4ede8a57ead62ea38bb1e80539741d2094c",
+      "bypass": false,
+      "bypass_reason": null,
+      "backup_path": ".env.prod.pre-smtp-20261128-195817Z",
+      "backup_destroyed_at": null,
+      "snapshot_path": null,
+      "next_due": "2027-02-26T20:09:00Z",
+      "grandfathered": null,
+      "notes": "Run #1 of rotate-smtp-password.md. New Gmail app password created by operator; .env.prod edited in the operator's own SSH session (never in chat). envsubst render md5 0c99d56fc55a -> c6beced4cb12, placeholders 0, amtool check-config SUCCESS; alertmanager recreated 20:08Z, 0 error lines. Test alert test_alert_id=smtp-rotation-20261128T200850Z; alertmanager_notifications_total{integration=email} 0->1, failed 0; e-mail received 20:09Z. Quirk: amtool alert add with --end only sets startsAt=endsAt (future) - re-added without --end. Old app password revoked in Google console after delivery. Backup destruction deadline 2026-12-01T20:09Z (entry OPEN until backup_destroyed_at set)."
     }
   ],
   "related": {

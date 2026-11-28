@@ -1,6 +1,6 @@
 # SMTP password rotation runbook (`FABT_ALERT_SMTP_PASSWORD`)
 
-**Version:** v1.0 (2026-11-28 — first authored; pre-flight ground-truthed against the live VM the same day; READY TO EXECUTE)
+**Version:** v1.1 (2026-11-28 — executed once the same day as authored; §4.1 amtool `--end` quirk fixed, `/metrics` counters added as the VM-side proof, Gmail revoke moved after the delivery proof)
 **Scope:** Rotate the Gmail app password that Alertmanager uses to send FABT alert email, re-render `~/fabt-secrets/alertmanager.yml`, recreate the `alertmanager` container, prove delivery with a real test alert, record the rotation in `docs/operations/rotation-ledger.json`, and destroy the cleartext pre-rotation backup within 72 h.
 **Plan reference:** `docs/operations/secret-rotation-plan.md` — §0 (rehearsal is the gate), §4 #7 (procedure sketch this runbook makes executable), §6.2 / rehearsal Step 8.9 (the drill), §7 items 3-5, §11 MC-C1/MC-C2 (backup destruction, shell hygiene).
 **Shape donor:** `oracle-vm-kernel-reboot.md` v3.2 (§0 gate → §1 pre-flight → §2 snapshot → execute → verify → rollback → record).
@@ -21,7 +21,7 @@
 | Authorization (plan §0) | A green `make rehearse-deploy` **including Step 8.9** no more than **72 h** old. Current: `REHEARSAL PASS 20261128-135930` (artifacts `/tmp/deploy-rehearsal-20261128-135930`, operator laptop) → window closes **2026-12-01 ~19:00Z**. If expired, re-run the rehearsal first; do not bypass. |
 | Blast radius | Alert e-mail delivery only. Backend, frontend, Postgres, Prometheus untouched. ntfy push receiver unaffected (separate creds). A wrong password = alerts silently undelivered by e-mail until rolled back — that is why §4 has a mandatory real-delivery gate. |
 | Expected downtime | None user-visible. `alertmanager` container recreate ≈ 5 s; alerts firing during that window are re-sent on the next evaluation. |
-| Rollback | §5: restore the pre-rotation `.env.prod` backup, re-render, recreate. Gmail: the OLD app password is revoked in §3.1 — rollback therefore means **creating another new app password**, not reviving the old one. Plan R1-R6 adjusted accordingly. |
+| Rollback | §5: restore the pre-rotation `.env.prod` backup, re-render, recreate. The OLD app password stays valid until §4.3, so a rollback before §4.3 is a true rollback. After §4.3 it means creating another new app password. |
 | Abort criteria | §1 any item fails → postpone, do not retry in the same window. §3.4 placeholder check ≠ 0 → STOP (do not recreate). §4.2 no e-mail within 10 min AND alertmanager log shows an SMTP auth error → §5 rollback immediately. |
 | Comms | None. Sole operator. |
 
@@ -105,9 +105,9 @@ Operator, in the browser, signed in as the alert mailbox account:
 
 1. Google Account → Security → 2-Step Verification → **App passwords**.
 2. Create a new app password; name it `fabt-alertmanager-YYYYMMDD`. Google shows a 16-character value with spaces — **the value to use has the spaces removed**. Keep this tab open until §4 passes.
-3. **Revoke** the previous `fabt-alertmanager-*` entry (this is plan step 8 "old password rejected" — Google enforces it immediately, so it doubles as the audit).
+3. Do **not** revoke the old entry yet — that happens in §4.3, after the new one has proven delivery. (v1.0 revoked here; v1.1 moved it so a failed rotation still has a working credential to fall back to, which also simplifies §5.)
 
-- [ ] New app password created; old one revoked. Do not paste the value anywhere except the §3.3 editor.
+- [ ] New app password created. Do not paste the value anywhere except the §3.3 editor.
 
 ### §3.2 Backup the env file (this IS the rollback primitive — and a cleartext liability with a 72 h clock)
 
@@ -184,8 +184,10 @@ docker logs --since 2m finding-a-bed-tonight-alertmanager-1 2>&1 | grep -ciE 'er
 
 ```bash
 TEST_ID="smtp-rotation-$(date -u +%Y%m%dT%H%M%SZ)"; echo "$TEST_ID"
+# No --end: with only --end, amtool sets startsAt=endsAt (in the future) and nothing notifies (run #1). The alert
+# auto-resolves after resolve_timeout (5 min). Hyphenate label values — spaces trip amtool's matcher parser.
 docker exec finding-a-bed-tonight-alertmanager-1 /bin/amtool --alertmanager.url http://127.0.0.1:9093 \
-    alert add "SmtpRotationCheck" severity=test "test_alert_id=$TEST_ID" "summary=FABT SMTP rotation check $TEST_ID" --end="$(date -u -d '+20 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+    alert add "SmtpRotationCheck" severity=test "test_alert_id=$TEST_ID" "summary=fabt-smtp-rotation-check-$TEST_ID"
 docker exec finding-a-bed-tonight-alertmanager-1 /bin/amtool --alertmanager.url http://127.0.0.1:9093 alert query alertname=SmtpRotationCheck
 ```
 
@@ -196,15 +198,22 @@ docker exec finding-a-bed-tonight-alertmanager-1 /bin/amtool --alertmanager.url 
 Operator checks the `FABT_ALERT_EMAIL_TO` inbox. Alertmanager `group_wait` is 15 s; allow up to 10 min for Gmail.
 
 - [ ] E-mail with subject/body containing `SmtpRotationCheck` and the `TEST_ID` received at `__________Z`. Record `smoke_clean_at` = this time; **backup destruction deadline = smoke_clean_at + 72 h**.
+- [ ] VM-side positive evidence (Alertmanager logs nothing on success at the default level; the counters do):
+  ```bash
+  curl -s http://localhost:9093/metrics | grep -E '^alertmanager_notifications(_failed)?_total\{integration="email"'
+  # expect: notifications_total{integration="email"} >= 1 and every _failed_total{integration="email",...} = 0 (counters reset at recreate)
+  ```
 - [ ] Meanwhile on the VM, the SMTP path shows no auth failure (counts only):
   ```bash
   docker logs --since 10m finding-a-bed-tonight-alertmanager-1 2>&1 | grep -ciE 'smtp|notify'      # some lines are normal
   docker logs --since 10m finding-a-bed-tonight-alertmanager-1 2>&1 | grep -ciE '535|authentication failed|auth.*fail|BadCredentials'   # expect 0
   ```
 
-### §4.3 Old credential is dead
+### §4.3 Revoke the old credential (plan step 8)
 
-- [ ] Gmail App passwords page no longer lists the previous `fabt-alertmanager-*` entry (revoked in §3.1). Google rejects it immediately; there is nothing to test from the VM without re-introducing the old value, which we do not do.
+Only after §4.2 passed: in the Google app-passwords page, click the trash icon on the previous `FABT Alertmanager` / `fabt-alertmanager-*` entry and confirm. Google rejects it immediately; there is nothing to test from the VM without re-introducing the old value, which we do not do.
+
+- [ ] Old entry gone; only `fabt-alertmanager-<today>` remains.
 
 ### §4.4 Audit-emit (plan §4 #7 step 9) — NOT AVAILABLE
 
@@ -319,4 +328,11 @@ Append a "Run #N" block to §9 with: date, rehearsal_run_id, time from §3.5 rec
 - Procedure derived from plan §4 #7 + rehearsal Step 8.9 (`scripts/deploy-rehearsal.sh`, merged in #187) + the v0.49.0 runbook's render precedent (whitelisted envsubst, 644 for UID 65534).
 - Rehearsal gate at authoring: `REHEARSAL PASS 20261128-135930` with Step 8.9 green (laptop, `logs/rehearsal-v0.57.5-rc-20261128.log`).
 
-### Run #1 — (pending)
+### Run #1 — 2026-11-28 19:58Z–20:10Z (v1.0)
+- Authorized by `REHEARSAL PASS 20261128-135930` (Step 8.9 green, 6 h old). rehearsal_script_sha recorded in the ledger.
+- Snapshot 19:58:17Z; backup `.env.prod.pre-smtp-20261128-195817Z` (600). Operator created the Gmail app password and edited `.env.prod` in their own SSH session with the §3.0 hygiene lines; verification by diff count only (2 lines, value length 16, `[a-z]`).
+- Render: md5 `0c99d56fc55a` → `c6beced4cb12`, 0 placeholders, `check-config` SUCCESS. Recreate 20:08Z, config loaded, 0 error lines.
+- Smoke: `alertmanager_notifications_total{integration="email"}` 0 → 1, failed 0; e-mail received **20:09Z** (`smoke_clean_at`). Backup destruction deadline **2026-12-01 20:09Z**.
+- **Runbook bug found:** §4.1 `amtool alert add ... --end=<t>` without `--start` sets **startsAt = endsAt** (future), so nothing notifies until then. Fixed in v1.1: no `--end`; the alert auto-resolves after `resolve_timeout` (5 min). Also: a label value with spaces triggers amtool's matcher-parser warning; use hyphens.
+- **Positive-evidence source:** Alertmanager logs nothing on a successful send at the default log level. The `/metrics` counters `alertmanager_notifications_total` / `_failed_total{integration="email"}` are the VM-side proof; added to §4.2 in v1.1.
+- Old app password revoked in the Google console after delivery (§3.1 step 3 moved to §4.3 in v1.1 — revoke only after the new one is proven).
