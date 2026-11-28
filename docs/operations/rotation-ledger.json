@@ -85,7 +85,7 @@
       "snapshot_path": null,
       "next_due": "2027-02-26T20:09:00Z",
       "grandfathered": null,
-      "notes": "Run #1 of rotate-smtp-password.md. New Gmail app password created by operator; .env.prod edited in the operator's own SSH session (never in chat). envsubst render md5 0c99d56fc55a -> c6beced4cb12, placeholders 0, amtool check-config SUCCESS; alertmanager recreated 20:08Z, 0 error lines. Test alert test_alert_id=smtp-rotation-20261128T200850Z; alertmanager_notifications_total{integration=email} 0->1, failed 0; e-mail received 20:09Z. Quirk: amtool alert add with --end only sets startsAt=endsAt (future) - re-added without --end. Old app password revoked in Google console after delivery. Backup destruction deadline 2026-12-01T20:09Z (entry OPEN until backup_destroyed_at set)."
+      "notes": "Run #1 of rotate-smtp-password.md. New Gmail app password created by operator; .env.prod edited in the operator's own SSH session (never in chat). envsubst render md5 0c99d56fc55a -> c6beced4cb12, placeholders 0, amtool check-config SUCCESS; alertmanager recreated 20:08Z, 0 error lines. Test alert test_alert_id=smtp-rotation-20261128T200850Z; alertmanager_notifications_total{integration=email} 0->1, failed 0; e-mail received 20:09Z. Quirk: amtool alert add with --end only sets startsAt=endsAt (future) - re-added without --end. Old app password revoked in Google console after delivery. Backup destruction deadline 2026-12-01T20:09Z (entry OPEN until backup_destroyed_at set). Stale April cleartext backups (3x .env.prod.pre-*, 4x compose .pre-*/.bak) shredded 2026-11-28T20:15:24Z per runbook §2.5 / plan MC-C1 catch-up; only this rotation's backup remains on disk."
     }
   ],
   "related": {

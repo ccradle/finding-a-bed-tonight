@@ -336,3 +336,4 @@ Append a "Run #N" block to §9 with: date, rehearsal_run_id, time from §3.5 rec
 - **Runbook bug found:** §4.1 `amtool alert add ... --end=<t>` without `--start` sets **startsAt = endsAt** (future), so nothing notifies until then. Fixed in v1.1: no `--end`; the alert auto-resolves after `resolve_timeout` (5 min). Also: a label value with spaces triggers amtool's matcher-parser warning; use hyphens.
 - **Positive-evidence source:** Alertmanager logs nothing on a successful send at the default log level. The `/metrics` counters `alertmanager_notifications_total` / `_failed_total{integration="email"}` are the VM-side proof; added to §4.2 in v1.1.
 - Old app password revoked in the Google console after delivery (§3.1 step 3 moved to §4.3 in v1.1 — revoke only after the new one is proven).
+- §2.5 catch-up executed 20:15:24Z: 7 stale April backups shredded; only `.env.prod.pre-smtp-20261128-195817Z` remains (destroy by 2026-12-01 20:09Z).
