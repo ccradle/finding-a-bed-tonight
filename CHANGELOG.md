@@ -5,7 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [v0.57.4] — planned (drafted 2026-05-12) — In-app issue reporting + feedback links (issue-reporting-feedback)
+## [v0.57.4] — 2026-11-28 — In-app issue reporting + feedback links (issue-reporting-feedback); backend catch-up for the July frontend push
+
+> **Deployment history disclosure.** The frontend portion of this release (footer/kebab
+> Report-a-Problem links, `<noscript>` fallback, `feedback.*` i18n keys, and the npm CVE
+> sweeps from PRs #186/#188) was deployed to findabed.org **out-of-band on 2026-07-19**
+> from untagged `main@3c02372` with no runbook, tag, or CHANGELOG entry. The backend
+> half (`tenant.dvPolicyEnabled` on `GET /api/v1/public/contact-info`) did **not** ship
+> then, so from 2026-07-19 until this release the DV-policy `mailto:` gate was inert on
+> prod (frontend treats the missing field as `false`). v0.57.4 ships the backend, rebuilds
+> the frontend image from the tag for provenance (bundle byte-identical), and ships the
+> docs-repo landing page "Feedback & Support" section that the July push omitted.
+>
+> **Also in this release window (operator-side):** per-scenario Karate reporting (#192 —
+> the JUnit 6 bridge had reported only each feature's last scenario since 2026-03-26),
+> DV-referral Karate isolation fix + E2E runner pin to ubuntu-24.04 + duplicate
+> `spring-boot-starter-aspectj` removed (#191), canary artifact upload (#190),
+> `ci-runbook-consulted-check` (#181), kernel-reboot runbook v3.1/v3.2 (#185/#189),
+> Step 8.9 SMTP-rotation rehearsal drill (#187).
 
 **Release class: frontend + small backend delta.** No Flyway migrations (HWM stays at V98). One new env-var-free backend field on the existing public `/api/v1/public/contact-info` response; frontend rebuild required for `Layout.tsx` changes + new `ReportProblemLink.tsx` + `index.html` `<noscript>` block; static-content scp for the docs-repo landing-page `index.html` "Feedback & Support" section.
 
