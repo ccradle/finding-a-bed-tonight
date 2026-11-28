@@ -81,7 +81,7 @@
       "bypass": false,
       "bypass_reason": null,
       "backup_path": ".env.prod.pre-smtp-20261128-195817Z",
-      "backup_destroyed_at": null,
+      "backup_destroyed_at": "2026-11-28T20:23:51Z",
       "snapshot_path": null,
       "next_due": "2027-02-26T20:09:00Z",
       "grandfathered": null,
