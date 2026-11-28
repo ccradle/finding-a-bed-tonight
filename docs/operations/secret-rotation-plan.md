@@ -55,7 +55,7 @@ The prod VM stores secrets in four locations:
 - `GF_SECURITY_ADMIN_PASSWORD` (Grafana admin)
 - Standard Spring / SpringDoc / OTel tracing config
 
-These are `${VAR}` references — the actual values come from the operator's shell environment at `docker compose up` time. The values do not appear in any file owned by `ubuntu` (verified via the awk-only scan). **This is an audit gap** (§8 Q5): there's no sourced env file owned `ubuntu:ubuntu 600` capturing these; values live in shell history.
+These are `${VAR}` references. **CORRECTION 2026-11-28:** the values do NOT come from the operator's shell — they are all in `~/fabt-secrets/.env.prod` (`ubuntu:ubuntu 600`), passed via `--env-file`. The 2026-05-22 awk scan (`/^[A-Z]/`) missed them because those lines are **indented with leading whitespace** (compose's env-file parser accepts that; a column-zero scan does not). Verified 2026-11-28 by whole-word name counts (`grep -cw`) and by `docker compose config` resolving every reference with zero unset-variable warnings from a non-interactive SSH session with no `FABT_*` exports. Consequence: there is no "shell-exported value" audit gap for these secrets; §8 Q6 is closed. The remaining caveat is the reverse one — **a shell that has `set -a; source`'d the file carries stale exports that take precedence over `--env-file` at the next `docker compose up`** (`rotate-db-passwords.md` §3.3 guard).
 
 **Location C — Postgres tables (live, 2026-05-22 observation):**
 
@@ -565,13 +565,13 @@ Once `FABT_ENCRYPTION_KEY_PREVIOUS` envelope wiring + kid back-fill migration la
 | # | Item | Effort | Deliverable / acceptance criteria |
 |---|---|---|---|
 | 0 | Author `docs/operations/runbooks/_template.md` (frontmatter, prereqs/glossary header, procedure, rollback section, smoke gate, ledger-entry step) | 1 hr | Template file in repo; subsequent runbook items use this shape. |
-| 1 | Review/parameterize `~/fabt-secrets/rotate-db-password.sh` | 30 min | Decision RECORDED in commit message: keep / parameterize / replace. Output committed. |
+| 1 | ✅ 2026-11-28 — **REPLACED** by `scripts/rotate-db-role-password.sh` (committed; PR #197). The old `~/fabt-secrets/rotate-db-password.sh` targeted container `fabt-postgres` (does not exist on prod), rotated one role, and expected the value to be typed into the env file first. Retire it (shred) during run #1 of `rotate-db-passwords.md`. | 30 min | Decision RECORDED: replace. |
 | 2 | ✅ 2026-11-28 (#187) — Add Step 8.9 SMTP-rotation drill to `scripts/deploy-rehearsal.sh` | 1 hr | Drill green 2026-05-31, 2026-11-28 ×2. |
 | 3 | ✅ 2026-11-28 — `docs/operations/runbooks/rotate-smtp-password.md` v1.0 | 1 hr | Rollback §5 non-empty; §0/§1 gate + pre-flight; corrects step 6's compose chain (4 overrides + `--profile alerting`); documents that the §4 #7 step-9 audit emit does not exist yet (new item 21). |
 | 4 | ✅ 2026-11-28 — `docs/operations/rotation-ledger.json` (schema v1 + 3 grandfathered entries) — Set up `rotation-ledger.json` schema + initial pre-policy grandfathered entries (SMTP 2026-04-22, platform_key_material 2026-04-26, OCI 2026-04-25) — **moved up from former item 13 per Marcus v3.2** (ledger must exist BEFORE first rotation can record an entry) | 1 hr | Ledger checked in; per-entry schema includes `secret_id`, `rotated_at`, `operator`, `rehearsal_run_id`, `rehearsal_script_sha`, `bypass:bool`, `bypass_reason`, `backup_destroyed_at`, `snapshot_path`. Pre-existing rotations have `grandfathered: pre-policy`. |
 | 5 | Run rehearsal → re-rotate prod SMTP under new runbook | 30 min | First rotation entry written to ledger from #4. |
-| 6 | Add Step 8.8 DB-rotation drill (uses backend network path per H6) | 1 hr | Drill green; tested with mutation. |
-| 7 | Author `rotate-db-passwords.md` (includes pre-rotation pg_dump per Marcus v3.2) | 1 hr | Rollback section non-empty; pg_dump step present. |
+| 6 | ✅ 2026-11-28 (PR #197) — Step 8.8 rotates BOTH roles, recreates backend, asserts Flyway/health/API, then exercises `--restore-from` in order and asserts the env file byte-identical (M1-r2/M3-r2/H6 all addressed). Green: `REHEARSAL PASS 20261128-161801`. Six runs to green; three real defects caught (CRLF from Windows OpenSSL; `sed -i` CRLF rewrite; compose shell-env precedence over `--env-file`). | 1 hr | Drill green; tested with mutation. |
+| 7 | ✅ 2026-11-28 (PR #197) — `docs/operations/runbooks/rotate-db-passwords.md` v1.0: laptop-encrypted pre-rotation `pg_dump` of the key-material tables (§4 step 0a), compose-precedence guard, rollback §5. | 1 hr | Rollback section non-empty; pg_dump step present. |
 | 8 | Run rehearsal → rotate prod DB passwords | 30 min | Ledger entries × 2 (fabt_app + fabt). |
 | 9 | Author `rotate-oci-svc-principal.md` (no rehearsal — vendor-console; documents the `systemd-network:systemd-journal` ownership constraint AND the two-key-active detection step per Marcus v3.2) | 2 hr | Rollback addresses the sudo / docker-stop / file-replace sequence. |
 | 10 | Author `rotate-grafana-admin.md` + add Step 8.x drill | 2 hr | Drill green. |
@@ -598,7 +598,7 @@ Items 0-5 ship the first rotation under the new policy in ~5 hr (added item 4 le
 3. **Pre-rotation snapshot policy.** **RESOLVED affirmatively by Marcus v3.2:** mandatory encrypted `pg_dump` of `tenant_key_material` + `platform_key_material` + `kid_to_tenant_key` + `jwt_revocations` before every Tier 1+ rotation; 30-day retention. The §4 DB procedure step 0a codifies this; §4 #4 and §4 #5 cite it as the beyond-grace rollback primitive. Question retained here for the record.
 4. **`rotation-ledger.json` schema.** Per-entry: `secret_id`, `rotated_at`, `operator`, `rehearsal_run_id` (or `bypass=true + reason` for incidents), `next_due`. Match anything?
 5. **Memory hygiene:** `project_oci_audit_anchor_credentials.md` should be aligned with the observed `audit-anchor.pem` mtime (2026-04-25). Small follow-up.
-6. **Shell-exported `${VAR}` migration.** §1 Location B documents the audit gap; the eventual fix is a sourced env file owned `ubuntu:ubuntu 600`. Is that a separate OpenSpec change or a §7 item?
+6. ~~**Shell-exported `${VAR}` migration.**~~ **RESOLVED 2026-11-28 — the premise was wrong.** The values were in `.env.prod` all along on indented lines (see §1 Location B correction). No migration needed. The real hazard is the opposite: stale shell exports override `--env-file` (`rotate-db-passwords.md` §3.3). ~~§1 Location B documents the audit gap; the eventual fix is a sourced env file owned `ubuntu:ubuntu 600`. Is that a separate OpenSpec change or a §7 item?
 
 ---
 

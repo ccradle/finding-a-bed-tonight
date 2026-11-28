@@ -408,6 +408,132 @@ fi
 
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 8.8: DB role-password rotation drill (per secret-rotation-plan §6.1) ──
+# Validates scripts/rotate-db-role-password.sh end-to-end against the live
+# harness BEFORE any prod attempt, for BOTH roles the backend uses:
+#   fabt_app (datasource) and fabt (Flyway owner).
+# Proves: (1) ALTER ROLE via local trust, (2) old password REJECTED + new
+# ACCEPTED over the backend's network path (service DNS, scram-sha-256 — H6),
+# (3) in-place env edit preserving indentation, (4) backend recreate comes up
+# with the new creds (Flyway runs as the rotated owner), (5) the --restore-from
+# rollback path works and leaves env file + DB exactly as before (M1-r2/M3-r2).
+# The script never prints a value; this step prints statuses/lengths only.
+log "=== Step 8.8: DB role-password rotation drill (secret-rotation-plan §6.1) ==="
+
+[[ "$ENV_FILE" == *.rehearsal ]] \
+    || fail "STEP_8.8_GUARD" "drill REFUSES to run against non-rehearsal env: $ENV_FILE"
+
+if [[ $FAIL -eq 0 ]]; then
+    DB_DRILL_SCRIPT="$REPO_ROOT/scripts/rotate-db-role-password.sh"
+    [[ -x "$DB_DRILL_SCRIPT" ]] || chmod +x "$DB_DRILL_SCRIPT"
+    DB_DRILL_NET="${COMPOSE_PROJECT}_default"
+    DB_DRILL_BACKUP_PRE="$ENV_FILE.pre-db-drill-$$"
+    cp "$ENV_FILE" "$DB_DRILL_BACKUP_PRE"
+    # Belt-and-suspenders: if anything below aborts, the harness exit restores the env file.
+    trap "mv -f '$DB_DRILL_BACKUP_PRE' '$ENV_FILE' 2>/dev/null || true; cleanup" EXIT
+    declare -A DB_DRILL_ROLE_BACKUP=()
+    for role in fabt_app fabt; do
+        log "  rotating role=$role ..."
+        if "$DB_DRILL_SCRIPT" --role "$role" --env-file "$ENV_FILE" --container "$POSTGRES_CONTAINER" --network "$DB_DRILL_NET" >>"$ARTIFACT_DIR/step-8.8.log" 2>&1; then
+            DB_DRILL_ROLE_BACKUP[$role]="$(ls -t "$ENV_FILE".pre-db-"$role"-* | head -1)"
+            # Compose interpolation precedence: SHELL ENV beats --env-file. Step 2 exported every env-file
+            # var into this process (set -a; source), so without re-sourcing here the recreate below would
+            # interpolate the STALE password (drill runs #3/#5: Flyway "password authentication failed
+            # for user fabt" although the file held the new value). Step 8.9 already re-sources for the
+            # same reason.
+            set -a; source "$ENV_FILE"; set +a
+            ok "  role=$role rotated (old rejected / new accepted over network path)"
+        else
+            fail "STEP_8.8_ROTATE_$role" "rotate-db-role-password.sh failed for $role — see $ARTIFACT_DIR/step-8.8.log"
+            break
+        fi
+    done
+fi
+
+db_drill_wait_backend() {  # $1 label — budget 180s (= overlay healthcheck start_period 60s + 12x10s); cold start is ~20s
+    local i
+    for i in $(seq 1 60); do
+        if curl -sf "http://localhost:19091/actuator/health" 2>/dev/null | grep -q '"status":"UP"'; then
+            ok "  backend UP after $1 (${i}x3s)"; return 0
+        fi
+        sleep 3
+    done
+    # Diagnosability: the harness tears the stack down on exit, so capture the backend log NOW.
+    # Backend logs never print credential values (JDBC URL carries no password; Hikari logs the user only).
+    docker logs --tail 300 "$BACKEND_CONTAINER" > "$ARTIFACT_DIR/step-8.8-backend-$1.log" 2>&1 || true
+    docker inspect "$BACKEND_CONTAINER" --format 'state={{.State.Status}} exit={{.State.ExitCode}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}'         > "$ARTIFACT_DIR/step-8.8-backend-$1.state" 2>&1 || true
+    warn "  backend log captured: $ARTIFACT_DIR/step-8.8-backend-$1.log"
+    return 1
+}
+
+if [[ $FAIL -eq 0 ]]; then
+    log "  Recreating backend with rotated credentials (Flyway runs as rotated owner)..."
+    rehearsal_compose up -d --force-recreate backend >>"$ARTIFACT_DIR/step-8.8.log" 2>&1 \
+        || fail "STEP_8.8_RECREATE" "backend recreate failed — see $ARTIFACT_DIR/step-8.8.log"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    db_drill_wait_backend "rotation" || fail "STEP_8.8_HEALTH" "backend not UP within 90s after rotation — see docker logs $BACKEND_CONTAINER"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    # Flyway validated under the rotated owner credential (log evidence, no secrets)
+    if docker logs --since 3m "$BACKEND_CONTAINER" 2>&1 | grep -qiE 'Successfully validated|Schema .* is up to date|No migration necessary'; then
+        ok "  Flyway validated under rotated owner password"
+    else
+        warn "  Flyway success line not found in backend log (health is UP; check $BACKEND_CONTAINER logs)"
+    fi
+    # Authenticated path proof: a DB-backed public endpoint through nginx->backend
+    curl -sf "http://localhost:18080/api/v1/version" >/dev/null && ok "  API responds post-rotation" \
+        || fail "STEP_8.8_API" "/api/v1/version failed after rotation"
+fi
+
+# ── Rollback leg: --restore-from must return env + DB to the pre-drill state ──
+if [[ $FAIL -eq 0 ]]; then
+    for role in fabt fabt_app; do
+        log "  restoring role=$role from ${DB_DRILL_ROLE_BACKUP[$role]##*/} ..."
+        "$DB_DRILL_SCRIPT" --role "$role" --env-file "$ENV_FILE" --container "$POSTGRES_CONTAINER" --network "$DB_DRILL_NET" \
+            --restore-from "${DB_DRILL_ROLE_BACKUP[$role]}" >>"$ARTIFACT_DIR/step-8.8.log" 2>&1 \
+            && { set -a; source "$ENV_FILE"; set +a; ok "  role=$role restored (network-path auth with original password OK)"; } \
+            || fail "STEP_8.8_RESTORE_$role" "restore failed for $role — see $ARTIFACT_DIR/step-8.8.log"
+        [[ $FAIL -eq 0 ]] || break
+    done
+fi
+if [[ $FAIL -eq 0 ]]; then
+    if cmp -s "$DB_DRILL_BACKUP_PRE" "$ENV_FILE"; then
+        ok "  env file byte-identical to pre-drill state after rollback (M1 invariant)"
+    else
+        fail "STEP_8.8_ENV_RESTORE" "env file differs from pre-drill state after rollback"
+    fi
+fi
+if [[ $FAIL -eq 0 ]]; then
+    rehearsal_compose up -d --force-recreate backend >>"$ARTIFACT_DIR/step-8.8.log" 2>&1 \
+        || fail "STEP_8.8_RECREATE2" "backend recreate after rollback failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    db_drill_wait_backend "rollback" || fail "STEP_8.8_HEALTH2" "backend not UP within 90s after rollback"
+fi
+# ALWAYS leave .env.rehearsal exactly as it was before the drill — on the failure path too.
+# (Run #3 lesson: a fail() mid-drill skipped the rollback leg, the pre-drill backup was then deleted
+#  and the trap reset, so the NEXT rehearsal booted a fresh DB against a rotated env file and the
+#  backend exited(1) at Step 7.) The DB state does not matter: the volume is dropped at teardown.
+if [[ -f "$DB_DRILL_BACKUP_PRE" ]]; then
+    if ! cmp -s "$DB_DRILL_BACKUP_PRE" "$ENV_FILE"; then
+        cp "$DB_DRILL_BACKUP_PRE" "$ENV_FILE"
+        warn "  env file restored from pre-drill backup (drill did not complete its own rollback)"
+    fi
+    set -a; source "$ENV_FILE"; set +a   # keep the harness shell env in step with the file for later steps
+    rm -f "$DB_DRILL_BACKUP_PRE"
+fi
+# Shred the drill's own credential-bearing backups (plan MC-C1 — rehearsal practises the hygiene too)
+for f in "$ENV_FILE".pre-db-fabt_app-* "$ENV_FILE".pre-db-fabt-*; do
+    [[ -f "$f" ]] && { shred -u -n 1 "$f" 2>/dev/null || rm -f "$f"; }
+done
+trap cleanup EXIT
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.8: DB role-password rotation drill PASSED (rotate + rollback, both roles)"
+fi
+
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
 # ── Step 8.9: SMTP-password rotation drill (per secret-rotation-plan §6.2) ────
 # Validates the §4 #7 SMTP rotation procedure end-to-end against the live
 # harness BEFORE any prod attempt. Proves: (1) sed-edit on env, (2) envsubst
