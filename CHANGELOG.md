@@ -5,6 +5,38 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [v0.57.6] — 2026-11-28 — Alert hygiene: Phase C cache rules (ops-only release)
+
+**Release class: ops-only.** Prometheus rule file + `--force-recreate prometheus`. No backend or frontend
+rebuild (pom stays `0.57.5`), no Flyway (HWM V98), no env vars. Runbook: `docs/oracle-update-notes-v0.57.6.md`.
+
+### Changed
+
+- **`FabtPhaseCCacheHitRateCollapse` no longer fires on sparse demo traffic.** It was active 193 of the 720
+  hours before 2026-11-28 with no regression behind any firing: ~12 gets/hour on `shelter-availability`
+  against a 60 s L1 TTL is a structural 0% hit rate, and post-deploy smoke bursts set the 7-day baseline at
+  0.3%. The rule is retained as the secondary signal, gated on `increase(gets[1h]) >= 200` so the ratio is
+  a statistic rather than noise. (#201)
+- **New primary rule `FabtPhaseCCacheNoHitsUnderLoad`** detects what the Phase C runbook actually describes
+  (put-key / get-key divergence after a migration): `increase(gets[1h]) >= 300` AND `increase(puts) > 0`
+  AND `increase(hits) == 0`, for 30 m. The 300 floor is derived from the TTL (one get per 12 s), not from
+  a deployment tier, so it stays correct as traffic grows. Absent hit series count as zero. (#201)
+
+### Added
+
+- **promtool unit tests** for both rules in `deploy/prometheus/tests/` (8 cases: the demo steady state and
+  the burst-inflated baseline must stay quiet; genuine divergence and genuine collapse must fire; non-prod
+  env label and no-puts shapes must stay quiet). Run by the new CI job `prometheus-rules` and by rehearsal
+  **Step 4.5** with the pinned `prom/prometheus:v2.51.0`.
+
+### Documentation
+
+- Phase C cache-isolation runbook "Alert 3" rewritten for the two rules and the floors' rationale.
+- Secret-rotation-plan §7 items 18 (key-material insert rate) and 19 (stale-backup age) split to **#214**:
+  neither has a metric source on the VM yet.
+
+---
+
 ## [v0.57.5] — 2026-11-28 — Hotfix: DV-policy mailto gate defeated by browser HTTP cache
 
 **Release class: backend + frontend rebuild (bundle changes).** No Flyway (HWM V98). No env vars.
