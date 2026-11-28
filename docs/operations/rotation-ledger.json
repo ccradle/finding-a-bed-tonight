@@ -1,0 +1,78 @@
+{
+  "$schema_note": "FABT secret-rotation ledger (secret-rotation-plan.md §7 item 4, §8 Q4). One entry per rotation event. Timestamps are UTC ISO-8601. Never store secret VALUES here; only identifiers, timestamps, operators, and evidence pointers. Checked into git on purpose: it is the audit trail for §0 (rehearsal-as-gate) and §11 MC-C1 (backup destruction). Pre-policy rotations are recorded with grandfathered=\"pre-policy\" and bypass=null.",
+  "schema_version": 1,
+  "fields": {
+    "secret_id": "stable identifier from secret-rotation-plan.md §1 (e.g. FABT_ALERT_SMTP_PASSWORD, FABT_DB_APP_PASSWORD, platform_key_material, oci_svc_principal_fabt-audit-anchor)",
+    "tier": "0 | 1 | 2 | 3 per plan §2",
+    "rotated_at": "UTC ISO-8601 when the new secret became live on prod",
+    "operator": "role, never a personal name in a committed file (feedback_no_named_stakeholders_in_docs)",
+    "runbook": "repo path of the runbook executed, with the blob sha at execution time",
+    "rehearsal_run_id": "artifact dir timestamp of the green rehearsal that authorized this rotation (plan §0, ≤72 h old); null if bypass=true",
+    "rehearsal_script_sha": "git blob sha of scripts/deploy-rehearsal.sh at rehearsal time (plan §11 MC-S3 interim control)",
+    "bypass": "true only for an active-incident rotation that skipped the rehearsal gate (plan §0 exception); null for grandfathered entries",
+    "bypass_reason": "required when bypass=true",
+    "backup_path": "the credential-bearing pre-rotation backup created by the runbook (file name only)",
+    "backup_destroyed_at": "UTC ISO-8601 when that backup was shred -u'd (plan §11 MC-C1; NLT 72 h post-smoke-clean). Entry is NOT closed until set",
+    "snapshot_path": "encrypted pg_dump path for Tier 1+ rotations (plan §4 DB step 0a); null otherwise",
+    "next_due": "rotated_at + cadence from plan §3 (recommendation until §8 Q2 is signed off)",
+    "grandfathered": "\"pre-policy\" for rotations that happened before this ledger existed",
+    "notes": "free text; smoke evidence, anomalies, follow-ups"
+  },
+  "entries": [
+    {
+      "secret_id": "FABT_ALERT_SMTP_PASSWORD",
+      "tier": 0,
+      "rotated_at": "2026-04-22T00:00:00Z",
+      "operator": "sole_operator",
+      "runbook": "ad hoc (post v0.49 deploy leak; see feedback_never_print_rendered_secrets.md)",
+      "rehearsal_run_id": null,
+      "rehearsal_script_sha": null,
+      "bypass": null,
+      "bypass_reason": null,
+      "backup_path": null,
+      "backup_destroyed_at": null,
+      "snapshot_path": null,
+      "next_due": "2026-07-21T00:00:00Z",
+      "grandfathered": "pre-policy",
+      "notes": "Incident rotation after the SMTP password was echoed to an operator session log during the v0.49 deploy. Time-of-day not recorded; date from plan §1 inventory (ground-truthed 2026-05-22)."
+    },
+    {
+      "secret_id": "oci_svc_principal_fabt-audit-anchor",
+      "tier": 0,
+      "rotated_at": "2026-04-25T00:00:00Z",
+      "operator": "sole_operator",
+      "runbook": "vendor console (OCI) — no runbook existed",
+      "rehearsal_run_id": null,
+      "rehearsal_script_sha": null,
+      "bypass": null,
+      "bypass_reason": null,
+      "backup_path": null,
+      "backup_destroyed_at": null,
+      "snapshot_path": null,
+      "next_due": "2026-07-24T00:00:00Z",
+      "grandfathered": "pre-policy",
+      "notes": "Key material created for Phase G-3 audit anchor (audit-anchor.pem mtime 2026-04-25). Plan §8 Q5 asks to align project_oci_audit_anchor_credentials.md with this date."
+    },
+    {
+      "secret_id": "platform_key_material",
+      "tier": 2,
+      "rotated_at": "2026-04-26T00:00:00Z",
+      "operator": "sole_operator",
+      "runbook": "V89/G-4.x bootstrap — initial generation, not a rotation",
+      "rehearsal_run_id": null,
+      "rehearsal_script_sha": null,
+      "bypass": null,
+      "bypass_reason": null,
+      "backup_path": null,
+      "backup_destroyed_at": null,
+      "snapshot_path": null,
+      "next_due": null,
+      "grandfathered": "pre-policy",
+      "notes": "Generation 1 minted at platform-auth bootstrap. Rotation tooling is plan §7 item 15 (platform-jwt-key-rotation-tooling); no cadence until it ships."
+    }
+  ],
+  "related": {
+    "vm_reboot_ledger": "operator-local ~/fabt-reboot-ledger.yaml (kernel reboots 2026-05-30, 2026-11-28; 7-pkg apt upgrade 2026-05-30). Not secrets; kept separate on purpose.",
+    "plan": "docs/operations/secret-rotation-plan.md"
+  }
+}

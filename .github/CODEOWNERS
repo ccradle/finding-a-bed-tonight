@@ -51,6 +51,11 @@
 # Flyway posture — prod-state.json is the CI HWM guard's source of truth.
 /deploy/prod-state.json  @ccradle
 /scripts/ci/check-flyway-migration-versions.sh  @ccradle
+# secret-rotation-plan §7 item 20 (Marcus v3.2 MC-S3): the rehearsal harness is the
+# rotation gate; any change to it must be reviewed.
+/scripts/deploy-rehearsal.sh  @ccradle
+/docs/operations/rotation-ledger.json  @ccradle
+/docs/operations/runbooks/  @ccradle
 
 # Release-gate SHA-256 pins — changes here move the compliance-grade
 # attestation for what shipped. Must be reviewed even if the diff looks
