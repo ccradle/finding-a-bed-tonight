@@ -152,7 +152,12 @@ export function ContactInfoProvider({ children }: { children: ReactNode }) {
         // transition.
         setState((prev) => ({ ...prev, isLoading: true, error: null }));
         try {
-            const body = await api.get<ContactInfoResponse>('/api/v1/public/contact-info');
+            // 'no-cache' = always revalidate with the server (ETag/If-None-Match
+            // still applies, so a 304 is cheap). Belt-and-suspenders for the
+            // backend's Vary: Authorization fix (v0.57.5): the anonymous body
+            // cached on the login page must never satisfy the authenticated
+            // fetch that drives the DV-policy mailto gate.
+            const body = await api.get<ContactInfoResponse>('/api/v1/public/contact-info', undefined, 'no-cache');
             setState(deriveContactInfoState(body));
         } catch (err) {
             // Defense-in-depth fallback per §6 D6: on fetch failure the

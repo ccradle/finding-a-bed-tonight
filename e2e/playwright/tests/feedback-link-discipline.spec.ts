@@ -86,6 +86,11 @@ test.describe('§5.1 footer link present across roles', () => {
 
 test.describe('§5.2 footer link href + target', () => {
   test('href matches buildReportProblemUrl + opens in new tab', async ({ outreachPage }) => {
+    // Explicit non-DV tenant. The seed tenant dev-coc has dv_policy_enabled=true, so
+    // against the real API (with FABT_PLATFORM_CONTACT_EMAIL set, as in CI since
+    // v0.57.5) the primary link is mailto: — this test is about the GitHub path.
+    // Before v0.57.5 it only passed because CI had no platform email (no-mailto fallback).
+    await mockContactInfo(outreachPage, contactInfoMock({ platformEmail: 'team@findabed.test', tenantSlug: 'dev-coc', tenantEmail: null, dvPolicyEnabled: false }));
     await outreachPage.goto('/outreach');
     const link = outreachPage.getByTestId('footer-report-problem');
     await expect(link).toBeVisible();
@@ -100,6 +105,7 @@ test.describe('§5.2 footer link href + target', () => {
 
 test.describe('§5.3 footer link includes fabt_version', () => {
   test('href carries fabt_version param when /api/v1/version resolves', async ({ outreachPage }) => {
+    await mockContactInfo(outreachPage, contactInfoMock({ platformEmail: 'team@findabed.test', tenantSlug: 'dev-coc', tenantEmail: null, dvPolicyEnabled: false })); // non-DV: GitHub path (see §5.2 note)
     await outreachPage.goto('/outreach');
     // Footer rendered immediately (un-gated). The version param appears
     // once /api/v1/version resolves. Wait for the link to acquire it.
@@ -128,6 +134,7 @@ test.describe('§5.4 kebab Help item presence', () => {
 
 test.describe('§5.5 kebab Help opens correct URL in new tab', () => {
   test('admin kebab Help href is the GH issue chooser, opens in new tab', async ({ adminPage }) => {
+    await mockContactInfo(adminPage, contactInfoMock({ platformEmail: 'team@findabed.test', tenantSlug: 'dev-coc', tenantEmail: null, dvPolicyEnabled: false })); // non-DV: GitHub path (see §5.2 note)
     await adminPage.setViewportSize(MOBILE_VP);
     await adminPage.goto('/admin');
     await adminPage.getByTestId('header-kebab-menu').click();
@@ -384,5 +391,61 @@ test.describe('§3.9 fall-through to GitHub chooser when no DV+mailto', () => {
     expect(await help.getAttribute('href')).toBe(`${GH_ISSUES_BASE}/new/choose`);
     await expect(help).toHaveAttribute('target', '_blank');
     await expect(help).toHaveAttribute('rel', /noopener/);
+  });
+});
+
+// =========================================================================
+// §6.4 (v0.57.5 hotfix) — Real-flow DV gate survives the browser HTTP cache
+// =========================================================================
+//
+// NO API mocks and NO saved storageState: the whole point is the sequence a
+// real user produces — the login page fetches contact-info anonymously
+// (cacheable), then the SPA fetches it again authenticated. Before the fix
+// the second fetch was served from the browser cache (anonymous body, no
+// Vary: Authorization) and the footer stayed on the GitHub URL even though
+// dev-coc has dv_policy_enabled=true. Observed on prod 2026-11-28; proven
+// with a CDP cache-disabled control. This test fails on the pre-fix code.
+baseTest.describe('§6.4 DV-policy mailto gate — real login flow, HTTP cache enabled', () => {
+  baseTest('login-page anonymous fetch does not poison the authenticated contact-info read', async ({ browser }) => {
+    const context = await browser.newContext(); // fresh cache, no storageState
+    const page = await context.newPage();
+    const contactInfoCalls: Array<{ auth: boolean; hasTenant: boolean }> = [];
+    page.on('response', async (r) => {
+      if (!r.url().includes('/api/v1/public/contact-info')) return;
+      let text = '';
+      try {
+        text = await r.text();
+      } catch {
+        // 304 has no body
+      }
+      contactInfoCalls.push({ auth: !!r.request().headers()['authorization'], hasTenant: text.includes('"tenant"') });
+    });
+
+    await page.goto('/login');
+    // Precondition (loud, not silent): the platform contact email must be set in
+    // the backend env (FABT_PLATFORM_CONTACT_EMAIL). On DV-policy tenants
+    // tenant.email is suppressed on read, so mailto resolves ONLY through it.
+    const anon = await page.request.get('/api/v1/public/contact-info');
+    const anonBody = (await anon.json()) as { platform?: { email?: string } };
+    expect(anonBody.platform?.email, 'FABT_PLATFORM_CONTACT_EMAIL is empty on the backend under test; the DV mailto gate cannot resolve — set it (CI: e2e-tests.yml env; local: dev-start.sh)').toBeTruthy();
+    await page.getByTestId('login-tenant-slug').fill('dev-coc');
+    await page.getByTestId('login-email').fill('outreach@dev.fabt.org');
+    await page.getByTestId('login-password').fill('admin123');
+    await page.getByTestId('login-submit').click();
+    await page.waitForURL((u) => !u.pathname.endsWith('/login'));
+
+    const link = page.getByTestId('footer-report-problem');
+    await expect(link).toBeVisible();
+    // dev-coc seed: dv_policy_enabled=true; platform contact email asserted above,
+    // so resolvedEmail is non-null -> primary MUST be mailto.
+    await expect(link).toHaveAttribute('href', /^mailto:/);
+    await expect(link).not.toHaveAttribute('target', '_blank');
+
+    // The authenticated read must have reached the server with a tenant block.
+    const authed = contactInfoCalls.filter((c) => c.auth);
+    expect(authed.length, 'authenticated contact-info calls: ' + JSON.stringify(contactInfoCalls)).toBeGreaterThan(0);
+    expect(authed.some((c) => c.hasTenant), 'no authenticated call carried a tenant block: ' + JSON.stringify(contactInfoCalls)).toBe(true);
+
+    await context.close();
   });
 });

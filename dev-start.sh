@@ -243,6 +243,11 @@ fi
 # │  and store it in ~/fabt-secrets/.env.prod (never in Git).      │
 # └─────────────────────────────────────────────────────────────────┘
 export FABT_TOTP_ENCRYPTION_KEY="s4FgjCrVQONb65lQmfYHyuvC7AL2VnkVufwB9ZihvlA="
+# Platform contact email (dev placeholder; override in your shell to test a
+# real address). Required for the DV-policy Report-a-Problem mailto gate: on
+# DV tenants tenant.email is suppressed on read, so the gate resolves only via
+# this value. Prod sets it in ~/fabt-secrets/.env.prod.
+export FABT_PLATFORM_CONTACT_EMAIL="${FABT_PLATFORM_CONTACT_EMAIL:-dev-contact@example.test}"
 # CORS: allow both Vite (:5173) and nginx (:8081) origins in dev
 if [[ "$NGINX_MODE" == true ]]; then
     export FABT_CORS_ALLOWED_ORIGINS="http://localhost:5173,http://localhost:8081"
