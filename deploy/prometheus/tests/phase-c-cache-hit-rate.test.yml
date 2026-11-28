@@ -1,0 +1,76 @@
+# promtool unit tests — FabtPhaseCCacheHitRateCollapse with the >=200 gets/hour sample floor (issue #201).
+# The rule compares against a 7-day baseline, so these cases carry 8 days of 30-minute samples.
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY (promtool compares all of them);
+#       they were generated from the rule file. If you change a rule annotation, regenerate or update here.
+rule_files:
+- ../phase-c-cache-isolation.rules.yml
+evaluation_interval: 30m
+tests:
+- interval: 30m
+  input_series:
+  - series: fabt_cache_get_total{cache="shelter-availability",result="miss",env="prod",tenant="t1"}
+    values: 0+6x384
+  - series: fabt_cache_get_total{cache="shelter-availability",result="hit",env="prod",tenant="t1"}
+    values: 0x144 0+20x4 80x236
+  alert_rule_test:
+  - eval_time: 8d
+    alertname: FabtPhaseCCacheHitRateCollapse
+    exp_alerts: []
+- interval: 30m
+  input_series:
+  - series: fabt_cache_get_total{cache="shelter-availability",result="hit",env="prod",tenant="t1"}
+    values: 0+240x378 90720+15x6
+  - series: fabt_cache_get_total{cache="shelter-availability",result="miss",env="prod",tenant="t1"}
+    values: 0+60x378 22680+285x6
+  alert_rule_test:
+  - eval_time: 8d
+    alertname: FabtPhaseCCacheHitRateCollapse
+    exp_alerts:
+    - exp_labels:
+        alertname: FabtPhaseCCacheHitRateCollapse
+        cache: shelter-availability
+        severity: warning
+        surface: phase-c-cache
+        runbook: docs/security/phase-c-cache-isolation-runbook.md
+      exp_annotations:
+        summary: 'Phase C: cache hit rate collapsed > 50% below baseline on shelter-availability (>=200 gets/h)'
+        description: 'Cache shelter-availability is showing a hit rate under half
+
+          its 7-day average for 30+ minutes, on at least 200 gets in
+
+          the last hour (so the ratio is statistically meaningful).
+
+          Likely cause: a recent migration landed with divergent
+
+          put-key vs. get-key producing mostly misses, OR a TTL was
+
+          shortened to a value smaller than the typical re-fetch
+
+          interval. FabtPhaseCCacheNoHitsUnderLoad is the sharper
+
+          signal for the total-divergence case.
+
+
+          Triage: diff recent commits touching
+
+          `backend/src/main/java/.../service/*.java` call sites
+
+          against cache name shelter-availability. Also check the
+
+          wrapper emits `fabt.cache.put` at the same cache-name
+
+          rate — a put-counter that stayed flat while get-misses
+
+          rose means the put path itself broke.
+
+          '
+- interval: 30m
+  input_series:
+  - series: fabt_cache_get_total{cache="shelter-availability",result="hit",env="prod",tenant="t1"}
+    values: 0+32x378 12096+2x6
+  - series: fabt_cache_get_total{cache="shelter-availability",result="miss",env="prod",tenant="t1"}
+    values: 0+8x378 3024+38x6
+  alert_rule_test:
+  - eval_time: 8d
+    alertname: FabtPhaseCCacheHitRateCollapse
+    exp_alerts: []

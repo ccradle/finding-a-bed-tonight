@@ -126,10 +126,21 @@ Not immediate. Malformed entries don't corrupt data — they throw on read and f
 
 ---
 
-## Alert 3 — `FabtPhaseCCacheHitRateCollapse` (WARN)
+## Alert 3 — `FabtPhaseCCacheNoHitsUnderLoad` (WARN, primary) and `FabtPhaseCCacheHitRateCollapse` (WARN, secondary)
 
-**PromQL**: compares current-1h hit-rate against 7-day moving avg; fires if current < avg × 0.5
-**For**: 30m
+> **Changed 2026-11-28 (issue #201).** The original ratio-only rule fired **193 of 720 hours in November 2026** on the demo tier
+> without a single real regression. Cause: ~12 gets/hour against a 60 s L1 TTL is a *structural* 0% hit rate, while post-deploy
+> smoke bursts inflated the 7-day baseline to ~0.3%, so "current < baseline × 0.5" was true whenever traffic returned to normal.
+> Two rules now cover this section; both are unit-tested with `promtool test rules` (`deploy/prometheus/tests/phase-c-cache-*.test.yml`,
+> run by CI and by rehearsal Step 4.5).
+
+**`FabtPhaseCCacheNoHitsUnderLoad`** — PromQL: in the last hour, `increase(gets) >= 300` AND `increase(puts) > 0` AND `increase(hits) == 0`
+(absent hit series counts as zero). **For**: 30m. The 300 floor is derived from the 60 s TTL, not from a tier: at one get every
+12 s or faster, an hour with zero hits is not a cold cache. This is the signature the triage below describes (puts rise, hits flat).
+
+**`FabtPhaseCCacheHitRateCollapse`** — PromQL: current-1h hit ratio < 7-day-average hit ratio × 0.5, AND `increase(gets) >= 200`
+in the last hour. **For**: 30m. The sample floor makes the ratio statistically meaningful and is a no-op under real tenant load.
+If you ever lower either floor, say why in the rule file comment; the demo tier will start paging again at ~12 gets/hour.
 
 ### What happened
 

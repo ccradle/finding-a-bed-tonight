@@ -45,6 +45,23 @@ jobs:
           BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
         run: bash scripts/ci/check-flyway-migration-versions.sh
 
+  prometheus-rules:
+    name: Prometheus rules (promtool check + unit tests)
+    runs-on: ubuntu-latest
+    # Issue #201 — alert rules are operational config with no other test.
+    # Same pinned image as prod (prom/prometheus:v2.51.0). Mirrors rehearsal
+    # Step 4.5 so a broken or regressed rule cannot reach main.
+    steps:
+      - uses: actions/checkout@v4
+      - name: promtool check rules
+        run: |
+          docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint sh prom/prometheus:v2.51.0 \
+            -c 'set -e; for f in /rules/*.rules.yml; do promtool check rules "$f"; done'
+      - name: promtool test rules
+        run: |
+          docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint sh prom/prometheus:v2.51.0 \
+            -c 'set -e; for f in /rules/tests/*.test.yml; do promtool test rules "$f"; done'
+
   backend:
     name: Backend (Java 25 + Maven)
     runs-on: ubuntu-latest
