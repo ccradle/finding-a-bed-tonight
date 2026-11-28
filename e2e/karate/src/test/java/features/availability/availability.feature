@@ -6,10 +6,15 @@ Feature: Availability API
   Scenario: PATCH /api/v1/shelters/{id}/availability creates snapshot with derived beds_available
     * configure headers = { Authorization: '#(cocadminAuthHeader)' }
     Given path '/api/v1/shelters/d0000000-0000-0000-0000-000000000004/availability'
-    And request { "populationType": "SINGLE_ADULT", "bedsTotal": 50, "bedsOccupied": 40, "bedsOnHold": 2, "acceptingNewGuests": true }
+    # beds_on_hold is server-managed from reservations since bed-hold-integrity
+    # (787a66c, 2026-04-11); a client-supplied value is ignored with a WARN. The
+    # derived value is total - occupied - (server-held), so assert against the
+    # hold count the server reports rather than a literal.
+    And request { "populationType": "SINGLE_ADULT", "bedsTotal": 50, "bedsOccupied": 40, "acceptingNewGuests": true }
     When method PATCH
     Then status 200
-    And match response.bedsAvailable == 8
+    * def expectedAvailable = 50 - 40 - response.bedsOnHold
+    And match response.bedsAvailable == expectedAvailable
 
   Scenario: POST /api/v1/queries/beds returns ranked results with availability data
     * configure headers = { Authorization: '#(outreachAuthHeader)' }

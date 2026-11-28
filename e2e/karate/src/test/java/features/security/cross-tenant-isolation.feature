@@ -119,7 +119,10 @@ Feature: Cross-Tenant Isolation — Live Smoke Test (Issue #117)
 
   Scenario: Same-tenant admin can list their own OAuth2 providers
     * configure headers = { Authorization: '#(adminAuthHeader)' }
-    * def selfTenantId = randomUuid()
+    # Must be the caller's own tenant (seed tenant for admin@dev). A random UUID
+    # is a foreign tenant and TenantPathGuard answers 404 by design (no
+    # existence leak) — which is what the previous version of this scenario got.
+    * def selfTenantId = 'a0000000-0000-0000-0000-000000000001'
     Given path '/api/v1/tenants', selfTenantId, 'oauth2-providers'
     When method GET
     Then status 200

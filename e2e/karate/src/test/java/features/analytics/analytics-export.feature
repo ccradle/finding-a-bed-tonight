@@ -10,7 +10,8 @@ Feature: Analytics — HIC and PIT CSV Exports
     When method GET
     Then status 200
     And match header Content-Type contains 'text/csv'
-    And match response contains 'ProjectID,ProjectName,ProjectType'
+    # HUD Inventory.csv header (FY2024+), HicPitExportService since 4108b48 (2026-03-29)
+    And match response contains 'InventoryID,ProjectID,CoCCode,HouseholdType,Availability'
 
   Scenario: Admin can download PIT CSV
     * configure headers = { Authorization: '#(adminAuthHeader)' }
