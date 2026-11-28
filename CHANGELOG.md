@@ -5,6 +5,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [v0.57.5] — 2026-11-28 — Hotfix: DV-policy mailto gate defeated by browser HTTP cache
+
+**Release class: backend + frontend rebuild (bundle changes).** No Flyway (HWM V98). No env vars.
+
+### Fixed
+
+- **`GET /api/v1/public/contact-info` anonymous response now carries `Vary: Authorization`.** The v0.57.4
+  post-deploy gate §6.4 passed at the API (authenticated callers get `tenant.dvPolicyEnabled: true`) but
+  failed in a real browser: the anonymous response was `Cache-Control: public, max-age=3600` with no
+  `Vary: Authorization` (a deliberate choice in the controller to avoid "fragmenting shared-cache hits"),
+  so a browser that loaded the login page cached it and reused it for the SPA's authenticated request to
+  the same URL. The footer "Report a Problem" link therefore stayed on the public GitHub URL on DV-policy
+  tenants — the exact outcome the Casey-veto gate exists to prevent. Proven on prod 2026-11-28 with a CDP
+  cache-disabled control (cache on → GitHub href; cache off → `mailto:`). Shared-cache fragmentation is
+  moot: Cloudflare reports the endpoint `DYNAMIC`.
+- **Frontend `ContactInfoContext` fetches with `cache: 'no-cache'`** (always revalidates; ETag/304 still
+  cheap) as belt-and-suspenders. `api.get()` gained an optional `RequestCache` argument.
+- **Regression test:** `feedback-link-discipline.spec.ts` §6.4 — real login flow, fresh browser context,
+  **no API mocks**, asserts the footer href is `mailto:` and that an authenticated contact-info response
+  with a tenant block reached the page. The pre-existing DV-gate coverage mocked the endpoint and could not
+  see this. The new test is red against v0.57.4 prod and green against the fixed stack.
+- `ContactInfoControllerTest.unauthedCacheHeaders` now asserts `Vary: Authorization` is present.
+
+### Operator note
+
+Browsers that cached the anonymous body before this deploy keep it for up to 1 h (`max-age=3600`); the old
+entry has no `Vary`, so it can still be reused until it expires. A hard reload clears it. After v0.57.5 the
+anonymous entry carries `Vary: Authorization` and the frontend revalidates, so the condition cannot recur.
+
 ## [v0.57.4] — 2026-11-28 — In-app issue reporting + feedback links (issue-reporting-feedback); backend catch-up for the July frontend push
 
 > **Deployment history disclosure.** The frontend portion of this release (footer/kebab
