@@ -244,15 +244,16 @@ echo "backend is UP"
 From the operator laptop, docs repo at `C:\Development\findABed` on `main` (`c6624ca` or later):
 
 ```bash
-# Backup the live file first (names only; nothing secret in it)
-ssh -i ~/.ssh/fabt-oracle ubuntu@<VM> 'sudo cp /var/www/findabed-docs/index.html /var/www/findabed-docs/index.html.pre-v0.57.4'
-# Ship the landing page (pattern from oracle-update-notes-v0.35.0.md). Host nginx serves it directly — no container restart.
-scp -i ~/.ssh/fabt-oracle index.html ubuntu@<VM>:/tmp/index.html
-ssh -i ~/.ssh/fabt-oracle ubuntu@<VM> 'sudo install -o root -g root -m 644 /tmp/index.html /var/www/findabed-docs/index.html && rm /tmp/index.html'
-curl -s https://findabed.org/ | grep -ci 'Feedback &amp; Support'   # expect ≥1 (Cloudflare may cache the old page up to its TTL — purge or wait)
+# Ground-truthed 2026-11-28: /var/www/findabed-docs/index.html is -rw-r--r-- ubuntu:ubuntu (26078 bytes,
+# mtime 2026-05-05) — scp as ubuntu lands with the right owner; no sudo needed. Backup first (nothing secret in it).
+ssh -i ~/.ssh/fabt-oracle ubuntu@<VM> 'cp -p /var/www/findabed-docs/index.html ~/fabt-backups/index.html.pre-v0.57.4'
+scp -i ~/.ssh/fabt-oracle index.html ubuntu@<VM>:/var/www/findabed-docs/index.html
+ssh -i ~/.ssh/fabt-oracle ubuntu@<VM> 'ls -l /var/www/findabed-docs/index.html; grep -c "Feedback &amp; Support" /var/www/findabed-docs/index.html'   # expect 644 ubuntu:ubuntu, count ≥1
+curl -s https://findabed.org/ | grep -ci 'Feedback &amp; Support'   # expect ≥1 (Cloudflare may serve the cached page until TTL — purge or wait)
 ```
 
-> **Ground-truth before running:** confirm ownership/mode of the existing file with `ls -l /var/www/findabed-docs/index.html` and mirror it in `install`. Check whether other docs-repo HTML files changed since the last static push (`git log --since=2026-05-05 --name-only -- '*.html' contact.js demo/`) and ship them too.
+> Also ship any other docs-repo static files changed since the last static push (2026-05-05):
+> `git -C C:/Development/findABed log --since=2026-05-05 --name-only --format= -- '*.html' contact.js demo/ docs/ | sort -u`.
 
 ---
 
