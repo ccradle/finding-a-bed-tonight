@@ -103,4 +103,10 @@ Ledger entry (`secret_id` `FABT_JWT_SECRET`, tier 0, `next_due` +90 d, notes = s
 
 - Code-verified 2026-11-28: `JwtService` uses the env secret only in `hmacSha256` for legacy v0 tokens; `validateToken` branches on the `kid` header; `KeyDerivationService.deriveJwtSigningKey(tenantId)` derives from the master KEK without generation. Prod access + refresh tokens decoded (headers only) carry `kid`; `tenant_key_material` has 3 tenants × generation 1; no legacy-validate series in Prometheus retention.
 
-### Run #1 — (pending)
+### Run #1 — 2026-11-28 22:39Z–22:41Z (v1.0)
+- Authorized by `REHEARSAL PASS 20261128-171227` (Step 8.10 green on its first run; 1.5 h old). Script staged at `~/fabt-ops/rotate-env-secret.sh` (sha256 `1f5b9692be552bfd` = main@`a177dd4`).
+- Pre-flight: 1 env line; lint ok; 0 legacy-validate series in 30 d; counter not exported; access + refresh headers carry `kid`; 0 shell exports.
+- §2 pre-rotation token minted into a shell variable (200 before). §3 rotate: len 88 → 64, 1 line changed. §3.3 recreate 22:39:43Z, 0 exported vars, backend UP 22:40:01Z (**18 s**).
+- §4: 0 startup errors; **pre-rotation token 200 after recreate**; new login 200; refresh 200; legacy counter absent; version 0.57.5 unchanged. `smoke_clean_at` **22:40:02Z**.
+- §6: backup shredded 22:40:32Z; ledger entry CLOSED. 0 credential-bearing files in `~/fabt-secrets/`.
+- Active alert during the run: `FabtPhaseCCacheHitRateCollapse` (known false positive, #201).

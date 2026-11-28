@@ -120,6 +120,23 @@
       "grandfathered": null,
       "backup_path": ".env.prod.pre-db-fabt-20261128-214425Z",
       "notes": "Run #1 of rotate-db-passwords.md via ~/fabt-ops/rotate-db-role-password.sh (sha256 3fb598e35b247527 = main@05e1efa). Script output: pre-check current authenticates (len=44); ALTER ROLE applied (new len=43 [A-Za-z0-9]); network-path old REJECTED / new ACCEPTED; env file exactly 1 line changed, names unchanged, lint ok. Backend+frontend recreated 21:46:16Z with compose-precedence guard (0 exported vars); backend UP 21:46:36Z; Flyway validated under rotated owner (2 log lines); 0 auth errors; 23 fabt_app sessions new (21:46:26); authenticated GET /api/v1/shelters 200 through RLS at 21:47:10Z (smoke_clean_at). Only other fabt session = logical replication launcher (background worker). Active alert during run: FabtPhaseCCacheHitRateCollapse (known sparse-traffic false positive, unrelated). Backups shredded 21:47:45Z (35 s after smoke-clean); old ~/fabt-secrets/rotate-db-password.sh retired (shred) per plan §7 item 1 = replace."
+    },
+    {
+      "secret_id": "FABT_JWT_SECRET",
+      "tier": 0,
+      "rotated_at": "2026-11-28T22:40:02Z",
+      "operator": "sole_operator",
+      "runbook": "docs/operations/runbooks/rotate-jwt-env-secret.md@1fd3d8b4f2aa14dbde370a5d63bb02c5b8519dda",
+      "rehearsal_run_id": "deploy-rehearsal-20261128-171227",
+      "rehearsal_script_sha": "d0dcc22afbd58ee0be5a8eda75567325378de345",
+      "bypass": false,
+      "bypass_reason": null,
+      "backup_path": ".env.prod.pre-fabt_jwt_secret-20261128-223943Z",
+      "backup_destroyed_at": "2026-11-28T22:40:32Z",
+      "snapshot_path": null,
+      "next_due": "2027-02-26T22:40:00Z",
+      "grandfathered": null,
+      "notes": "Run #1 of rotate-jwt-env-secret.md via ~/fabt-ops/rotate-env-secret.sh (sha256 1f5b9692be552bfd = main@a177dd4). Legacy no-kid JWT path only: pre-flight showed 0 legacy-validate series in 30 d and kid headers on access + refresh tokens. Script: current len=88 -> new len=64 [A-Za-z0-9], 1 line changed, lint ok. Recreate 22:39:43Z with 0 exported vars; backend UP 22:40:01Z (18 s); 0 startup errors; PRE-rotation token 200 after recreate; new login 200; refresh 200; legacy counter absent; version 0.57.5. Backup shredded 22:40:32Z (30 s after smoke-clean). Closes the 2026-05-05 exposure for every value that has a rotation path today; FABT_ENCRYPTION_KEY remains (#200/#210)."
     }
   ],
   "related": {
