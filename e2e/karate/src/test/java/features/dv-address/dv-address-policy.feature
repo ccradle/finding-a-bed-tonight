@@ -4,6 +4,12 @@ Feature: DV Address Policy — Change Endpoint Safeguards
     * url baseUrl
     * def tenantId = 'a0000000-0000-0000-0000-000000000001'
 
+  # @ignore 2026-11-28: endpoint is @PlatformAdminOnly since G-4.3/G-4.4 (1e1498d,
+  # 2026-04-25). It needs a platform-operator JWT (iss=fabt-platform, mfaVerified)
+  # + X-Platform-Justification; a tenant-admin JWT gets 400 missing_justification.
+  # Karate has no platform-operator login helper yet (F21 follow-up). Behaviour is
+  # covered by backend ITs: DvAddressRedactionTest (13 scenarios incl. header + validation rejections), PlatformAdminAccessAspectTest. Re-enable when the F21 helper lands.
+  @ignore
   Scenario: Policy change without confirmation header rejected
     * configure headers = { Authorization: '#(adminAuthHeader)' }
     Given path '/api/v1/tenants', tenantId, 'dv-address-policy'
@@ -12,6 +18,12 @@ Feature: DV Address Policy — Change Endpoint Safeguards
     Then status 400
     And match response.error contains 'X-Confirm-Policy-Change'
 
+  # @ignore 2026-11-28: endpoint is @PlatformAdminOnly since G-4.3/G-4.4 (1e1498d,
+  # 2026-04-25). It needs a platform-operator JWT (iss=fabt-platform, mfaVerified)
+  # + X-Platform-Justification; a tenant-admin JWT gets 400 missing_justification.
+  # Karate has no platform-operator login helper yet (F21 follow-up). Behaviour is
+  # covered by backend ITs: DvAddressRedactionTest (invalid-policy rejection), PlatformAdminAccessAspectTest. Re-enable when the F21 helper lands.
+  @ignore
   Scenario: Policy change with invalid value rejected
     * configure headers = { Authorization: '#(adminAuthHeader)', 'X-Confirm-Policy-Change': 'CONFIRM' }
     Given path '/api/v1/tenants', tenantId, 'dv-address-policy'
