@@ -2,9 +2,11 @@ Feature: DV Opaque Referral — Token Lifecycle
 
   Background:
     * url baseUrl
-    # Clean up stale test data before each scenario
-    * configure headers = { Authorization: '#(adminAuthHeader)', 'X-Confirm-Reset': 'DESTROY' }
-    * def resetResult = karate.call('classpath:features/dv-referrals/reset-test-data.feature')
+    # No shared reset (see dv-referral-security.feature Background for why
+    # the /api/v1/test/reset helper has been a silent no-op since G-4.4).
+    # Every scenario below drives its token to a terminal state (ACCEPTED /
+    # REJECTED), so repeated runs never leave a PENDING token that would
+    # trip the one-PENDING-per-user-per-shelter rule on create.
 
   Scenario: Create referral, accept, verify warm handoff response shape
     # Create as admin (has dvAccess=true)
