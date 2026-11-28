@@ -266,3 +266,11 @@ The reboot itself does **not** touch any of the currently-upgradable packages (2
 - `needrestart -b`: `KSTA: 3` (kernel upgrade pending), services still on old libc6: `containerd`, `docker`, `cron`, `dbus`, `getty@tty1`.
 - 36 upgradable packages, 0 from the security origin (see §8).
 - 0 active alerts; 8/8 containers up; Flyway HWM 98; disk 43%.
+
+### Run #2 — 2026-11-28 16:48Z (v3.2)
+- Kernel: 6.8.0-1050-oracle → 6.8.0-1068-oracle (activated 9 security kernels + 3 libc6 updates accumulated since run #1)
+- T_issue 16:48:05Z → T_recovery 16:50:08Z = **123 s** total (60 s grace + ~63 s actual); scheduled fire time 16:49:06Z
+- All 8 containers cold-booted clean via `unless-stopped`; postgres `(healthy)` within 50 s; backend `UP`; Flyway HWM unchanged (V98)
+- One-shot GRUB pin consumed (`next_entry=` empty); `/var/run/reboot-required` cleared; `needrestart` KSTA 3 → 1; 0 alerts; 0 backend ERROR lines in first 3 min; dmesg clean
+- External: `/`, `/login`, `/api/v1/version`, `/api/v1/public/contact-info` all 200 within ~0.16 s
+- v3.2 parameterized commands ran unmodified — no hand edits needed. Observation for §4: the SSH poll reports "down" ~45 s *before* the scheduled fire time because systemd creates `/run/nologin` once a shutdown is pending; treat the first failed SSH as "nologin gate", not as the actual power-off.
