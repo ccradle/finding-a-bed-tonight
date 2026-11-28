@@ -1,0 +1,100 @@
+# promtool unit tests — FabtPhaseCCacheNoHitsUnderLoad (issue #201).
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/phase-c-cache-no-hits.test.yml
+# 1-minute samples; windows are 1h, `for` is 30m, so every case runs ~2h of data.
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY (promtool compares all of them);
+#       they were generated from the rule file. If you change a rule annotation, regenerate or update here.
+rule_files:
+- ../phase-c-cache-isolation.rules.yml
+evaluation_interval: 1m
+tests:
+- interval: 1m
+  input_series:
+  - series: fabt_cache_get_total{cache="shelter-availability",result="miss",env="prod",tenant="t1"}
+    values: 0+0.2x180
+  - series: fabt_cache_put_total{cache="shelter-availability",env="prod",tenant="t1"}
+    values: 0+0.2x180
+  alert_rule_test:
+  - eval_time: 120m
+    alertname: FabtPhaseCCacheNoHitsUnderLoad
+    exp_alerts: []
+  - eval_time: 179m
+    alertname: FabtPhaseCCacheNoHitsUnderLoad
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: fabt_cache_get_total{cache="shelter-availability",result="miss",env="prod",tenant="t1"}
+    values: 0+10x180
+  - series: fabt_cache_put_total{cache="shelter-availability",env="prod",tenant="t1"}
+    values: 0+10x180
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: FabtPhaseCCacheNoHitsUnderLoad
+    exp_alerts: []
+  - eval_time: 100m
+    alertname: FabtPhaseCCacheNoHitsUnderLoad
+    exp_alerts:
+    - exp_labels:
+        alertname: FabtPhaseCCacheNoHitsUnderLoad
+        cache: shelter-availability
+        severity: warning
+        surface: phase-c-cache
+        runbook: docs/security/phase-c-cache-isolation-runbook.md
+      exp_annotations:
+        summary: 'Phase C: cache shelter-availability served ZERO hits in the last hour despite >=300 gets and ongoing puts'
+        description: 'Cache shelter-availability was read at least 300 times in the
+
+          last hour and written to, yet produced no hits for 30+
+
+          minutes. With the 60 s L1 TTL that is not a cold cache — it
+
+          is the signature of a put-key vs. get-key divergence (a
+
+          migration landed with different key shapes), or a TTL set
+
+          below the re-fetch interval.
+
+
+          Triage: diff recent commits touching the call sites for
+
+          cache name shelter-availability; compare
+
+          fabt_cache_put_total vs fabt_cache_get_total{result="miss"}
+
+          rates (both rising, hits flat = the put path writes keys the
+
+          get path never asks for). See runbook "Alert 3".
+
+          '
+- interval: 1m
+  input_series:
+  - series: fabt_cache_get_total{cache="shelter-availability",result="miss",env="prod",tenant="t1"}
+    values: 0+2x180
+  - series: fabt_cache_get_total{cache="shelter-availability",result="hit",env="prod",tenant="t1"}
+    values: 0+8x180
+  - series: fabt_cache_put_total{cache="shelter-availability",env="prod",tenant="t1"}
+    values: 0+2x180
+  alert_rule_test:
+  - eval_time: 120m
+    alertname: FabtPhaseCCacheNoHitsUnderLoad
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: fabt_cache_get_total{cache="shelter-availability",result="miss",env="prod",tenant="t1"}
+    values: 0+10x180
+  - series: fabt_cache_put_total{cache="shelter-availability",env="prod",tenant="t1"}
+    values: '0x180'
+  alert_rule_test:
+  - eval_time: 120m
+    alertname: FabtPhaseCCacheNoHitsUnderLoad
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: fabt_cache_get_total{cache="shelter-availability",result="miss",env="ci",tenant="t1"}
+    values: 0+10x180
+  - series: fabt_cache_put_total{cache="shelter-availability",env="ci",tenant="t1"}
+    values: 0+10x180
+  alert_rule_test:
+  - eval_time: 120m
+    alertname: FabtPhaseCCacheNoHitsUnderLoad
+    exp_alerts: []

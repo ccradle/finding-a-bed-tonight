@@ -215,6 +215,34 @@ fi
 
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 4.5: Prometheus rules — promtool check + unit tests ──────────────────
+# Alert rules are operational config with no other test. `promtool check rules`
+# catches syntax/PromQL errors that would otherwise surface as a prometheus
+# container that starts with the rule file silently skipped; `promtool test
+# rules` runs deploy/prometheus/tests/*.test.yml — synthetic series that MUST
+# fire the rule in the regression case and MUST stay quiet in the known
+# false-positive shapes (issue #201: FabtPhaseCCacheHitRateCollapse fired 193
+# of 720 hours on demo traffic before the sample floors were added).
+log "=== Step 4.5: Prometheus rules — promtool check + unit tests ==="
+PROM_IMAGE="prom/prometheus:v2.51.0"
+RULES_DIR_HOST="$REPO_ROOT/deploy/prometheus"
+if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]]; then RULES_DIR_HOST="$(cd "$RULES_DIR_HOST" && pwd -W)"; fi
+if MSYS_NO_PATHCONV=1 docker run --rm -v "$RULES_DIR_HOST:/rules:ro" --entrypoint sh "$PROM_IMAGE" \
+     -c 'set -e; for f in /rules/*.rules.yml; do promtool check rules "$f"; done' >>"$ARTIFACT_DIR/promtool.log" 2>&1; then
+    ok "promtool check rules: all $(ls "$REPO_ROOT"/deploy/prometheus/*.rules.yml | wc -l | tr -d ' ') rule files valid"
+else
+    fail "PROMTOOL_CHECK" "promtool check rules failed — see $ARTIFACT_DIR/promtool.log"
+fi
+if [[ $FAIL -eq 0 ]] && ls "$REPO_ROOT"/deploy/prometheus/tests/*.test.yml >/dev/null 2>&1; then
+    if MSYS_NO_PATHCONV=1 docker run --rm -v "$RULES_DIR_HOST:/rules:ro" --entrypoint sh "$PROM_IMAGE" \
+         -c 'set -e; for f in /rules/tests/*.test.yml; do promtool test rules "$f"; done' >>"$ARTIFACT_DIR/promtool.log" 2>&1; then
+        ok "promtool test rules: $(ls "$REPO_ROOT"/deploy/prometheus/tests/*.test.yml | wc -l | tr -d ' ') test files passed"
+    else
+        fail "PROMTOOL_TEST" "promtool unit tests failed — see $ARTIFACT_DIR/promtool.log"
+    fi
+fi
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
 # ── Step 5: Build (honours REHEARSAL_SKIP_BUILD=1) ────────────────────────────
 log "=== Step 5: Build ==="
 SKIP_BUILD="${REHEARSAL_SKIP_BUILD:-0}"
