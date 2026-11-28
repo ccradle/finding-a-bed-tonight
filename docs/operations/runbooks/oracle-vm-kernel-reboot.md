@@ -1,8 +1,8 @@
 # Oracle VM kernel-reboot runbook
 
-**Version:** v3.1 (2026-05-30, warroom rounds 1+2+3 applied; READY TO EXECUTE)
-**Scope:** Activate an already-installed kernel by rebooting the FABT prod VM. This is the *first* such runbook, authored against the live state captured 2026-05-30 23:07Z (uptime 37 days, kernel `6.8.0-1049-oracle` running, `6.8.0-1050-oracle` installed by unattended-upgrades 2026-05-28).
-**Out of scope:** Applying the 22 non-security upgradable packages (Docker, netplan, JDK, etc.). Those need their own window and their own runbook.
+**Version:** v3.2 (2026-11-28 — kernel versions parameterized as `$OLD_K`/`$NEW_K` so the file no longer needs editing per run; three run-#1 bugs fixed in body; READY TO EXECUTE)
+**Scope:** Activate an already-installed kernel by rebooting the FABT prod VM. First authored against live state captured 2026-05-30 (`6.8.0-1049` → `1050`); re-validated 2026-11-28 against live state (`1050` running, `1068` installed by unattended-upgrades, nine security kernels + three libc6 updates pending activation).
+**Out of scope:** Applying the non-security upgradable packages (Docker stack, netplan, JDK, etc. — 36 as of 2026-11-28). Those need their own window and their own runbook. See §8.
 
 **How to use this runbook:**
 - `<VM_HOST>` throughout = the FABT prod VM's public IP. Per the `feedback_no_ip_in_repo` standing rule, the literal IP is held in operator memory (`project_live_deployment_status.md`), not in this file. Substitute it at run-time when copying commands.
@@ -19,7 +19,7 @@
 | Frequency expected | ~monthly (Oracle pushes kernel patches ~every 3-5 weeks) |
 | Expected downtime | 60-180 s SSH-unreachable + ~30 s container cold-boot + nginx warm-up |
 | Customer impact | Brief unavailability of findabed.org; no data loss (postgres on durable volume) |
-| Rollback path | (a) If shell is still reachable: `sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux 6.8.0-1049-oracle" && sudo reboot` (one-shot, reverts after one boot). (b) If shell is gone: Oracle Cloud serial console — **note**: OCI Ubuntu 22.04 instances have a documented issue interrupting GRUB at boot (https://community.oracle.com/customerconnect/discussion/907373/). If (b) fails, attach the boot volume to a recovery instance and edit `/etc/default/grub` from there. Multi-hour recovery. |
+| Rollback path | (a) If shell is still reachable: `sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux $OLD_K" && sudo reboot` where `$OLD_K` is the kernel recorded in the §2 snapshot (one-shot, reverts after one boot). (b) If shell is gone: Oracle Cloud serial console — **note**: OCI Ubuntu 22.04 instances have a documented issue interrupting GRUB at boot (https://community.oracle.com/customerconnect/discussion/907373/). If (b) fails, attach the boot volume to a recovery instance and edit `/etc/default/grub` from there. Multi-hour recovery. |
 | Rehearsal applicable | NO — rehearsal harness exercises the app stack, not VM-level reboot. We gain confidence instead via (i) the §2.5 explicit-pin-and-verify of the GRUB next-boot target and (ii) inspecting all 8 container restart policies, which must all be `unless-stopped` (verified 2026-05-30). |
 | Abort criteria | If §1 pre-flight fails on any item: postpone 24 h, do not retry same window. If §2.5 cannot one-shot pin the new kernel: STOP, investigate, do not reboot. |
 | Customer comms | None pre-reboot — outage is sub-3-minute and we do not pre-announce kernel reboots. Post-hoc record lives in the §7 ledger only. If a known partner is in active demo prep that day, postpone. |
@@ -39,7 +39,8 @@
 - [ ] Local main is clean (`git status` in both `findABed/` and `finding-a-bed-tonight/`).
 - [ ] SSH key works: `ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> 'uptime'`.
 - [ ] Browser tab open to https://findabed.org (we will watch it recover).
-- [ ] `lastgood` tag exists for current release: `git tag --list 'v0.57.2-lastgood'` returns a tag.
+- [ ] (Only if you also intend to roll back the *app* in the same window) a `*-lastgood` image tag exists on the VM for the current release. Not required for a kernel-only reboot — rollback here is GRUB-based (§6), not image-based.
+- [ ] `/var/run/reboot-required.pkgs` lists at least one `linux-image-*` (confirms the trigger in §0).
 
 ---
 
@@ -53,7 +54,9 @@ SNAP=~/fabt-reboot-snapshot-$(date -u +%Y%m%dT%H%M%SZ).txt
   echo "=== captured at $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
   ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> '
     echo "--- uptime ---"; uptime
-    echo "--- kernel ---"; uname -r
+    echo "--- kernel running (OLD_K) ---"; uname -r
+    echo "--- kernel newest installed (NEW_K) ---"; ls /boot/vmlinuz-* | sed "s#.*/vmlinuz-##" | sort -V | tail -1
+    echo "--- reboot-required.pkgs ---"; cat /var/run/reboot-required.pkgs 2>/dev/null | sort -u
     echo "--- containers ---"; docker ps --format "table {{.Names}}\t{{.Status}}\t{{.RunningFor}}"
     echo "--- flyway HWM ---"
     docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -t -c "SELECT MAX(version) FROM flyway_schema_history;"
@@ -70,6 +73,7 @@ echo "Snapshot: $SNAP"
 - [ ] Snapshot file contents reviewed for any unexpected secret values (this script only emits version + container metadata + Flyway version — no secrets — but per `feedback_never_print_rendered_secrets` we audit anyway).
 - [ ] Postgres data lives on a **named volume**, confirmed by `Type: volume` in the inspect output. (A bind mount for `init-app-user.sql` is also present — that is fine; it is only consumed on first-boot of an empty volume.)
 - [ ] Flyway HWM recorded (currently expected: V98).
+- [ ] `OLD_K` and `NEW_K` noted from the snapshot; they differ (if equal, there is nothing to activate — abort).
 - [ ] All 8 containers have restart policy `unless-stopped` (verified 2026-05-30; if any are `no` or `on-failure:N` the cold-boot assumption breaks). Verify with:
   ```bash
   ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> 'for c in $(docker ps --format "{{.Names}}"); do echo "$c: $(docker inspect $c --format "{{.HostConfig.RestartPolicy.Name}}")"; done'
@@ -83,20 +87,24 @@ Because `GRUB_TIMEOUT=0` and `GRUB_TIMEOUT_STYLE=hidden`, GRUB will not show a m
 
 ```bash
 ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> '
+  OLD_K=$(uname -r)
+  NEW_K=$(ls /boot/vmlinuz-* | sed "s#.*/vmlinuz-##" | sort -V | tail -1)
+  echo "OLD_K=$OLD_K  NEW_K=$NEW_K"
+  [ "$OLD_K" != "$NEW_K" ] || { echo "ABORT: newest installed kernel is already running" >&2; exit 1; }
   # Verify the menu entry path exists exactly as expected
-  if ! grep -q "Ubuntu, with Linux 6.8.0-1050-oracle" /boot/grub/grub.cfg; then
+  if ! grep -q "Ubuntu, with Linux $NEW_K" /boot/grub/grub.cfg; then
     echo "ABORT: target menuentry not found in grub.cfg" >&2; exit 1
   fi
-  sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux 6.8.0-1050-oracle"
-  echo "--- grub-editenv now (should show next_entry=...1050...) ---"
+  sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux $NEW_K"
+  echo "--- grub-editenv now (should show next_entry=...$NEW_K...) ---"
   sudo grub-editenv list
 '
 ```
 
-- [ ] `next_entry=...1050-oracle...` is set.
+- [ ] `next_entry=...$NEW_K...` is set.
 - [ ] If not: STOP. The submenu path string must match `grub.cfg` exactly. Use `grep "^menuentry\|^submenu" /boot/grub/grub.cfg` to find the verbatim path.
 
-`grub-reboot` is **one-shot**: if 1050 boots cleanly, the next reboot reverts to the persistent default (which `update-grub` will have set to 1050 too, so we end up at 1050 either way). If 1050 fails to boot but the system recovers somehow, the persistent default still applies. There is no "stick on old kernel until I say otherwise" state.
+`grub-reboot` is **one-shot**: if `$NEW_K` boots cleanly, the next reboot reverts to the persistent default (which `update-grub` will have set to `$NEW_K` too, so we end up there either way). If `$NEW_K` fails to boot but the system recovers somehow, the persistent default still applies. There is no "stick on old kernel until I say otherwise" state.
 
 ---
 
@@ -105,7 +113,7 @@ ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> '
 **Use `shutdown -r +1` exclusively** (the 1-minute grace lets a logged-in operator cancel with `sudo shutdown -c` if a partner appears unexpectedly). Do **not** substitute `sudo reboot`.
 
 ```bash
-ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> 'sudo shutdown -r +1 "FABT: scheduled kernel reboot to 6.8.0-1050-oracle"'
+ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> 'sudo shutdown -r +1 "FABT: scheduled kernel reboot to $(ls /boot/vmlinuz-* | sed "s#.*/vmlinuz-##" | sort -V | tail -1)"'
 date -u +%Y-%m-%dT%H:%M:%SZ   # record the timestamp now
 ```
 
@@ -149,11 +157,11 @@ ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> '
   echo "--- backend health (in-container) ---"; docker exec fabt-backend wget -qO- http://localhost:9091/actuator/health
   echo "--- flyway HWM ---"
   docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -t -c "SELECT MAX(version) FROM flyway_schema_history;"
-  echo "--- dmesg tail (look for anything red) ---"; sudo dmesg --since "5 minutes ago" | tail -30
+  echo "--- dmesg tail (look for anything red) ---"; sudo dmesg -T | tail -50
 '
 ```
 
-- [ ] Kernel == `6.8.0-1050-oracle`.
+- [ ] Kernel == `$NEW_K` from the §2 snapshot.
 - [ ] `grub-editenv list` is **empty** (proves the one-shot was consumed by this boot; if it still shows `next_entry=...`, GRUB took a different path than we set — investigate before doing this again).
 - [ ] `/var/run/reboot-required` returns "No such file or directory".
 - [ ] All 8 containers Up (`fabt-backend`, `fabt-frontend`, `finding-a-bed-tonight-{postgres,prometheus,alertmanager,grafana,otel-collector,jaeger}-1`).
@@ -165,14 +173,14 @@ ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> '
 Then from local (end-to-end through nginx, not just root URL):
 
 ```bash
-curl -sf https://findabed.org/api/v1/version                # expect: contains "0.57.2"
+curl -sf https://findabed.org/api/v1/version                # expect: {"version":"0.57"} (major.minor only — this endpoint never shows patch)
 curl -sIf https://findabed.org/                              # expect: HTTP/2 200
-curl -sf "https://findabed.org/api/v1/active-counties" | head -c 200   # expect: JSON array, proves DB-reachable
+curl -sf https://findabed.org/api/v1/public/contact-info     # expect: {"platform":{"email":...}} — public, no auth; proves nginx → backend
 ```
 
-- [ ] Version endpoint returns `0.57.2`.
+- [ ] Version endpoint returns the expected major.minor (compare to the §2 snapshot, not to a hardcoded value).
 - [ ] Root URL returns 200.
-- [ ] `/api/v1/active-counties` returns a JSON array (proves request path: nginx → backend → postgres).
+- [ ] `/api/v1/public/contact-info` returns JSON (proves request path nginx → backend). DB reachability is proven by the in-container Flyway query above, which is authoritative; there is no public no-auth endpoint that touches the DB.
 - [ ] Manual smoke: refresh findabed.org browser tab; home loads, shelter-card click works, footer renders contact email. (One-shot eyeball — does not need a recorded artifact.)
 
 ---
@@ -184,8 +192,8 @@ curl -sf "https://findabed.org/api/v1/active-counties" | head -c 200   # expect:
 | VM not SSH-reachable after 5 min | Wait another 5 min (Oracle hardware-prep can be slow). |
 | VM not SSH-reachable after 10 min | Open Oracle Cloud console → Compute → Instances → fabt-prod → check **Instance state** (RUNNING/STOPPED/STOPPING). |
 | Instance state STOPPED | Click **Start**. Wait. Resume §4. |
-| Instance RUNNING + SSH up + booted to 1050 but degraded | `sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux 6.8.0-1049-oracle" && sudo reboot`. This is the **happy rollback path** — works only because we still have shell. |
-| Instance RUNNING + no SSH (kernel panic at boot, or networking broken) | Open **Console connection** (serial). Known issue: OCI Ubuntu 22.04 instances often cannot interrupt GRUB via serial — see https://community.oracle.com/customerconnect/discussion/907373/. If GRUB interrupt fails: STOP the instance from the console, **detach the boot volume**, attach it to a recovery VM in the same compartment, mount, `chroot`, run `grub-reboot` for 1049, unmount, detach, reattach to original, boot. **Multi-hour recovery; this is the worst case.** |
+| Instance RUNNING + SSH up + booted to `$NEW_K` but degraded | `sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux $OLD_K" && sudo reboot` (`$OLD_K` from the §2 snapshot). This is the **happy rollback path** — works only because we still have shell. |
+| Instance RUNNING + no SSH (kernel panic at boot, or networking broken) | Open **Console connection** (serial). Known issue: OCI Ubuntu 22.04 instances often cannot interrupt GRUB via serial — see https://community.oracle.com/customerconnect/discussion/907373/. If GRUB interrupt fails: STOP the instance from the console, **detach the boot volume**, attach it to a recovery VM in the same compartment, mount, `chroot`, run `grub-reboot` for `$OLD_K`, unmount, detach, reattach to original, boot. **Multi-hour recovery; this is the worst case.** |
 | SSH up, containers not running | `docker ps -a` — if exited, `docker start <name>`. If Docker daemon dead, `sudo systemctl status docker`. |
 | `/actuator/health` returns DOWN | Check `docker logs fabt-backend --tail 200`. Likely postgres race; usually self-heals within 60 s of postgres becoming healthy. |
 | Flyway HWM changed | STOP. Migration ran unexpectedly. Capture state, do not write further. Investigate before any further action. |
@@ -200,10 +208,10 @@ Escalation contacts: the project operator is the sole on-call. There is no secon
 
 ```yaml
 - event: vm_kernel_reboot
-  date_utc: 2026-05-30T__:__Z
+  date_utc: YYYY-MM-DDTHH:MMZ
   vm: fabt-prod
-  kernel_before: 6.8.0-1049-oracle
-  kernel_after: 6.8.0-1050-oracle
+  kernel_before: <OLD_K>
+  kernel_after: <NEW_K>
   ssh_down_seconds: ___
   total_recovery_seconds: ___
   containers_restarted: 8
@@ -215,14 +223,15 @@ Escalation contacts: the project operator is the sole on-call. There is no secon
   notes: ___
 ```
 
-- [ ] Memory write: update `project_live_deployment_status.md` to note "uptime reset by kernel reboot YYYY-MM-DD; kernel now 1050".
+- [ ] Memory write: update `project_live_deployment_status.md` to note "uptime reset by kernel reboot YYYY-MM-DD; kernel now <NEW_K>".
+- [ ] Append a "Run #N" entry to §9 of this file and open a PR for it.
 - [ ] If anything surprised you, append to §8 here and to the secret-rotation plan §10 carryover.
 
 ---
 
-## §8 Open follow-ups (for the 22-pkg upgrade window)
+## §8 Open follow-ups (for the non-security package upgrade window)
 
-The reboot itself does **not** touch any of the 22 currently-upgradable packages. Track these separately:
+The reboot itself does **not** touch any of the currently-upgradable packages (22 on 2026-05-30; **36 on 2026-11-28** — same groups, plus `cloud-init`, `fwupd`, `libglib2.0-*`, `iproute2`, `open-iscsi`, `open-vm-tools`, `tmux`, `nano`, `xfsprogs`, `libaudit*`, `docker-model-plugin`). Security-pocket packages are drained continuously by `unattended-upgrades` and never appear here. Track these separately:
 
 1. **Docker stack upgrade** (`docker-ce`, `containerd.io`, plugins) — needs its own runbook; daemon restart cycles containers. Risk: high enough to warrant its own dry-run.
 2. **Netplan upgrade** (`netplan.io`, `netplan-generator`, `libnetplan0`, `python3-netplan`, `iproute2`) — Oracle Cloud has had netplan regressions before; do not bundle with Docker.
@@ -230,11 +239,12 @@ The reboot itself does **not** touch any of the 22 currently-upgradable packages
 4. **System utils** (`snapd`, `distro-info-data`, `ubuntu-advantage-tools`, `ubuntu-pro-client*`, `adoptium-ca-certificates`) — bundle into a "minor packages" window.
 5. Consider extracting the §1-§5 shape of this file into `docs/operations/runbooks/_template.md` once we have a second runbook to compare against (avoids premature templating; see secret-rotation-plan §7 item 0).
 
-### Runbook bugs surfaced during first live run (2026-05-30)
+### Runbook bugs surfaced during first live run (2026-05-30) — all FIXED in v3.2
 
-- **§5 smoke endpoint chosen poorly**: `/api/v1/active-counties` requires auth (401). Replace with a public no-auth endpoint that proves nginx → backend → DB (e.g., `/api/v1/version` already validates the path, OR add a `/api/v1/health` public endpoint). Until fixed, the existing in-container `/actuator/health` + Postgres `(healthy)` + `psql` Flyway query are the authoritative DB-reachability proofs.
-- **§1 lastgood tag check over-specified**: rollback for a kernel reboot is GRUB-based, not image-based. Reword to "lastgood tag exists if you also intend to roll back the app; not required for kernel-only reboots."
-- **`dmesg --since "5 minutes ago"` returns nothing right after boot** because the relative window predates kernel-boot time. Switch to `dmesg -T | tail -50` for post-boot inspection.
+- ~~**§5 smoke endpoint chosen poorly**: `/api/v1/active-counties` requires auth (401).~~ Replaced with `/api/v1/public/contact-info` (public, no auth) as the nginx → backend proof; the in-container Flyway `psql` query remains the authoritative DB-reachability proof.
+- ~~**§1 lastgood tag check over-specified**~~: reworded — only required if also rolling back the app.
+- ~~**`dmesg --since "5 minutes ago"` returns nothing right after boot**~~: switched to `dmesg -T | tail -50`.
+- **New in v3.2**: kernel version strings were hardcoded (`1049`/`1050`) in §0, §2.5, §3, §5, §6, §7, so the file had to be hand-edited before every run. Now derived at run time: `OLD_K=$(uname -r)`, `NEW_K=$(ls /boot/vmlinuz-* | ... | sort -V | tail -1)`.
 
 ---
 
@@ -249,4 +259,10 @@ The reboot itself does **not** touch any of the 22 currently-upgradable packages
 - Total recovery: 118 s (60 s grace + ~58 s actual SSH-down)
 - All 8 containers cold-booted clean via `unless-stopped`; Flyway HWM unchanged (V98)
 - One-shot GRUB pin consumed exactly as designed (`next_entry=` empty post-boot)
-- Two runbook bugs discovered (see §8); no production regression
+- Three runbook bugs discovered (see §8; fixed in v3.2); no production regression
+
+### Live state re-captured 2026-11-28 16:34Z (pre-run #2, read-only)
+- Uptime 181 d; running `6.8.0-1050-oracle`; installed `6.8.0-1068-oracle` (`linux-image-oracle` meta 6.8.0-1068.72~22.04.1). `reboot-required.pkgs` lists kernels 1054, 1057, 1058, 1059, 1060, 1061, 1062, 1067, 1068 + `libc6` ×3 — all installed by `unattended-upgrades` (active; last run 2026-11-28 06:14, nothing further pending from the security pocket).
+- `needrestart -b`: `KSTA: 3` (kernel upgrade pending), services still on old libc6: `containerd`, `docker`, `cron`, `dbus`, `getty@tty1`.
+- 36 upgradable packages, 0 from the security origin (see §8).
+- 0 active alerts; 8/8 containers up; Flyway HWM 98; disk 43%.
