@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockPlatformObservability } from '../helpers/auth/platform-ui-mocks';
 
 /**
  * F11 §6.2 — End-to-end MFA enrollment flow.
@@ -40,6 +41,10 @@ const TEST_BACKUP_CODES = Array.from(
 );
 
 async function setupEnrollMocks(page: import('@playwright/test').Page) {
+  // #225: after Continue the dashboard mounts and fetches observability
+  // config; with the fake post-MFA JWT the real backend would 401 and the
+  // SPA would bounce back to /platform/login.
+  await mockPlatformObservability(page);
   const setupJwt = fakeJwt({
     iss: 'fabt-platform',
     sub: 'op-1',

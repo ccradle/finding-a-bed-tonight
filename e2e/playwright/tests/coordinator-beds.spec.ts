@@ -1,5 +1,10 @@
 import { test, expect } from '../fixtures/auth.fixture';
 
+// #225: tests in this file mutate shared seed shelter state (availability /
+// overflow values) and raced each other across workers under fullyParallel.
+// Run them in order on one worker.
+test.describe.configure({ mode: 'default' });
+
 /**
  * Coordinator Dashboard — bed calculation verification tests.
  *

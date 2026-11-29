@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockPlatformObservability } from '../helpers/auth/platform-ui-mocks';
 
 /**
  * F11 PlatformOperatorBanner — masked email, countdown, logout,
@@ -42,6 +43,9 @@ test.describe('Platform-operator UI — banner', () => {
       window.sessionStorage.setItem(key, value);
       window.sessionStorage.setItem(markerKey, '1');
     }, [PLATFORM_JWT_KEY, jwt, 'fabt.test.platform-jwt.injected']);
+    // #225: the dashboard's mount fetch would 401 against the real backend
+    // with this fake JWT and bounce the page to /platform/login.
+    await mockPlatformObservability(page);
   });
 
   test('renders masked email + countdown + logout button', async ({ page }) => {

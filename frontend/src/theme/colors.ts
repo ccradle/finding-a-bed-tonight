@@ -65,6 +65,7 @@ export const color = {
   warning: 'var(--color-warning)',
   warningBg: 'var(--color-warning-bg)',
   warningMid: 'var(--color-warning-mid)',
+  warningMidText: 'var(--color-warning-mid-text)', // dark text on warningMid fills in both themes
   warningBright: 'var(--color-warning-bright)',
 
   // Safety (DV shelters) — split like primary: dv for fills, dvText for readability

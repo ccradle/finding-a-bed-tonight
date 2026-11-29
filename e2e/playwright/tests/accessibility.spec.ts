@@ -195,11 +195,14 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
     expect(results.violations, formatViolations(results.violations)).toEqual([]);
   });
 
-  test('admin panel — observability tab has no violations', async ({ adminPage }) => {
+  // The admin Observability tab was removed; its temperature banner and surge
+  // threshold controls moved to the Surge tab (SurgeTab.tsx). #225 bucket C.
+  test('admin panel — surge tab has no violations', async ({ adminPage }) => {
     await adminPage.goto('/admin');
-    await adminPage.waitForTimeout(1000);
-    await adminPage.locator('button[role="tab"]', { hasText: /Observability/i }).click();
-    await adminPage.waitForTimeout(2000);
+    const surgeTab = adminPage.locator('[data-tab-key="surge"]');
+    await surgeTab.click();
+    await expect(surgeTab).toHaveAttribute('aria-selected', 'true');
+    await expect(adminPage.getByTestId('surge-temperature-settings')).toBeVisible();
 
     const results = await new AxeBuilder({ page: adminPage })
       .withTags(AXE_TAGS)

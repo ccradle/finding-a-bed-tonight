@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { mockPlatformObservability } from '../helpers/auth/platform-ui-mocks';
 
 /**
  * F11 §6.9 + §6.12 — axe-core a11y sweep + CSP assertion for the
@@ -76,6 +77,9 @@ async function setupPostMfaSession(page: import('@playwright/test').Page) {
   await page.addInitScript(([key, value]) => {
     window.sessionStorage.setItem(key, value);
   }, [PLATFORM_JWT_KEY, jwt]);
+  // #225: the dashboard's mount fetch would 401 with this fake JWT and
+  // bounce to /platform/login before any assertion ran.
+  await mockPlatformObservability(page);
   await page.route('**/api/v1/auth/platform/me', async (route) => {
     await route.fulfill({
       status: 200,
@@ -215,6 +219,17 @@ const FORBIDDEN_CSP_TOKENS = [
 ];
 
 test.describe('Platform-operator UI — CSP header', () => {
+  // The CSP header is added by nginx (infra/docker/nginx.conf), not by the
+  // SPA. Against the bare Vite dev server (:5173, the default chromium and
+  // platform projects, and CI today) it is absent by construction, so these
+  // assertions only mean something behind nginx (#225 bucket D).
+  test.beforeEach(async ({ baseURL }) => {
+    test.skip(
+      !/:8081\b/.test(baseURL ?? '') && process.env.NGINX !== '1',
+      'CSP header is set by nginx; run with NGINX=1 --project=nginx',
+    );
+  });
+
   for (const route of ['/platform/login', '/platform/dashboard', '/platform/mfa-verify']) {
     test(`CSP header is present + restrictive on ${route}`, async ({ page }) => {
       // page.goto returns the main-document Response; the CSP header

@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
+import { newIsolatedUserPage } from '../helpers/test-users';
 
 /**
  * SSE Notification Bell — Playwright E2E tests.
@@ -170,25 +171,39 @@ test.describe('Notification Bell', () => {
 
   // --- Connection status banner tests (T-42) ---
 
-  test('Connection status banner has role="status" and aria-live', async ({ outreachPage }) => {
-    await outreachPage.goto('/outreach');
-    await expect(outreachPage.locator('main')).toBeVisible();
-    await outreachPage.waitForTimeout(1000);
-
-    const statusBanner = outreachPage.locator('[data-testid="connection-status-hidden"]');
-    await expect(statusBanner).toBeAttached();
-    await expect(statusBanner).toHaveAttribute('role', 'status');
-    await expect(statusBanner).toHaveAttribute('aria-live', 'polite');
+  // #225: these two tests ran as the shared `outreach` seed user while ~25 other
+  // specs opened SSE streams as the same user in parallel. The server keeps one
+  // emitter per user (NotificationService.subscribe replaces the map entry), so
+  // another worker's subscribe could displace this page's stream. Each test now
+  // opens its own isolated user's stream, waits for the stream response, and
+  // asserts web-first instead of after a fixed sleep.
+  test('Connection status banner has role="status" and aria-live', async ({ browser, baseURL }) => {
+    const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['OUTREACH_WORKER'], label: 'sse' });
+    try {
+      const stream = page.waitForResponse((r) => r.url().includes('/api/v1/notifications/stream'), { timeout: 15000 });
+      await page.goto('/outreach');
+      expect((await stream).status(), 'SSE stream opened').toBe(200);
+      const statusBanner = page.locator('[data-testid="connection-status-hidden"]');
+      await expect(statusBanner).toBeAttached({ timeout: 15000 });
+      await expect(statusBanner).toHaveAttribute('role', 'status');
+      await expect(statusBanner).toHaveAttribute('aria-live', 'polite');
+    } finally {
+      await close();
+    }
   });
 
-  test('Connection status shows hidden state when connected', async ({ outreachPage }) => {
-    await outreachPage.goto('/outreach');
-    await expect(outreachPage.locator('main')).toBeVisible();
-    await outreachPage.waitForTimeout(1000);
-
-    // When connected: hidden testid present, reconnecting testid absent
-    await expect(outreachPage.locator('[data-testid="connection-status-hidden"]')).toBeAttached();
-    await expect(outreachPage.locator('[data-testid="connection-status-reconnecting"]')).not.toBeAttached();
+  test('Connection status shows hidden state when connected', async ({ browser, baseURL }) => {
+    const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['OUTREACH_WORKER'], label: 'sse' });
+    try {
+      const stream = page.waitForResponse((r) => r.url().includes('/api/v1/notifications/stream'), { timeout: 15000 });
+      await page.goto('/outreach');
+      expect((await stream).status(), 'SSE stream opened').toBe(200);
+      // When connected: hidden testid present, reconnecting testid absent
+      await expect(page.locator('[data-testid="connection-status-hidden"]')).toBeAttached({ timeout: 15000 });
+      await expect(page.locator('[data-testid="connection-status-reconnecting"]')).not.toBeAttached();
+    } finally {
+      await close();
+    }
   });
 
   // --- Layout ordering ---

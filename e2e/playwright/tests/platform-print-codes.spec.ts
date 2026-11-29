@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockPlatformObservability } from '../helpers/auth/platform-ui-mocks';
 
 /**
  * F11 §6.3 — Backup-codes print + copy + back-button + Cache-Control.
@@ -43,6 +44,9 @@ const TEST_BACKUP_CODES = Array.from(
 );
 
 async function setupAtCodesPhase(page: import('@playwright/test').Page) {
+  // #225: Continue lands on the dashboard, whose mount fetch would 401 with
+  // the fake post-MFA JWT and bounce back to /platform/mfa-enroll.
+  await mockPlatformObservability(page);
   const setupJwt = fakeJwt({
     iss: 'fabt-platform',
     sub: 'op-1',

@@ -81,32 +81,33 @@ test.describe('DV Opaque Referral', () => {
   });
 
   test('My Referrals section shows pending token', async ({ adminPage }) => {
+    // #225 bucket C: response waits instead of sleeps, and the referral POST
+    // status is asserted so a 409 from an earlier pending referral is named.
+    const resultsLoaded = adminPage.waitForResponse((r) => r.url().includes('/api/v1/queries/beds'));
     await adminPage.goto('/outreach');
-    await adminPage.waitForTimeout(2000);
+    await resultsLoaded;
 
-    // Submit a referral if possible
     const referralBtn = adminPage.locator('[data-testid^="request-referral-"]').first();
     if (await referralBtn.count() === 0) {
-      test.skip();
+      test.skip(true, 'No DV shelter with available beds rendered a referral button');
       return;
     }
 
     await referralBtn.click();
-    await adminPage.waitForTimeout(500);
-
+    await expect(adminPage.getByTestId('referral-modal')).toBeVisible();
     await adminPage.getByTestId('referral-household-size').fill('2');
     await adminPage.getByTestId('referral-callback').fill('919-555-9999');
-    await adminPage.getByTestId('referral-submit').click();
-    await adminPage.waitForTimeout(1500);
+    const [createResponse] = await Promise.all([
+      adminPage.waitForResponse((r) => r.url().endsWith('/api/v1/dv-referrals') && r.request().method() === 'POST'),
+      adminPage.getByTestId('referral-submit').click(),
+    ]);
+    expect([201, 409], `POST /api/v1/dv-referrals returned ${createResponse.status()}`).toContain(createResponse.status());
 
-    // My Referrals section should appear
-    const referralsSection = adminPage.locator('button', { hasText: /My DV Referrals/i });
-    if (await referralsSection.count() > 0) {
-      await referralsSection.click();
-      await adminPage.waitForTimeout(500);
-      const myReferrals = adminPage.getByTestId('my-referrals');
-      await expect(myReferrals).toBeVisible();
-    }
+    // Either way the admin has a pending referral now, so the section exists.
+    const referralsToggle = adminPage.locator('button', { hasText: /My DV Referrals/i });
+    await expect(referralsToggle).toBeVisible();
+    await referralsToggle.click();
+    await expect(adminPage.getByTestId('my-referrals')).toBeVisible();
   });
 
   test('Coordinator sees pending referral badge on DV shelter', async ({ adminPage }) => {
