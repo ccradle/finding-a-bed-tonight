@@ -17,11 +17,10 @@ import { test, expect } from '../fixtures/auth.fixture';
  * Run: BASE_URL=http://localhost:8081 npx playwright test tests/session-expiry-redirect.spec.ts --trace on
  */
 
-// header {"alg":"HS256","typ":"JWT","kid":"00000000-0000-0000-0000-00000000dead"} . payload {"sub":"x","exp":4102444800} . bogus signature
-const BOGUS_JWT =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwZGVhZCJ9.' +
-  'eyJzdWIiOiJ4IiwiZXhwIjo0MTAyNDQ0ODAwfQ.' +
-  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+// A KEK rotation leaves the stored tokens structurally intact (header, kid, claims, roles) with a
+// signature that no longer verifies. Keep the real header + payload so the client-side route guard
+// (which only decodes claims) still admits the user, and only the server rejects.
+const BOGUS_SIGNATURE = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 test.describe('forced re-login (all tokens invalid at once)', () => {
   test('redirects to /login exactly once and clears tokens — no loop', async ({ adminPage }) => {
@@ -32,10 +31,14 @@ test.describe('forced re-login (all tokens invalid at once)', () => {
     await expect(page).not.toHaveURL(/\/login/);
 
     // Invalidate BOTH tokens the way a KEK rotation does (signature no longer verifies).
-    await page.evaluate((bogus) => {
-      localStorage.setItem('fabt_access_token', bogus);
-      localStorage.setItem('fabt_refresh_token', bogus);
-    }, BOGUS_JWT);
+    await page.evaluate((sig) => {
+      const resign = (t: string | null) => (t ? t.split('.').slice(0, 2).join('.') + '.' + sig : null);
+      const a = resign(localStorage.getItem('fabt_access_token'));
+      const r = resign(localStorage.getItem('fabt_refresh_token'));
+      if (!a || !r) throw new Error('precondition: both tokens must exist before invalidation');
+      localStorage.setItem('fabt_access_token', a);
+      localStorage.setItem('fabt_refresh_token', r);
+    }, BOGUS_SIGNATURE);
 
     let loginNavigations = 0;
     page.on('framenavigated', (frame) => {
@@ -59,7 +62,8 @@ test.describe('forced re-login (all tokens invalid at once)', () => {
     expect(tokens.access, 'access token cleared on forced re-login').toBeNull();
     expect(tokens.refresh, 'refresh token cleared on forced re-login').toBeNull();
 
-    // No error toast / unhandled-error UI survives on the login page.
-    await expect(page.locator('[data-testid="login-error-region"]')).toHaveCount(0);
+    // The login page's live error region is always rendered (a11y); it must be EMPTY — a forced
+    // re-login is routine, not an error the user is blamed for.
+    await expect(page.locator('[data-testid="login-error-region"]')).toBeEmpty();
   });
 });
