@@ -51,7 +51,9 @@ async function login(email: string, password: string): Promise<{ accessToken: st
  */
 export async function createIsolatedUser(opts: IsolatedUserOptions): Promise<IsolatedUser> {
   const suffix = Math.random().toString(36).slice(2, 10);
-  const email = `${opts.label ?? 'iso'}-${suffix}@test.fabt.org`;
+  // `e2e-` prefix: TestResetController sweeps app_user rows matching
+  // 'e2e-%' (also 'pwdtest-%', 'test-%'), so these users do not accumulate.
+  const email = `e2e-${opts.label ?? 'iso'}-${suffix}@test.fabt.org`;
   const password = `Iso-${suffix}-Pass1!`;
 
   const { accessToken: adminToken } = await login(COC_ADMIN.email, COC_ADMIN.password);
