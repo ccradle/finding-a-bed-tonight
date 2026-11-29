@@ -243,6 +243,11 @@ fi
 # │  and store it in ~/fabt-secrets/.env.prod (never in Git).      │
 # └─────────────────────────────────────────────────────────────────┘
 export FABT_TOTP_ENCRYPTION_KEY="s4FgjCrVQONb65lQmfYHyuvC7AL2VnkVufwB9ZihvlA="
+# Master-KEK generation contract (master-kek-dual-key-accept). Dev runs at
+# generation 1 with no previous key; a rotation window sets all three:
+#   FABT_ENCRYPTION_KEY=<new>  FABT_ENCRYPTION_KEY_PREVIOUS=<old>  FABT_ENCRYPTION_KEK_GENERATION=<n+1>
+export FABT_ENCRYPTION_KEK_GENERATION="${FABT_ENCRYPTION_KEK_GENERATION:-1}"
+export FABT_ENCRYPTION_KEY_PREVIOUS="${FABT_ENCRYPTION_KEY_PREVIOUS:-}"
 # Platform contact email (dev placeholder; override in your shell to test a
 # real address). Required for the DV-policy Report-a-Problem mailto gate: on
 # DV tenants tenant.email is suppressed on read, so the gate resolves only via

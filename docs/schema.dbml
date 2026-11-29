@@ -1,6 +1,6 @@
 // ============================================================================
 // Finding A Bed Tonight (FABT) — Database Schema
-// Source: live PostgreSQL @ Flyway HWM V98 (dv-policy-tenant-flag +
+// Source: live PostgreSQL @ Flyway HWM V98 + V99 (tenant_dek.kek_generation,
 //         platform-observability-split)
 // Last synced: 2026-05-03 (regenerated via pg_dump + sql2dbml + curated
 //         enum/Project preservation per `feedback_update_docs_with_code`)
@@ -704,7 +704,7 @@ Table "tenant_dek" {
   "active" boolean [not null, default: true, note: 'TRUE for the current generation per (tenant, purpose); partial unique index enforces at most one active row. Old generations linger during the rotation grace window so pre-rotation ciphertexts still decrypt.']
   "created_at" timestamp [not null, default: `clock_timestamp()`]
   "rotated_at" timestamp
-
+  "kek_generation" integer [not null, default: 1, note: 'V99 (master-kek-dual-key-accept): master-KEK generation (FABT_ENCRYPTION_KEK_GENERATION) whose HKDF-derived wrapping key wrapped wrapped_dek. 1 = original key, v1 HKDF context; >= 2 binds the generation into the context. Rows below the current generation are re-wrapped by KekRewrapService while FABT_ENCRYPTION_KEY_PREVIOUS is configured. CHECK kek_generation >= 1.']
 
   Indexes {
     (tenant_id, purpose) [type: btree, unique, name: "tenant_dek_active_per_tenant_purpose_uq"]
