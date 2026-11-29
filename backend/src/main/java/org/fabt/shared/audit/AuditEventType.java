@@ -307,6 +307,26 @@ public enum AuditEventType {
     CIPHERTEXT_V0_DECRYPT,
 
     /**
+     * Emitted by {@code TenantDekService.unwrap} when a {@code tenant_dek} row
+     * was unwrapped with {@code FABT_ENCRYPTION_KEY_PREVIOUS} (master-KEK
+     * rotation window open; row not yet re-wrapped). Throttled to one per
+     * tenant per minute. Detail blob: {@code {tenantId, kekGeneration,
+     * currentKekGeneration, note}} -- generations and counts only, never key
+     * material. Expected to go quiet within minutes of a rotation; sustained
+     * emission means the re-wrap did not finish (FabtKekRewrapIncomplete).
+     */
+    KEK_PREVIOUS_UNWRAP,
+
+    /**
+     * Emitted once per {@code KekRewrapService} run (startup when a previous
+     * key is configured, or the platform-admin endpoint). Detail blob:
+     * {@code {fromGeneration, toGeneration, rowsRewrapped, rowsPending,
+     * actorUserId}} -- counts only. OWASP Key Management: rotation events are
+     * logged with timestamp, operator and authorization reference.
+     */
+    MASTER_KEK_REWRAP,
+
+    /**
      * Emitted by {@code GlobalExceptionHandler} when {@code SecretEncryptionService}
      * rejects a decrypt attempt because the envelope's {@code kid} resolves to a
      * different tenant than the caller's context (Phase F-6 cross-tenant
