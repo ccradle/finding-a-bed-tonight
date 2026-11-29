@@ -197,7 +197,19 @@ public class SecretEncryptionService {
             // V74-skipped-row repair case and a hostile v0-forgery downgrade
             // attack).
             recordV0DecryptFallback(tenantId, purpose);
-            return CiphertextV0Decoder.decrypt(masterKekProvider.getPlatformKey(), stored);
+            try {
+                return CiphertextV0Decoder.decrypt(masterKekProvider.getPlatformKey(), stored);
+            } catch (RuntimeException currentKeyFailed) {
+                // master-kek-dual-key-accept D5: during a rotation window a v0 row may
+                // still be under the previous KEK. One retry, counted; never a silent swallow.
+                java.util.Optional<SecretKey> previous = masterKekProvider.getPreviousPlatformKey();
+                if (previous.isEmpty()) {
+                    throw currentKeyFailed;
+                }
+                String plaintext = CiphertextV0Decoder.decrypt(previous.get(), stored);
+                recordLegacyDecryptWithPreviousKek(purpose, "v0");
+                return plaintext;
+            }
         }
         EncryptionEnvelope envelope = EncryptionEnvelope.decode(stored);
         TenantDekService.ResolvedDek resolved;
@@ -277,13 +289,41 @@ public class SecretEncryptionService {
         @SuppressWarnings("removal")
         SecretKey dek = purpose.deriveKey(keyDerivationService, tenantId);
         try {
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.DECRYPT_MODE, dek, new GCMParameterSpec(GCM_TAG_LENGTH, envelope.iv()));
-            byte[] plaintext = cipher.doFinal(envelope.ciphertextWithTag());
-            return new String(plaintext, StandardCharsets.UTF_8);
-        } catch (Exception e) {
+            return gcmDecrypt(dek, envelope);
+        } catch (Exception currentKeyFailed) {
+            // master-kek-dual-key-accept D5: retry once with the previous KEK's derivation
+            // view during a rotation window; counted so a lingering window is visible.
+            java.util.Optional<KeyDerivationService> previous = keyDerivationService.previousKekView();
+            if (previous.isPresent()) {
+                try {
+                    @SuppressWarnings("removal")
+                    SecretKey previousDek = purpose.deriveKey(previous.get(), tenantId);
+                    String plaintext = gcmDecrypt(previousDek, envelope);
+                    recordLegacyDecryptWithPreviousKek(purpose, "v1-legacy-hkdf");
+                    return plaintext;
+                } catch (Exception previousKeyFailed) {
+                    // fall through to the original failure
+                }
+            }
             throw new RuntimeException(
-                    "Failed to decrypt v1 ciphertext (legacy HKDF path) for tenant " + tenantId, e);
+                    "Failed to decrypt v1 ciphertext (legacy HKDF path) for tenant " + tenantId, currentKeyFailed);
+        }
+    }
+
+    private static String gcmDecrypt(SecretKey dek, EncryptionEnvelope envelope) throws Exception {
+        Cipher cipher = Cipher.getInstance(ALGORITHM);
+        cipher.init(Cipher.DECRYPT_MODE, dek, new GCMParameterSpec(GCM_TAG_LENGTH, envelope.iv()));
+        return new String(cipher.doFinal(envelope.ciphertextWithTag()), StandardCharsets.UTF_8);
+    }
+
+    private void recordLegacyDecryptWithPreviousKek(KeyPurpose purpose, String path) {
+        if (meterRegistry != null) {
+            Counter.builder("fabt.security.legacy_decrypt_previous_kek.count")
+                    .description("legacy (v0 / v1-legacy-HKDF) ciphertexts decrypted with FABT_ENCRYPTION_KEY_PREVIOUS during a KEK rotation window")
+                    .tag("purpose", purpose.name())
+                    .tag("path", path)
+                    .register(meterRegistry)
+                    .increment();
         }
     }
 

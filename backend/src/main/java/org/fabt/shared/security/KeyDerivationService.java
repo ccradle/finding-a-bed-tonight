@@ -79,9 +79,33 @@ public class KeyDerivationService {
      * (prod-fail-fast / non-prod-DEV_KEY-fallback / wrong-length /
      * dev-key-prod-rejection) now lives in one place.
      */
+    @org.springframework.beans.factory.annotation.Autowired  // two constructors exist; this is Spring's
     public KeyDerivationService(MasterKekProvider masterKekProvider) {
         this.masterKekBytes = masterKekProvider.getMasterKekBytes();
         this.masterKekProvider = masterKekProvider;
+    }
+
+    /** Internal: a derivation view whose IKM is a specific generation's KEK bytes. */
+    private KeyDerivationService(byte[] kekBytes, MasterKekProvider masterKekProvider) {
+        this.masterKekBytes = kekBytes;
+        this.masterKekProvider = masterKekProvider;
+    }
+
+    /**
+     * A view of this service that derives the deprecated v1 purpose keys
+     * ({@code totp}, {@code webhook-secret}, ...) from the PREVIOUS master KEK.
+     * Used only by {@code SecretEncryptionService}'s legacy HKDF fallback during
+     * a rotation window (design D5): zero prod rows use that path, but design-a5
+     * D42 keeps it alive, so it must survive a KEK rotation too.
+     *
+     * @return empty when no previous key is configured
+     */
+    java.util.Optional<KeyDerivationService> previousKekView() {
+        if (!masterKekProvider.hasPreviousKey()) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new KeyDerivationService(
+                masterKekProvider.getKekBytes(masterKekProvider.currentGeneration() - 1), masterKekProvider));
     }
 
     // -----------------------------------------------------------------

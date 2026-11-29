@@ -17,26 +17,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.fabt.shared.audit.AuditEventRecord;
 import org.fabt.shared.audit.AuditEventType;
+import org.fabt.shared.audit.DetachedAuditPersister;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import org.fabt.shared.audit.AuditEventRecord;
-import org.fabt.shared.audit.AuditEventType;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import org.fabt.shared.audit.AuditEventRecord;
-import org.fabt.shared.audit.AuditEventType;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import org.fabt.shared.audit.AuditEventRecord;
-import org.fabt.shared.audit.AuditEventType;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -112,8 +94,8 @@ public class TenantDekService {
     private final JdbcTemplate jdbc;
     private final KeyDerivationService keyDerivationService;
     private final MasterKekProvider masterKekProvider;
-    private final MeterRegistry meterRegistry;              // may be null (unit tests)
-    private final ApplicationEventPublisher eventPublisher; // may be null (unit tests)
+    private final MeterRegistry meterRegistry;                    // may be null (unit tests)
+    private final DetachedAuditPersister detachedAuditPersister;  // may be null (unit tests)
     private final SecureRandom secureRandom;
 
     /** Throttle for KEK_PREVIOUS_UNWRAP audit events: one per tenant per minute (C-A5-N4 pattern). */
@@ -148,12 +130,12 @@ public class TenantDekService {
                             KeyDerivationService keyDerivationService,
                             MasterKekProvider masterKekProvider,
                             ObjectProvider<MeterRegistry> meterRegistryProvider,
-                            ObjectProvider<ApplicationEventPublisher> eventPublisherProvider) {
+                            ObjectProvider<DetachedAuditPersister> detachedAuditPersisterProvider) {
         this.jdbc = jdbc;
         this.keyDerivationService = keyDerivationService;
         this.masterKekProvider = masterKekProvider;
         this.meterRegistry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
-        this.eventPublisher = eventPublisherProvider == null ? null : eventPublisherProvider.getIfAvailable();
+        this.detachedAuditPersister = detachedAuditPersisterProvider == null ? null : detachedAuditPersisterProvider.getIfAvailable();
         this.secureRandom = new SecureRandom();
     }
 
@@ -331,7 +313,7 @@ public class TenantDekService {
                     .register(meterRegistry)
                     .increment();
         }
-        if (eventPublisher == null) {
+        if (detachedAuditPersister == null) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -345,7 +327,9 @@ public class TenantDekService {
         details.put("kekGeneration", kekGeneration);
         details.put("currentKekGeneration", masterKekProvider.currentGeneration());
         details.put("note", "unwrapped with the previous master KEK; re-wrap pending (rotation window open)");
-        eventPublisher.publishEvent(
+        // REQUIRES_NEW: the caller may be inside a read-only transaction (resolveDek);
+        // a synchronous @EventListener INSERT there marks it rollback-only.
+        detachedAuditPersister.persistDetached(tenantId,
                 new AuditEventRecord(null, null, AuditEventType.KEK_PREVIOUS_UNWRAP, details, null));
     }
 
