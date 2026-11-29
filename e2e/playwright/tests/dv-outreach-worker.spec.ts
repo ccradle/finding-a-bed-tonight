@@ -67,7 +67,7 @@ test.describe('DV Outreach Worker', () => {
     const avail = await fetch(`${API_URL}/api/v1/shelters/${id}/availability`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ populationType: 'DV_SURVIVOR', bedsTotal: 10, bedsOccupied: 0, bedsOnHold: 0 }),
+      body: JSON.stringify({ populationType: 'DV_SURVIVOR', bedsTotal: 10, bedsOccupied: 0, bedsOnHold: 0, acceptingNewGuests: true }),
     });
     expect(avail.status, 'DV availability set').toBe(200);
     return { id, slug: name.toLowerCase().replace(/\s+/g, '-') };
