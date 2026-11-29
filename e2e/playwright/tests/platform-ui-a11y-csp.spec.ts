@@ -215,6 +215,17 @@ const FORBIDDEN_CSP_TOKENS = [
 ];
 
 test.describe('Platform-operator UI — CSP header', () => {
+  // The CSP header is added by nginx (infra/docker/nginx.conf), not by the
+  // SPA. Against the bare Vite dev server (:5173, the default chromium and
+  // platform projects, and CI today) it is absent by construction, so these
+  // assertions only mean something behind nginx (#225 bucket D).
+  test.beforeEach(async ({ baseURL }) => {
+    test.skip(
+      !/:8081\b/.test(baseURL ?? '') && process.env.NGINX !== '1',
+      'CSP header is set by nginx; run with NGINX=1 --project=nginx',
+    );
+  });
+
   for (const route of ['/platform/login', '/platform/dashboard', '/platform/mfa-verify']) {
     test(`CSP header is present + restrictive on ${route}`, async ({ page }) => {
       // page.goto returns the main-document Response; the CSP header

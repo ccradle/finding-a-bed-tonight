@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import { cleanupTestData } from '../helpers/test-cleanup';
+import { createIsolatedUser } from '../helpers/test-users';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const TENANT_SLUG = 'dev-coc';
@@ -158,18 +159,16 @@ test.describe('Persistent Notifications', () => {
     //   3. POST /api/v1/dv-referrals to create a fresh PENDING referral
     //   4. Navigate the dv-coordinator page to /coordinator?referralId=X
     //   5. Assert row visible + focused + Accept NOT focused + aria-live populated
-    const outreachLogin = await fetch(`${API_URL}/api/v1/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tenantSlug: TENANT_SLUG, email: 'dv-outreach@dev.fabt.org', password: 'admin123' }),
-    });
-    expect(outreachLogin.ok, 'dv-outreach login must succeed (seed user)').toBeTruthy();
-    const { accessToken: outreachToken } = await outreachLogin.json();
+    // #225 bucket E: a dedicated DV outreach user per test. The backend
+    // rejects a second PENDING referral for the same referring user and
+    // shelter with 409, so sharing dv-outreach@ with other specs (and with
+    // the concurrent-coordinators test below) collided across workers.
+    const { accessToken: outreachToken } = await createIsolatedUser({ roles: ['OUTREACH_WORKER'], dvAccess: true, label: 'dvout' });
 
     const sheltersResp = await fetch(`${API_URL}/api/v1/shelters?populationType=DV_SURVIVOR`, {
       headers: { 'Authorization': `Bearer ${outreachToken}` },
     });
-    expect(sheltersResp.ok, 'shelters list must succeed for dv-outreach').toBeTruthy();
+    expect(sheltersResp.ok, 'shelters list must succeed for the isolated DV outreach user').toBeTruthy();
     const shelters = await sheltersResp.json() as Array<{ shelter: { id: string; dvShelter?: boolean } }>;
     const dvShelter = shelters.find((s) => s.shelter?.dvShelter);
     expect(dvShelter, 'At least one DV shelter must exist for the deep-link test').toBeTruthy();
@@ -528,12 +527,8 @@ test.describe('Persistent Notifications', () => {
 
       // --- 2. dv-outreach creates a DV referral ---
       //      Fans out to ALL active dv-access COORDINATORs: Alice + Bob.
-      const outreachLogin = await fetch(`${API_URL}/api/v1/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenantSlug: TENANT_SLUG, email: 'dv-outreach@dev.fabt.org', password: 'admin123' }),
-      });
-      const { accessToken: outreachToken } = await outreachLogin.json();
+      // #225 bucket E: isolated DV outreach user (see the deep-link test above).
+      const { accessToken: outreachToken } = await createIsolatedUser({ roles: ['OUTREACH_WORKER'], dvAccess: true, label: 'dvout' });
 
       const sheltersResp = await fetch(`${API_URL}/api/v1/shelters?populationType=DV_SURVIVOR`, {
         headers: { 'Authorization': `Bearer ${outreachToken}` },

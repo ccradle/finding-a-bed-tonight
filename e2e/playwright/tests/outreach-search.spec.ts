@@ -82,29 +82,41 @@ test.describe('Outreach Search', () => {
   });
 
   test('cancel a hold releases the bed', async ({ outreachPage }) => {
+    // #225 bucket C: the inline "my reservations" panel no longer exists; holds
+    // are managed on the /outreach/my-holds route, and the hold button opens a
+    // confirmation dialog before anything is posted. Every wait is on a
+    // response or a web-first assertion.
     const searchPage = new OutreachSearchPage(outreachPage);
     await searchPage.goto();
     await searchPage.waitForResults();
-    // Hold a bed first
-    const holdButton = outreachPage.locator('main button', { hasText: /hold this bed/i }).first();
-    if (await holdButton.isVisible()) {
-      await holdButton.click();
-      await outreachPage.waitForTimeout(2000);
-      // Open reservations panel
-      const panelToggle = outreachPage.locator('main button', { hasText: /my reservations/i });
-      if (await panelToggle.isVisible()) {
-        await panelToggle.click();
-        await outreachPage.waitForTimeout(500);
-        // Click cancel
-        const cancelBtn = outreachPage.locator('main button', { hasText: /cancel/i }).first();
-        if (await cancelBtn.isVisible()) {
-          await cancelBtn.click();
-          await outreachPage.waitForTimeout(1000);
-        }
-      }
+
+    const holdButton = outreachPage.locator('[data-testid^="hold-bed-"]').first();
+    if ((await holdButton.count()) === 0) {
+      test.skip(true, 'No shelter with an available bed rendered a hold button');
+      return;
     }
-    // Page should not show errors
-    await expect(outreachPage.locator('main')).not.toContainText(/failed|error/i);
+    await holdButton.click();
+    await expect(outreachPage.getByTestId('hold-dialog')).toBeVisible();
+    const [holdResponse] = await Promise.all([
+      outreachPage.waitForResponse((r) => r.url().endsWith('/api/v1/reservations') && r.request().method() === 'POST'),
+      outreachPage.getByTestId('hold-dialog-confirm-button').click(),
+    ]);
+    if (holdResponse.status() === 409) {
+      test.skip(true, 'No beds left to hold (409); cancel path not exercisable right now');
+      return;
+    }
+    expect(holdResponse.status(), 'hold POST').toBe(201);
+    const { id: reservationId } = (await holdResponse.json()) as { id: string };
+
+    await outreachPage.goto('/outreach/my-holds');
+    const row = outreachPage.getByTestId(`my-holds-row-${reservationId}`);
+    await expect(row).toBeVisible();
+    const [cancelResponse] = await Promise.all([
+      outreachPage.waitForResponse((r) => r.url().endsWith(`/api/v1/reservations/${reservationId}/cancel`) && r.request().method() === 'PATCH'),
+      outreachPage.getByTestId(`my-holds-cancel-${reservationId}`).click(),
+    ]);
+    expect(cancelResponse.status(), 'cancel PATCH').toBe(200);
+    await expect(outreachPage.getByTestId('my-holds-error')).toHaveCount(0);
   });
 
   test('language switch to Español changes UI text', async ({ outreachPage }) => {

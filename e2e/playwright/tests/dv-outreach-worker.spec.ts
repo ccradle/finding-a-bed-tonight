@@ -86,11 +86,14 @@ test.describe('DV Outreach Worker', () => {
   });
 
   test('Referral request modal opens and submits', async ({ dvOutreachPage }) => {
+    // #225 bucket C/E: no fixed sleeps; wait on the search results and on the
+    // referral POST itself so a 409 (pending referral already exists for this
+    // user + shelter) is reported as such rather than as "modal still open".
+    const resultsLoaded = dvOutreachPage.waitForResponse((r) => r.url().includes('/api/v1/queries/beds'));
     await dvOutreachPage.goto('/outreach');
-    await dvOutreachPage.waitForTimeout(3000);
+    await resultsLoaded;
 
     // DV shelters only show "Request Referral" when bedsAvailable > 0.
-    // In full suite, prior test activity may have consumed DV shelter availability.
     const referralBtn = dvOutreachPage.locator('[data-testid^="request-referral-"]').first();
     if (await referralBtn.count() === 0) {
       test.skip(true, 'No DV shelters with available beds — prior test activity consumed availability');
@@ -98,24 +101,22 @@ test.describe('DV Outreach Worker', () => {
     }
 
     await referralBtn.click();
-    await dvOutreachPage.waitForTimeout(500);
-
-    // Modal should open
     const modal = dvOutreachPage.getByTestId('referral-modal');
     await expect(modal).toBeVisible();
 
-    // Fill referral form
     await dvOutreachPage.getByTestId('referral-household-size').fill('2');
     await dvOutreachPage.getByTestId('referral-special-needs').fill('Wheelchair accessible');
     await dvOutreachPage.getByTestId('referral-callback').fill('919-555-0042');
 
-    // Submit
     const submitBtn = dvOutreachPage.getByTestId('referral-submit');
     await expect(submitBtn).toBeEnabled();
-    await submitBtn.click();
-    await dvOutreachPage.waitForTimeout(1500);
+    const [createResponse] = await Promise.all([
+      dvOutreachPage.waitForResponse((r) => r.url().endsWith('/api/v1/dv-referrals') && r.request().method() === 'POST'),
+      submitBtn.click(),
+    ]);
+    expect(createResponse.status(), `POST /api/v1/dv-referrals returned ${createResponse.status()}`).toBe(201);
 
-    // Modal should close after successful submission
+    // Modal closes after a successful submission
     await expect(modal).not.toBeVisible({ timeout: 5000 });
 
     // My DV Referrals: shelter snapshot + time on primary line (dv-referral-token spec / Tomás a11y headline)

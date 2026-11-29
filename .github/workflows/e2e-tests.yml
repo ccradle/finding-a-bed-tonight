@@ -293,9 +293,22 @@ jobs:
         working-directory: e2e/playwright
         run: npm ci && npx playwright install --with-deps chromium
 
-      - name: Run Playwright tests
+      # Two invocations (issue #225): the platform-operator specs share seeded
+      # platform users whose TOTP codes have a 90 s replay window, so they run
+      # as their own project on one worker; everything else keeps 3 workers.
+      # Screenshot-capture specs are excluded by the config (CAPTURE=1 opts in).
+      # continue-on-error stays until the chronic failures are cleared and
+      # three consecutive runs are green; then it is removed so this step gates.
+      - name: Run Playwright tests (chromium)
         working-directory: e2e/playwright
-        run: npx playwright test
+        run: npx playwright test --project=chromium
+        continue-on-error: true
+
+      - name: Run Playwright tests (platform, single worker)
+        working-directory: e2e/playwright
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/platform
+        run: npx playwright test --project=platform --workers=1
         continue-on-error: true
 
       - name: Upload Playwright report

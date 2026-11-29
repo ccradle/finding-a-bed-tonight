@@ -121,24 +121,30 @@ test.describe('Admin Panel — DV Policy Settings', () => {
     // Alternative: this could become a Vitest snapshot test once the codebase
     // adds RTL. For now, fetch the bundle and grep — gives the same regression
     // protection without standing up a fake backend.
-    const bundleHasHashHref = await coordinatorPage.evaluate(async () => {
+    // #225 bucket F: against the Vite dev server (:5173, CI today) there are
+    // no bundled `assets/` chunks, so the scan found nothing and failed. Vite
+    // serves the transformed module at its source path instead; try the
+    // production chunks first, then the dev module.
+    type ScanResult = { found: boolean; hasHashHref?: boolean; hasOldQueryHref?: boolean };
+    const bundleHasHashHref = await coordinatorPage.evaluate(async (): Promise<ScanResult> => {
+      const inspect = (text: string): ScanResult => ({
+        found: true,
+        hasHashHref: text.includes('/admin#shelters'),
+        hasOldQueryHref: text.includes('tab=shelters&dvShelter=true'),
+      });
       const sources = Array.from(document.querySelectorAll('script[src]'))
         .map((s) => (s as HTMLScriptElement).src)
         .filter((src) => src.includes('assets/'));
       for (const src of sources) {
         const text = await fetch(src).then((r) => r.text()).catch(() => '');
-        if (text.includes('dv-policy-shelter-inventory-link')) {
-          // Found the chunk that contains the inventory-link testid. Verify
-          // the href is the hash form, not the query-string form.
-          const hasHashHref = text.includes('/admin#shelters');
-          const hasOldQueryHref = text.includes('tab=shelters&dvShelter=true');
-          return { found: true, hasHashHref, hasOldQueryHref };
-        }
+        if (text.includes('dv-policy-shelter-inventory-link')) return inspect(text);
       }
+      const devModule = await fetch('/src/pages/admin/components/DvPolicySettings.tsx').then((r) => (r.ok ? r.text() : '')).catch(() => '');
+      if (devModule.includes('dv-policy-shelter-inventory-link')) return inspect(devModule);
       return { found: false };
     });
 
-    expect(bundleHasHashHref.found, 'inventory link testid not found in any bundled chunk').toBe(true);
+    expect(bundleHasHashHref.found, 'inventory link testid not found in any bundled chunk or the Vite dev module').toBe(true);
     expect(bundleHasHashHref.hasHashHref, 'inventory link must use /admin#shelters hash convention').toBe(true);
     expect(bundleHasHashHref.hasOldQueryHref, 'inventory link must NOT use the deprecated ?tab=shelters query form').toBe(false);
   });
