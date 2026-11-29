@@ -159,10 +159,10 @@ until curl -fsS http://localhost:9091/actuator/health 2>/dev/null | grep -q '"st
 
 ## 6. Post-Deploy Gates
 
-### 6.1. Mandatory smoke gate
+### 6.1. Mandatory smoke gate (run from the OPERATOR LAPTOP — the VM has no Playwright install; confirmed 2026-11-29: `Cannot find module '@playwright/test'`)
 
 ```bash
-cd ~/finding-a-bed-tonight/e2e/playwright
+cd <laptop checkout>/e2e/playwright
 FABT_BASE_URL=https://findabed.org npx playwright test --config=deploy/playwright.config.ts --project=chromium \
     --reporter=list --trace on --retries=1 post-deploy-smoke 2>&1 | tee ../../logs/post-deploy-smoke-v0.58.1.log
 # Expect 15/15 (test 9 / 13 / 14 first-attempt flake = rate limit, #203)
