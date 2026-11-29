@@ -145,7 +145,8 @@ test.describe('Coordinator-Shelter Assignment', () => {
     expect(shelterResp.status, 'dedicated shelter created').toBe(201);
     const shelterId = ((await shelterResp.json()) as { id: string }).id;
     const gotoEdit = async () => {
-      await adminPage.goto(`/admin/shelters/${shelterId}/edit`);
+      // Same URL the Shelters tab's Edit link uses (SheltersTab.tsx).
+      await adminPage.goto(`/coordinator/shelters/${shelterId}/edit?from=/admin`);
       await expect(adminPage.getByTestId('coordinator-combobox-input')).toBeVisible({ timeout: 10000 });
     };
 
