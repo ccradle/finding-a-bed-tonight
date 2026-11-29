@@ -117,7 +117,7 @@ docker exec fabt-backend env | grep -c '^FABT_ENCRYPTION_KEK_GENERATION='   # 0 
 
 **Local verification:**
 
-- [ ] **mvn clean** — `mvn -B -DskipTests clean package -q`; `find backend/target -maxdepth 1 -name '*-0.58.0.jar' -not -name '*.original'` → exactly 1.
+- [ ] **mvn clean** — `mvn -B -DskipTests -f backend/pom.xml clean package -q`; `find backend/target -maxdepth 1 -name '*-0.58.0.jar' -not -name '*.original'` → exactly 1.
 - [ ] **Local dev stack STOPPED before rehearsal** — `./dev-start.sh stop` (port 5432 clash).
 - [ ] **Rehearsal green ≤72 h, two consecutive runs** — `make rehearse-deploy` → `REHEARSAL PASS` with `Step 4.5`, `Step 8.11: ... PASSED`, `Step 8.13: ... PASSED`. Run ids: `deploy-rehearsal-20261128-201026`, `deploy-rehearsal-20261128-201622` (both on the final branch code, 2026-11-29; re-run if the deploy is later than 72 h after the second). (`feedback_rehearsal_must_test_new_env_vars.md`: Step 8.2 asserts both new names reach the container.)
 - [ ] **Frontend build with the notice** — `cd frontend && VITE_MAINTENANCE_NOTICE="Scheduled maintenance today (Nov 29) 9:30–10:00 AM ET: you will be signed out once and asked to sign in again. No action is needed." npm run build` → clean; the Docker build in §5.4b passes the same text as `--build-arg`.
@@ -173,8 +173,8 @@ git diff --stat v0.57.6..v0.58.0 -- deploy/prometheus/                         #
 ### 5.4a. Backend rebuild (clean + no-cache)
 
 ```bash
-mvn -B -DskipTests clean package -q
-ls -la backend/target/*.jar            # exactly one *-0.58.0.jar (+ .original)
+mvn -B -DskipTests -f backend/pom.xml clean package -q     # -f is REQUIRED: the VM checkout has no root pom; without it Maven fails and docker build packages the STALE jar (caught 2026-11-29)
+ls -la backend/target/*.jar            # exactly one *-0.58.0.jar (+ .original) — assert BEFORE docker build
 docker build --no-cache -f infra/docker/Dockerfile.backend -t fabt-backend:v0.58.0 -t fabt-backend:latest .
 ```
 
@@ -307,3 +307,12 @@ curl -s "http://localhost:9093/api/v2/alerts?active=true&silenced=false" | jq le
 - OpenSpec `master-kek-dual-key-accept` (docs repo) — proposal, design (D1–D11), specs, tasks; warroom review 2026-11-28.
 - Issues **#200** (master KEK rotation path), **#210** (generation-aware per-tenant JWT keys), **#216** (DEK rotation follow-up), **#215** (platform JWT key tooling).
 - Runbook `docs/operations/runbooks/rotate-master-kek.md` — the first rotation, scheduled separately.
+
+---
+
+## Execution record — 2026-11-29
+
+- Window actually used: **08:30–09:30 ET** (same-day notice accepted by the operator; login-page notice text matched). Recreate at **13:05:30Z**, backend UP 13:05:50Z (20 s). V99 applied at startup. Prometheus recreated 13:07Z (23 rules, `fabt_kek_rotation` group loaded, 0 errors).
+- Gates: version `0.58` / build `0.58.0`; `tenant_dek` 2 rows at generation 1; env names in container 2; gauges 1 / 0 / 0; bundle `index-DIYNfaUX.js` → `index-CQHg2dDC.js` (notice string present in the bundle); fresh login + refresh + authenticated read 200; token header carries `kid`; 0 startup errors; 0 active alerts.
+- **Near-miss (fixed before recreate):** §5.4a as inherited ran `mvn` from the repo root, which has no `pom.xml` on the VM; with `-q` the MissingProjectException was easy to miss, `clean` never ran, and `docker build` packaged the stale 0.57.5 JAR into an image tagged v0.58.0. Caught by reading the build log; rebuilt with `-f backend/pom.xml`, verified the image's `/app/app.jar` sha equals the 0.58.0 build output, then recreated. Both §4 and §5.4a now carry `-f backend/pom.xml`. Memory `feedback_deploy_old_jars.md` updated.
+- Images: backend `104997809120` (`v0.58.0`, `latest`), frontend `2f9a529cc700` (`v0.58.0-notice`, `latest`); last-good `b32891a958bb` / `81482fa3448d`. Pre-deploy dump `fabt-pre-v0.58.0-20261129-124240.dump` (3.3 MB).
