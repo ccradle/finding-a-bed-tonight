@@ -119,9 +119,13 @@ public class MasterKekProvider {
         this.keyBytes = decode32("FABT_ENCRYPTION_KEY", base64Key);
 
         // ---- generation ------------------------------------------------------
+        // Blank == absent == generation 1. Compose renders `${FABT_ENCRYPTION_KEK_GENERATION}` as an
+        // EMPTY string when the variable is mapped but not set in .env.prod, and Spring then hands
+        // "" to @Value instead of the `:1` default — so blank must mean 1, not a parse failure.
         int gen;
         try {
-            gen = Integer.parseInt(generationText == null ? "1" : generationText.trim());
+            String g = generationText == null ? "" : generationText.trim();
+            gen = g.isEmpty() ? 1 : Integer.parseInt(g);
         } catch (NumberFormatException e) {
             throw new IllegalStateException(
                     "FABT_ENCRYPTION_KEK_GENERATION must be an integer >= 1 (default 1).", e);

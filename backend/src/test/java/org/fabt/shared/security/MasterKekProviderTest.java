@@ -216,4 +216,14 @@ class MasterKekProviderTest {
         assertTrue(ex.getMessage().contains("FABT_ENCRYPTION_KEY_PREVIOUS"));
         assertTrue(ex.getMessage().contains("rewrap"));
     }
+
+    @Test
+    @DisplayName("blank generation (compose-rendered empty var) and blank previous key mean generation 1, no window")
+    void blankGenerationMeansOne() {
+        MasterKekProvider p = new MasterKekProvider(REAL_KEY, "", "", profile("prod"));
+        assertEquals(1, p.currentGeneration());
+        assertTrue(!p.hasPreviousKey());
+        MasterKekProvider q = new MasterKekProvider(REAL_KEY, "   ", "  ", profile("prod"));
+        assertEquals(1, q.currentGeneration());
+    }
 }
