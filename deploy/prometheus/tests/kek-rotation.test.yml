@@ -1,0 +1,146 @@
+# promtool unit tests — master-KEK rotation window rules (master-kek-dual-key-accept, #200)
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/kek-rotation.test.yml
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY (promtool compares all of them).
+rule_files:
+  - ../kek-rotation.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # --- Case 1: previous key configured for 73 h -> FabtKekPreviousKeyLingering fires.
+  - interval: 1h
+    input_series:
+      - series: 'fabt_kek_previous_configured{env="prod"}'
+        values: '1x80'
+      - series: 'fabt_kek_rows_pending_rewrap{env="prod"}'
+        values: '0x80'
+    alert_rule_test:
+      - eval_time: 73h
+        alertname: FabtKekPreviousKeyLingering
+        exp_alerts:
+          - exp_labels:
+              alertname: FabtKekPreviousKeyLingering
+              env: prod
+              severity: warning
+              surface: kek-rotation
+              runbook: docs/operations/runbooks/rotate-master-kek.md
+            exp_annotations:
+              summary: "Master-KEK rotation window open > 72 h (FABT_ENCRYPTION_KEY_PREVIOUS still configured)"
+              description: |
+                fabt_kek_previous_configured has been 1 for the whole of the last
+                72 hours. Finish the rotation: confirm
+                fabt_kek_rows_pending_rewrap == 0 (or POST /api/v1/admin/kek/rewrap),
+                then remove FABT_ENCRYPTION_KEY_PREVIOUS from ~/fabt-secrets/.env.prod
+                and recreate the backend per rotate-master-kek.md §5. Never print the
+                env file.
+
+  # --- Case 2: a normal, short window — previous configured for 2 h then removed. MUST NOT fire,
+  #     even 70 h later (min_over_time sees the 0 after the removal).
+  - interval: 1h
+    input_series:
+      - series: 'fabt_kek_previous_configured{env="prod"}'
+        values: '0 0 1 1 1 0x78'
+      - series: 'fabt_kek_rows_pending_rewrap{env="prod"}'
+        values: '0 0 2 0 0 0x78'
+    alert_rule_test:
+      - eval_time: 73h
+        alertname: FabtKekPreviousKeyLingering
+        exp_alerts: []
+      - eval_time: 5h
+        alertname: FabtKekRewrapIncomplete
+        exp_alerts: []
+
+  # --- Case 3: steady state, no window ever opened. MUST NOT fire.
+  - interval: 1h
+    input_series:
+      - series: 'fabt_kek_previous_configured{env="prod"}'
+        values: '0x80'
+      - series: 'fabt_kek_rows_pending_rewrap{env="prod"}'
+        values: '0x80'
+    alert_rule_test:
+      - eval_time: 73h
+        alertname: FabtKekPreviousKeyLingering
+        exp_alerts: []
+      - eval_time: 73h
+        alertname: FabtKekRewrapIncomplete
+        exp_alerts: []
+
+  # --- Case 4: window open, 2 rows pending for 90 minutes -> FabtKekRewrapIncomplete fires.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_kek_previous_configured{env="prod"}'
+        values: '1x120'
+      - series: 'fabt_kek_rows_pending_rewrap{env="prod"}'
+        values: '2x120'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: FabtKekRewrapIncomplete
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: FabtKekRewrapIncomplete
+        exp_alerts:
+          - exp_labels:
+              alertname: FabtKekRewrapIncomplete
+              env: prod
+              severity: warning
+              surface: kek-rotation
+              runbook: docs/operations/runbooks/rotate-master-kek.md
+            exp_annotations:
+              summary: "Master-KEK re-wrap incomplete: 2 tenant_dek rows pending for > 1 h"
+              description: |
+                tenant_dek rows wrapped under the previous KEK generation have not
+                been re-wrapped for over an hour while the rotation window is open.
+                Re-run POST /api/v1/admin/kek/rewrap (platform operator) and check
+                `docker logs fabt-backend | grep -i "KEK re-wrap"`. Do NOT remove
+                FABT_ENCRYPTION_KEY_PREVIOUS while this is firing: the pending rows
+                would become unreadable.
+
+  # --- Case 5: rows pending but NO previous key (startup failure shape, not a window). Incomplete MUST NOT fire.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_kek_previous_configured{env="prod"}'
+        values: '0x120'
+      - series: 'fabt_kek_rows_pending_rewrap{env="prod"}'
+        values: '2x120'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: FabtKekRewrapIncomplete
+        exp_alerts: []
+
+  # --- Case 6: a Prometheus restart gap in the middle of a long window must not reset the timer.
+  #     Samples missing for 2 h at hour 40; the key has still been configured for 73 h.
+  - interval: 1h
+    input_series:
+      - series: 'fabt_kek_previous_configured{env="prod"}'
+        values: '1x39 _ _ 1x40'
+    alert_rule_test:
+      - eval_time: 80h
+        alertname: FabtKekPreviousKeyLingering
+        exp_alerts:
+          - exp_labels:
+              alertname: FabtKekPreviousKeyLingering
+              env: prod
+              severity: warning
+              surface: kek-rotation
+              runbook: docs/operations/runbooks/rotate-master-kek.md
+            exp_annotations:
+              summary: "Master-KEK rotation window open > 72 h (FABT_ENCRYPTION_KEY_PREVIOUS still configured)"
+              description: |
+                fabt_kek_previous_configured has been 1 for the whole of the last
+                72 hours. Finish the rotation: confirm
+                fabt_kek_rows_pending_rewrap == 0 (or POST /api/v1/admin/kek/rewrap),
+                then remove FABT_ENCRYPTION_KEY_PREVIOUS from ~/fabt-secrets/.env.prod
+                and recreate the backend per rotate-master-kek.md §5. Never print the
+                env file.
+
+  # --- Case 7: a window that is only 2 h old. min_over_time alone would fire on the first sample;
+  #     the offset guard requires the window to be 72 h old. MUST NOT fire.
+  - interval: 1h
+    input_series:
+      - series: 'fabt_kek_previous_configured{env="prod"}'
+        values: '1x3'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: FabtKekPreviousKeyLingering
+        exp_alerts: []

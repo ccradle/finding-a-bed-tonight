@@ -225,12 +225,10 @@ class KeyDerivationServiceTest {
         KeyDerivationService svc = new KeyDerivationService(new MasterKekProvider(DEV_KEY, profile("dev")));
         String g1 = hex(svc.deriveJwtSigningKey(TENANT_42, 1).getEncoded());
         String g2 = hex(svc.deriveJwtSigningKey(TENANT_42, 2).getEncoded());
-        @SuppressWarnings("removal")
-        String v1 = hex(svc.deriveJwtSigningKey(TENANT_42).getEncoded());
+        // the retired v1 generation-blind key (independently computed) must not collide with v2
+        String v1 = "58ddcf835074f404a2b2d13183821c6c14ff486466d57222158bd1915413de76";
         assertNotEquals(g1, g2, "generation must change the key (#210)");
         assertNotEquals(g1, v1, "v2 context must not collide with the v1 generation-blind key");
-        // pinned v1 vector (independently computed) so the deprecated path is unchanged until removal
-        assertEquals("58ddcf835074f404a2b2d13183821c6c14ff486466d57222158bd1915413de76", v1);
         assertThrows(IllegalArgumentException.class, () -> svc.deriveJwtSigningKey(TENANT_42, 0));
     }
 }

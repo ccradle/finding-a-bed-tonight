@@ -19,7 +19,12 @@ import javax.crypto.SecretKey;
  */
 public enum KeyPurpose {
 
-    JWT_SIGN(KeyDerivationService::deriveJwtSigningKey),
+    JWT_SIGN((service, tenantId) -> {
+        throw new UnsupportedOperationException(
+            "JWT_SIGN keys are derived per generation by JwtService via "
+            + "KeyDerivationService.deriveJwtSigningKey(tenantId, generation); "
+            + "the HKDF-DEK purpose path does not apply (SecretEncryptionService rejects JWT_SIGN first)");
+    }),
     TOTP(KeyDerivationService::deriveTotpKey),
     WEBHOOK_SECRET(KeyDerivationService::deriveWebhookSecretKey),
     OAUTH2_CLIENT_SECRET(KeyDerivationService::deriveOauth2ClientSecretKey),

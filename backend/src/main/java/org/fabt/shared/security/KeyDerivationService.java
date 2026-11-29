@@ -141,18 +141,6 @@ public class KeyDerivationService {
         return deriveWithKek(masterKekBytes, tenantId, context);
     }
 
-    /**
-     * Generation-blind per-tenant JWT signing key (v1 context).
-     *
-     * @deprecated since v0.58.0: every signing/validation path must pass the
-     * kid-resolved generation to {@link #deriveJwtSigningKey(UUID, int)}.
-     * Retained only until {@code JwtService} and {@code KeyPurpose} migrate
-     * in the same change (task 5.x); removed before release.
-     */
-    @Deprecated(since = "v0.58.0", forRemoval = true)
-    public SecretKey deriveJwtSigningKey(UUID tenantId) {
-        return deriveKey(tenantId, "jwt-sign");
-    }
 
     /**
      * Derives the per-tenant TOTP shared-secret encryption DEK.

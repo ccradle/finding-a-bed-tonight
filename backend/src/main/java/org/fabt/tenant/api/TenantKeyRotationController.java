@@ -15,6 +15,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -89,6 +90,36 @@ public class TenantKeyRotationController {
                 "newGeneration", result.newGeneration(),
                 "revokedKidCount", result.revokedKidCount(),
                 "rotatedAt", result.rotatedAt().toString()));
+    }
+
+    @Operation(
+            summary = "Re-activate a prior JWT key generation (rollback of a rotation)",
+            description = "Re-activates generation {generation} for the tenant, deactivates the "
+                    + "current one, removes the target generation's kids from jwt_revocations, "
+                    + "invalidates caches, and emits JWT_KEY_GENERATION_REACTIVATED. SERIALIZABLE; "
+                    + "replaces the hand-written SQL rollback in secret-rotation-plan §4 #4. "
+                    + "Returns 202 + summary.")
+    @PostMapping("/{tenantId}/reactivate-jwt-key-generation")
+    @PreAuthorize("hasRole('PLATFORM_OPERATOR')")
+    @org.fabt.auth.platform.PlatformAdminOnly(
+            reason = "Per-tenant JWT key-generation rollback — re-enables a retired signing key; platform authority required",
+            emits = org.fabt.shared.audit.AuditEventType.PLATFORM_KEY_ROTATED)
+    public ResponseEntity<Map<String, Object>> reactivateJwtKeyGeneration(
+            @Parameter(description = "UUID of the tenant") @PathVariable UUID tenantId,
+            @Parameter(description = "Inactive generation to re-activate") @RequestParam int generation,
+            Authentication auth) {
+        UUID actorUserId = parseActorOrNull(auth);
+        log.info("PLATFORM_OPERATOR-triggered JWT key generation reactivation: tenant={} generation={} actor={}",
+                tenantId, generation, actorUserId);
+        TenantKeyRotationService.ReactivationResult result =
+                rotationService.reactivateGeneration(tenantId, generation, actorUserId);
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of(
+                "status", "reactivated",
+                "tenantId", result.tenantId().toString(),
+                "fromGeneration", result.fromGeneration(),
+                "toGeneration", result.toGeneration(),
+                "unrevokedKidCount", result.unrevokedKidCount(),
+                "reactivatedAt", result.reactivatedAt().toString()));
     }
 
     private static UUID parseActorOrNull(Authentication auth) {

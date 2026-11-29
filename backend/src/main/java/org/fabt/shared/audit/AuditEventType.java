@@ -297,6 +297,24 @@ public enum AuditEventType {
     JWT_KEY_GENERATION_BUMPED,
 
     /**
+     * Emitted by {@code TenantKeyRotationService.reactivateGeneration} — the rollback
+     * direction of an {@code active} flip (master-kek-dual-key-accept D7 / plan §4 #4
+     * step 5: EVERY flip in EITHER direction leaves a row, so a downgrade attack is
+     * visible). Detail blob: {@code {tenantId, fromGeneration, toGeneration, actorUserId,
+     * unrevokedKidCount}}.
+     */
+    JWT_KEY_GENERATION_REACTIVATED,
+
+    /**
+     * Emitted by {@code JwtService.validateNew} when a token's kid resolves to a
+     * generation that is inactive AND whose {@code rotated_at} is older than
+     * {@code fabt.jwt.kid-grace} (default 7 d). Closes the post-prune gap: revocation
+     * rows expire after 7 d, the grace rule does not. Detail blob: {@code {tenantId,
+     * kid, generation, rotatedAt, graceSeconds}}. Persisted detached (REQUIRES_NEW).
+     */
+    JWT_KID_PAST_GRACE,
+
+    /**
      * Emitted by {@code SecretEncryptionService.decryptForTenant} when the
      * legacy v0 envelope fallback path fires. Expected only for a narrow
      * window of V74-migrated rows; after Phase A.5 ripens, non-zero rate is
