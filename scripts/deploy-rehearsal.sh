@@ -1016,16 +1016,6 @@ fi
 
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
-# ── Final verdict ──────────────────────────────────────────────────────────────
-log ""
-log "═══════════════════════════════════════════════════════════════"
-echo -e "${GREEN}REHEARSAL PASS — safe to tag [${TIMESTAMP}]${NC}"
-echo -e "Artifacts: $ARTIFACT_DIR"
-log "REHEARSAL PASS — safe to tag [$TIMESTAMP]"
-log "Artifacts: $ARTIFACT_DIR"
-log "NOTE: Receivers are stubbed. This run does NOT validate real-Gmail deliverability."
-log "═══════════════════════════════════════════════════════════════"
-
 # ── Step 8.13: master-KEK rotation drill (master-kek-dual-key-accept / #200) ──────────
 # Runs LAST: it ends with the env file restored to generation 1 while tenant_dek rows are
 # wrapped under generation 2, so nothing after it may touch encrypted columns. The stack is
@@ -1041,8 +1031,8 @@ KEK_SCRIPT="$REPO_ROOT/scripts/rotate-master-kek-env.sh"
 KEK_BACKUP_PRE="$ENV_FILE.pre-kek-drill-$$"
 cp "$ENV_FILE" "$KEK_BACKUP_PRE"
 trap "mv -f '$KEK_BACKUP_PRE' '$ENV_FILE' 2>/dev/null || true; cleanup" EXIT
-kek_gauge() {  # $1 metric name -> value or "absent"
-    curl -sf http://localhost:19091/actuator/prometheus 2>/dev/null | awk -v m="$1" '$1==m {print $2; f=1} END {if(!f) print "absent"}' | head -1
+kek_gauge() {  # $1 metric name -> value or "absent" (series may carry labels: name{...} value)
+    curl -sf http://localhost:19091/actuator/prometheus 2>/dev/null         | awk -v m="$1" 'index($1,m)==1 && (length($1)==length(m) || substr($1,length(m)+1,1)=="{") {print $2; f=1} END {if(!f) print "absent"}' | head -1
 }
 kek_counter_total() {  # $1 metric prefix -> summed value (0 if absent)
     curl -sf http://localhost:19091/actuator/prometheus 2>/dev/null | awk -v m="$1" 'index($1,m)==1 {s+=$2} END {printf "%d", s+0}'
@@ -1197,3 +1187,12 @@ if [[ $FAIL -eq 0 ]]; then
 fi
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Final verdict ──────────────────────────────────────────────────────────────
+log ""
+log "═══════════════════════════════════════════════════════════════"
+echo -e "${GREEN}REHEARSAL PASS — safe to tag [${TIMESTAMP}]${NC}"
+echo -e "Artifacts: $ARTIFACT_DIR"
+log "REHEARSAL PASS — safe to tag [$TIMESTAMP]"
+log "Artifacts: $ARTIFACT_DIR"
+log "NOTE: Receivers are stubbed. This run does NOT validate real-Gmail deliverability."
+log "═══════════════════════════════════════════════════════════════"
