@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+
+- **Post-deploy smoke suite restructured (#203).** Root cause of the first-attempt flake on tests 9 and 14 was the container nginx `api_edge` zone, which keys on the Docker bridge address and is therefore one bucket for the whole site; twelve UI logins plus 9 to 12 API calls per page load exhausted it. Test-side fix: a `setup` project logs the three dev-coc roles in once through the API and writes Playwright storage state; only the five tests that exist to prove the login flow still use the form; every `waitForTimeout` and non-awaiting `isVisible()` replaced with web-first assertions or response waits; an auto-fixture fails any test that observed a 429 or 5xx, naming the limiter; tests are paced on the live site until the limiter is replaced by the `edge-identity-and-rate-limits` change. Test 3 now actually confirms the hold dialog and asserts on the `POST /api/v1/reservations` status; the previous version waited two seconds with the dialog open and never held a bed. Runbook template smoke command updated (`SMOKE_RETRIES=0 --fail-on-flaky-tests`).
+
+---
+
 ## [v0.58.1] — 2026-11-29 — Patch: SSE client disconnect no longer logs ERROR
 
 **Release class: backend-only patch.** No Flyway (HWM V99), no env vars, no frontend.

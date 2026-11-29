@@ -190,11 +190,20 @@ Run every gate; record the actual value alongside the expected.
 # - `post-deploy-smoke` positional filter restricts to the smoke spec only
 #   (the deploy/ config glob picks up old version-specific specs like
 #   deploy-verify-v0.29.x that would fail-by-design against the current version)
-cd e2e/playwright && FABT_BASE_URL=https://findabed.org npx playwright test \
+cd e2e/playwright && FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test \
     --config=deploy/playwright.config.ts --project=chromium \
-    --reporter=list --trace on --retries=1 post-deploy-smoke \
+    --reporter=list --fail-on-flaky-tests post-deploy-smoke \
     2>&1 | tee ../../logs/post-deploy-smoke-vX.Y.Z.log
 ```
+
+Since #203 the suite logs the dev-coc roles in once through the API (project
+`setup`, state under `deploy/.auth/`, gitignored) and paces tests about eight
+seconds apart on the live site (`SMOKE_PACE_MS`) because the container nginx
+limiter is one site-wide bucket until `edge-identity-and-rate-limits` is
+enforced. Any 429 or 5xx a test observes fails that test with the limiter
+named, so a rate-limit trip is never read as a UI regression. The gate is a
+first-attempt pass: `SMOKE_RETRIES=0` plus `--fail-on-flaky-tests`. Trace is
+always on (`trace: 'on'` in the deploy config), so `--trace on` is redundant.
 
 > **Do NOT skip this gate.** The smoke is the only test that exercises the full
 > Cloudflare → host nginx → frontend → backend chain. It is a numbered gate,
