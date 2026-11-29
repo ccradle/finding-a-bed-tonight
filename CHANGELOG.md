@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [v0.58.1] — planned (drafted 2026-11-29) — Patch: SSE client disconnect no longer logs ERROR
+## [v0.58.1] — 2026-11-29 — Patch: SSE client disconnect no longer logs ERROR
 
 **Release class: backend-only patch.** No Flyway (HWM V99), no env vars, no frontend.
 
