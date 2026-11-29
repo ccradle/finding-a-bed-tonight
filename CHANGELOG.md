@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [v0.58.0] — planned (drafted 2026-11-29) — Master-KEK rotation path + real per-tenant JWT key rotation
+## [v0.58.0] — 2026-11-29 — Master-KEK rotation path + real per-tenant JWT key rotation
 
 **Release class: backend rebuild (BREAKING: one scheduled forced re-login) + frontend rebuild (login-page notice).** Flyway V99 (`tenant_dek.kek_generation`). No env change required at deploy (generation defaults to 1); the first KEK rotation is a separate, scheduled ops event (`docs/operations/runbooks/rotate-master-kek.md`).
 

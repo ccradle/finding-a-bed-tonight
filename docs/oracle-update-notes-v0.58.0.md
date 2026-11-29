@@ -113,14 +113,14 @@ docker exec fabt-backend env | grep -c '^FABT_ENCRYPTION_KEK_GENERATION='   # 0 
 - [ ] **PR merged and CI green on main** — `gh run list --branch main --limit 3`; must include `Prometheus rules (promtool check + unit tests)`, `Legal Language Scan`, `DV Access Control Canary`, `E2E` green.
 - [ ] **`backend/pom.xml` is 0.58.0** — `grep -m1 -E '^    <version>' backend/pom.xml` → `0.58.0`.
 - [ ] **CHANGELOG** — `[v0.58.0]` heading flipped from "planned (drafted 2026-11-29)" to the ship date; BREAKING line present.
-- [ ] **Announcement sent** — 24 h ahead to each CoC admin; window `<date> <start>–<end> ET` recorded here: `________`. Wording per the rule above.
+- [ ] **Announcement sent** — 24 h ahead to each CoC admin; window `2026-11-29 09:30–10:00 ET` recorded here: `09:30–10:00 ET` (same-day notice accepted by the operator: demo tenants only, no partner traffic; community informed). Wording per the rule above.
 
 **Local verification:**
 
 - [ ] **mvn clean** — `mvn -B -DskipTests clean package -q`; `find backend/target -maxdepth 1 -name '*-0.58.0.jar' -not -name '*.original'` → exactly 1.
 - [ ] **Local dev stack STOPPED before rehearsal** — `./dev-start.sh stop` (port 5432 clash).
 - [ ] **Rehearsal green ≤72 h, two consecutive runs** — `make rehearse-deploy` → `REHEARSAL PASS` with `Step 4.5`, `Step 8.11: ... PASSED`, `Step 8.13: ... PASSED`. Run ids: `deploy-rehearsal-20261128-201026`, `deploy-rehearsal-20261128-201622` (both on the final branch code, 2026-11-29; re-run if the deploy is later than 72 h after the second). (`feedback_rehearsal_must_test_new_env_vars.md`: Step 8.2 asserts both new names reach the container.)
-- [ ] **Frontend build with the notice** — `cd frontend && VITE_MAINTENANCE_NOTICE="Scheduled maintenance <date> <start>–<end> ET: you will be signed out once and asked to sign in again. No action is needed." npm run build` → clean; the Docker build in §5.4b passes the same text as `--build-arg`.
+- [ ] **Frontend build with the notice** — `cd frontend && VITE_MAINTENANCE_NOTICE="Scheduled maintenance today (Nov 29) 9:30–10:00 AM ET: you will be signed out once and asked to sign in again. No action is needed." npm run build` → clean; the Docker build in §5.4b passes the same text as `--build-arg`.
 
 **Public-artifact gates (publish — only after the above):**
 
@@ -182,7 +182,7 @@ docker build --no-cache -f infra/docker/Dockerfile.backend -t fabt-backend:v0.58
 
 ```bash
 docker build --no-cache -f infra/docker/Dockerfile.frontend \
-    --build-arg VITE_MAINTENANCE_NOTICE="Scheduled maintenance <date> <start>–<end> ET: you will be signed out once and asked to sign in again. No action is needed." \
+    --build-arg VITE_MAINTENANCE_NOTICE="Scheduled maintenance today (Nov 29) 9:30–10:00 AM ET: you will be signed out once and asked to sign in again. No action is needed." \
     -t fabt-frontend:v0.58.0-notice -t fabt-frontend:latest .
 ```
 > The notice ships for the window only; §8 rebuilds without the arg (`fabt-frontend:v0.58.0`) once the window has passed.
