@@ -23,6 +23,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -80,6 +81,35 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
                 .body(new ErrorResponse("unauthorized", "Authentication required", 401));
+    }
+
+    /**
+     * A client dropped an async response (SSE stream closed, browser tab gone,
+     * Playwright context torn down). Spring raises
+     * {@link AsyncRequestNotUsableException} on the write, and when the emitter is
+     * completed it dispatches that exception back through the DispatcherServlet
+     * into this advice. Without this method the {@code Exception.class} catch-all
+     * logged it at ERROR and then tried to write a JSON {@code ErrorResponse} onto a
+     * committed {@code text/event-stream} response, producing a second WARN
+     * ("No converter for ErrorResponse with preset Content-Type text/event-stream").
+     * Observed 5x on prod during the v0.58.0 post-deploy smoke (issue #219).
+     *
+     * <p>Spring's own {@code ResponseEntityExceptionHandler} returns null for this
+     * exception because the response is not usable. Here: {@code void} with a
+     * {@link HttpServletResponse} parameter is the documented "fully handled, nothing
+     * to write" shape. Routine, so DEBUG; counted so a disconnect storm is still
+     * visible on the dashboard. Resolution order is by exception-type distance, so
+     * this method wins over {@link #handleUnexpected(Exception)}
+     * ({@code GlobalExceptionHandlerResolutionTest} pins that).
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleAsyncRequestNotUsable(AsyncRequestNotUsableException ex,
+                                            jakarta.servlet.http.HttpServletResponse response) {
+        log.debug("Async response no longer usable (client disconnected): {}", ex.getMessage());
+        Counter.builder("fabt.http.async_client_disconnect.count")
+                .description("Async/SSE responses that became unusable because the client went away")
+                .register(meterRegistry)
+                .increment();
     }
 
     @ExceptionHandler(Exception.class)

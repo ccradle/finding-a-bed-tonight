@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [v0.58.1] — planned (drafted 2026-11-29) — Patch: SSE client disconnect no longer logs ERROR
+
+**Release class: backend-only patch.** No Flyway (HWM V99), no env vars, no frontend.
+
+### Fixed
+
+- **A client dropping an SSE stream no longer surfaces as `ERROR GlobalExceptionHandler "Unhandled exception"` plus a failed JSON write onto `text/event-stream`** (#219). Observed 5× on prod during the v0.58.0 post-deploy smoke. Cause: the heartbeat caught the broken pipe but called `completeWithError`, which Spring dispatches back through the DispatcherServlet into the `Exception.class` catch-all. Now: a specific `@ExceptionHandler(AsyncRequestNotUsableException)` (void, nothing written, DEBUG, counter `fabt.http.async_client_disconnect.count`), and the heartbeat / event-send paths log at INFO and call `complete()` instead. `sse.send.failures.total` still counts disconnects. Regression tests: resolver pin + mocked-emitter stability case.
+
+---
+
 ## [v0.58.0] — 2026-11-29 — Master-KEK rotation path + real per-tenant JWT key rotation
 
 **Release class: backend rebuild (BREAKING: one scheduled forced re-login) + frontend rebuild (login-page notice).** Flyway V99 (`tenant_dek.kek_generation`). No env change required at deploy (generation defaults to 1); the first KEK rotation is a separate, scheduled ops event (`docs/operations/runbooks/rotate-master-kek.md`).
