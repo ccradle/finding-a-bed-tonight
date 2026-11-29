@@ -803,6 +803,134 @@ fi
 
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 8.11: per-tenant JWT kid-rotation drill (master-kek-dual-key-accept / #210) ──
+# Proves a REAL key rotation: the new kid resolves to generation 2 and signs under a
+# different key; the old token is rejected immediately (revocation) and STILL rejected
+# after the revocation row is pruned and the generation has aged past fabt.jwt.kid-grace
+# (read-path grace rule). Pre-#210 the "rotation" minted a new kid for the same key.
+# Needs a platform-operator session: the V87 bootstrap platform_user is activated with a
+# rehearsal-only password hash + TOTP secret via the same SQL functions TestAuthHelper
+# uses. Rehearsal-only credentials for an ephemeral stack — not secrets.
+log "=== Step 8.11: per-tenant JWT kid-rotation drill (#210) ==="
+[[ "$ENV_FILE" == *.rehearsal ]] \
+    || fail "STEP_8.11_GUARD" "drill REFUSES to run against non-rehearsal env: $ENV_FILE"
+PLAT_BOOTSTRAP_ID="00000000-0000-0000-0000-000000000fab"
+PLAT_DRILL_EMAIL="ops-drill@rehearsal.fabt.test"
+PLAT_DRILL_PASSWORD="RehearsalKekDrill!2026"
+PLAT_DRILL_HASH='$2a$10$YCtuMeYxI7vDMLl.fQsbGOV5ISvPJVkBTUpKIwLJXQC8mBpRc5/d.'   # bcrypt of PLAT_DRILL_PASSWORD (rehearsal-only)
+PLAT_DRILL_TOTP_SECRET="JBSWY3DPEHPK3PXP"                                         # rehearsal-only base32 TOTP seed
+PLAT_JUSTIFICATION="deploy-rehearsal drill step (automated)"
+API="http://localhost:18080"
+totp_code() {  # $1 base32 secret -> 6-digit RFC 6238 code (SHA1, 30 s), same params as TotpService
+    python3 - "$1" <<'PY'
+import base64, hmac, hashlib, struct, time, sys
+k = base64.b32decode(sys.argv[1].upper() + "=" * (-len(sys.argv[1]) % 8))
+c = int(time.time()) // 30
+h = hmac.new(k, struct.pack(">Q", c), hashlib.sha1).digest()
+o = h[-1] & 15
+print("%06d" % ((struct.unpack(">I", h[o:o+4])[0] & 0x7fffffff) % 1000000))
+PY
+}
+rehearsal_psql() {  # $1 sql -> tuples-only output (fabt owner; RLS context set by caller when needed)
+    docker exec -i "$POSTGRES_CONTAINER" psql -U fabt -d fabt -tA -c "$1"
+}
+jwt_kid_of() {  # $1 token -> kid header claim
+    echo "$1" | cut -d. -f1 | tr '_-' '/+' | awk '{l=length($0);p=(4-l%4)%4;printf "%s",$0;for(i=0;i<p;i++)printf "="}' | base64 -d 2>/dev/null | jq -r '.kid // empty'
+}
+platform_login() {  # prints a platform access token; activates the bootstrap operator first (idempotent)
+    rehearsal_psql "SELECT platform_user_reset_to_bootstrap('${PLAT_BOOTSTRAP_ID}'::uuid);" >/dev/null
+    rehearsal_psql "SELECT platform_user_set_email('${PLAT_BOOTSTRAP_ID}'::uuid, '${PLAT_DRILL_EMAIL}');" >/dev/null
+    rehearsal_psql "SELECT platform_user_update_credentials('${PLAT_BOOTSTRAP_ID}'::uuid, '${PLAT_DRILL_HASH}', '${PLAT_DRILL_TOTP_SECRET}', true, false);" >/dev/null
+    local mfa code
+    mfa="$(curl -sS -X POST "$API/api/v1/auth/platform/login" -H 'Content-Type: application/json' \
+        -d "{\"email\":\"${PLAT_DRILL_EMAIL}\",\"password\":\"${PLAT_DRILL_PASSWORD}\"}" | jq -r '.token // empty')"
+    [[ -n "$mfa" ]] || { echo ""; return 1; }
+    code="$(totp_code "$PLAT_DRILL_TOTP_SECRET")"
+    curl -sS -X POST "$API/api/v1/auth/platform/login/mfa-verify" -H 'Content-Type: application/json' \
+        -H "Authorization: Bearer $mfa" -d "{\"code\":\"${code}\"}" | jq -r '.token // empty'
+}
+tenant_login() {  # $1 slug $2 email $3 password -> access token (plain login; empty if MFA required)
+    curl -sS -X POST "$API/api/v1/auth/login" -H 'Content-Type: application/json' \
+        -d "{\"tenantSlug\":\"$1\",\"email\":\"$2\",\"password\":\"$3\"}" | jq -r '.accessToken // empty'
+}
+probe_code() {  # $1 token -> HTTP code of an authenticated DB-backed read
+    curl -sS -o /dev/null -w '%{http_code}' "$API/api/v1/shelters" -H "Authorization: Bearer $1"
+}
+if [[ $FAIL -eq 0 ]]; then
+    command -v python3 >/dev/null || fail "STEP_8.11_PREREQ" "python3 is required to compute TOTP codes"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    DRILL_TENANT_ID="$(rehearsal_psql "SELECT id FROM tenant WHERE slug='dev-coc' LIMIT 1;")"
+    [[ -n "$DRILL_TENANT_ID" ]] || fail "STEP_8.11_TENANT" "dev-coc tenant not seeded"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    KID_T1="$(tenant_login dev-coc outreach@dev.fabt.org admin123)"
+    [[ -n "$KID_T1" ]] || fail "STEP_8.11_LOGIN" "could not mint a generation-1 token"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    KID1="$(jwt_kid_of "$KID_T1")"; [[ -n "$KID1" ]] || fail "STEP_8.11_KID" "token has no kid header"
+    GEN1="$(rehearsal_psql "SELECT generation FROM kid_to_tenant_key WHERE kid='${KID1}'::uuid;")"
+    log "  pre-rotation token kid resolves to generation ${GEN1:-?}"
+    PLAT_TOKEN="$(platform_login || true)"
+    [[ -n "$PLAT_TOKEN" ]] || fail "STEP_8.11_PLATFORM_LOGIN" "platform-operator login (password + TOTP) failed — see platform login endpoints"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    rot_code="$(curl -sS -o "$ARTIFACT_DIR/step-8.11-rotate.json" -w '%{http_code}' -X POST \
+        "$API/api/v1/admin/tenants/${DRILL_TENANT_ID}/rotate-jwt-key" \
+        -H "Authorization: Bearer $PLAT_TOKEN" -H "X-Platform-Justification: $PLAT_JUSTIFICATION")"
+    [[ "$rot_code" == "202" ]] && ok "  rotation endpoint accepted (HTTP 202): $(jq -c '{oldGeneration,newGeneration,revokedKidCount}' "$ARTIFACT_DIR/step-8.11-rotate.json")" \
+        || fail "STEP_8.11_ROTATE" "rotate-jwt-key returned HTTP $rot_code — see $ARTIFACT_DIR/step-8.11-rotate.json"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    c1="$(probe_code "$KID_T1")"
+    [[ "$c1" == "401" ]] && ok "  old-generation token rejected immediately (HTTP $c1, revocation)" \
+        || fail "STEP_8.11_OLD_TOKEN" "old-generation token still accepted after rotation (HTTP $c1)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    KID_T2="$(tenant_login dev-coc outreach@dev.fabt.org admin123)"
+    KID2="$(jwt_kid_of "$KID_T2")"
+    GEN2="$(rehearsal_psql "SELECT generation FROM kid_to_tenant_key WHERE kid='${KID2}'::uuid;")"
+    [[ -n "$KID2" && "$KID2" != "$KID1" && "$GEN2" == "$((GEN1 + 1))" ]] \
+        && ok "  new token carries a NEW kid resolving to generation $GEN2 (was $GEN1)" \
+        || fail "STEP_8.11_NEW_KID" "new token kid/generation wrong: kid-changed=$([[ "$KID2" != "$KID1" ]] && echo yes || echo no) gen=$GEN2 expected=$((GEN1 + 1))"
+    c2="$(probe_code "$KID_T2")"
+    [[ "$c2" == "200" ]] && ok "  new-generation token validates (HTTP $c2)" \
+        || fail "STEP_8.11_NEW_TOKEN" "new-generation token rejected (HTTP $c2)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    # Grace rule: age the retired generation past fabt.jwt.kid-grace (7 d) and prune its revocation row,
+    # exactly the state the daily JwtRevocationPruneScheduler leaves behind. Caches (kid resolution 1 h,
+    # revoked-kid 1 min) are cleared by recreating the backend — the drill cannot evict them from outside.
+    rehearsal_psql "BEGIN; SELECT set_config('app.tenant_id', '${DRILL_TENANT_ID}', true);
+        UPDATE tenant_key_material SET rotated_at = clock_timestamp() - INTERVAL '8 days',
+               created_at = clock_timestamp() - INTERVAL '8 days 1 minute'
+         WHERE tenant_id='${DRILL_TENANT_ID}'::uuid AND generation=${GEN1} AND active=FALSE;
+        DELETE FROM jwt_revocations WHERE kid='${KID1}'::uuid; COMMIT;" >/dev/null \
+        || fail "STEP_8.11_AGE" "could not age generation ${GEN1} / prune its revocation"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    before_grace="$(rehearsal_psql "SELECT count(*) FROM audit_events WHERE action='JWT_KID_PAST_GRACE';")"
+    rehearsal_compose up -d --force-recreate backend >>"$ARTIFACT_DIR/step-8.11.log" 2>&1 || fail "STEP_8.11_RECREATE" "backend recreate failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    jwt_drill_wait_backend "kid-grace" || fail "STEP_8.11_HEALTH" "backend not UP within 180s after recreate"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    c3="$(probe_code "$KID_T1")"
+    after_grace="$(rehearsal_psql "SELECT count(*) FROM audit_events WHERE action='JWT_KID_PAST_GRACE';")"
+    [[ "$c3" == "401" && "${after_grace:-0}" -gt "${before_grace:-0}" ]] \
+        && ok "  retired-generation token rejected after grace with NO revocation row (HTTP $c3; JWT_KID_PAST_GRACE audit +$((after_grace - before_grace)))" \
+        || fail "STEP_8.11_GRACE" "post-grace token not rejected by the grace rule (HTTP $c3, audit before=$before_grace after=$after_grace)"
+    c4="$(probe_code "$KID_T2")"
+    [[ "$c4" == "200" ]] && ok "  active-generation token still validates after recreate (HTTP $c4)" \
+        || fail "STEP_8.11_ACTIVE" "active-generation token rejected after recreate (HTTP $c4)"
+fi
+unset KID_T1 KID_T2 PLAT_TOKEN
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.11: per-tenant JWT kid-rotation drill PASSED (real key change, immediate revocation, post-grace rejection)"
+fi
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
 # ── Step 9: Synthetic alert routing (catches v0.49 issue #3 — template errors) ─
 log "=== Step 9: Synthetic alert routing ==="
 # amtool is bundled in the alertmanager image — no Windows install needed
@@ -897,3 +1025,175 @@ log "REHEARSAL PASS — safe to tag [$TIMESTAMP]"
 log "Artifacts: $ARTIFACT_DIR"
 log "NOTE: Receivers are stubbed. This run does NOT validate real-Gmail deliverability."
 log "═══════════════════════════════════════════════════════════════"
+
+# ── Step 8.13: master-KEK rotation drill (master-kek-dual-key-accept / #200) ──────────
+# Runs LAST: it ends with the env file restored to generation 1 while tenant_dek rows are
+# wrapped under generation 2, so nothing after it may touch encrypted columns. The stack is
+# torn down by cleanup. Proof of plaintext equality = a TOTP login (decrypts
+# app_user.totp_secret_encrypted via the TOTP tenant_dek), not an HTTP 200.
+# Rotation tooling under test: scripts/rotate-master-kek-env.sh (--open / --close / --restore-from),
+# KekRewrapStartupRunner, POST /api/v1/admin/kek/rewrap, the fail-closed unwrap, the gauges.
+log "=== Step 8.13: master-KEK rotation drill (#200) ==="
+[[ "$ENV_FILE" == *.rehearsal ]] \
+    || fail "STEP_8.13_GUARD" "drill REFUSES to run against non-rehearsal env: $ENV_FILE"
+KEK_SCRIPT="$REPO_ROOT/scripts/rotate-master-kek-env.sh"
+[[ -x "$KEK_SCRIPT" ]] || chmod +x "$KEK_SCRIPT"
+KEK_BACKUP_PRE="$ENV_FILE.pre-kek-drill-$$"
+cp "$ENV_FILE" "$KEK_BACKUP_PRE"
+trap "mv -f '$KEK_BACKUP_PRE' '$ENV_FILE' 2>/dev/null || true; cleanup" EXIT
+kek_gauge() {  # $1 metric name -> value or "absent"
+    curl -sf http://localhost:19091/actuator/prometheus 2>/dev/null | awk -v m="$1" '$1==m {print $2; f=1} END {if(!f) print "absent"}' | head -1
+}
+kek_counter_total() {  # $1 metric prefix -> summed value (0 if absent)
+    curl -sf http://localhost:19091/actuator/prometheus 2>/dev/null | awk -v m="$1" 'index($1,m)==1 {s+=$2} END {printf "%d", s+0}'
+}
+kek_rows_below() {  # $1 generation -> rows with kek_generation < $1
+    rehearsal_psql "SELECT count(*) FROM tenant_dek WHERE kek_generation < $1;"
+}
+kek_totp_login_code() {  # $1 email $2 password $3 base32 secret -> HTTP code of /verify-totp (200 = decrypt proved)
+    local mfa code
+    mfa="$(curl -sS -X POST "$API/api/v1/auth/login" -H 'Content-Type: application/json' \
+        -d "{\"tenantSlug\":\"dev-coc\",\"email\":\"$1\",\"password\":\"$2\"}" | jq -r '.mfaToken // empty')"
+    [[ -n "$mfa" ]] || { echo "no-mfa-token"; return 0; }
+    code="$(totp_code "$3")"
+    curl -sS -o "$ARTIFACT_DIR/step-8.13-verify-totp.json" -w '%{http_code}' -X POST "$API/api/v1/auth/verify-totp" \
+        -H 'Content-Type: application/json' -d "{\"mfaToken\":\"$mfa\",\"code\":\"$code\"}"
+}
+KEK_DRILL_EMAIL="kek-drill-$$@dev.fabt.org"
+KEK_DRILL_PASSWORD="KekDrillUser!2026"
+if [[ $FAIL -eq 0 ]]; then
+    # 1. Dedicated drill user (never a seed user: TOTP enrolment changes the login flow).
+    admin_tok="$(tenant_login dev-coc cocadmin@dev.fabt.org admin123)"
+    [[ -n "$admin_tok" ]] || fail "STEP_8.13_ADMIN_LOGIN" "cocadmin login failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    cu="$(curl -sS -o "$ARTIFACT_DIR/step-8.13-create-user.json" -w '%{http_code}' -X POST "$API/api/v1/users" \
+        -H "Authorization: Bearer $admin_tok" -H 'Content-Type: application/json' \
+        -d "{\"email\":\"$KEK_DRILL_EMAIL\",\"displayName\":\"KEK Drill\",\"password\":\"$KEK_DRILL_PASSWORD\",\"roles\":[\"OUTREACH_WORKER\"],\"dvAccess\":false}")"
+    [[ "$cu" =~ ^20[01]$ ]] || fail "STEP_8.13_CREATE_USER" "POST /api/v1/users returned HTTP $cu"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    # 2. Enrol TOTP before the rotation: creates the TOTP tenant_dek row (generation 1) + an encrypted secret.
+    drill_tok="$(tenant_login dev-coc "$KEK_DRILL_EMAIL" "$KEK_DRILL_PASSWORD")"
+    [[ -n "$drill_tok" ]] || fail "STEP_8.13_DRILL_LOGIN" "drill user login failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    KEK_TOTP_SECRET="$(curl -sS -X POST "$API/api/v1/auth/enroll-totp" -H "Authorization: Bearer $drill_tok" | jq -r '.secret // empty')"
+    [[ -n "$KEK_TOTP_SECRET" ]] || fail "STEP_8.13_ENROL" "enroll-totp returned no secret"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    conf="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$API/api/v1/auth/confirm-totp-enrollment" \
+        -H "Authorization: Bearer $drill_tok" -H 'Content-Type: application/json' -d "{\"code\":\"$(totp_code "$KEK_TOTP_SECRET")\"}")"
+    [[ "$conf" == "200" ]] || fail "STEP_8.13_CONFIRM" "confirm-totp-enrollment returned HTTP $conf"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    pre_login="$(kek_totp_login_code "$KEK_DRILL_EMAIL" "$KEK_DRILL_PASSWORD" "$KEK_TOTP_SECRET")"
+    [[ "$pre_login" == "200" ]] && ok "  pre-rotation TOTP login succeeds (HTTP 200) — ciphertext readable under generation 1" \
+        || fail "STEP_8.13_PRE_LOGIN" "pre-rotation TOTP login failed (HTTP $pre_login)"
+    GEN_BEFORE="$(kek_gauge fabt_kek_generation)"; ROWS_TOTAL="$(rehearsal_psql "SELECT count(*) FROM tenant_dek;")"
+    log "  before: generation=${GEN_BEFORE} tenant_dek rows=${ROWS_TOTAL} rows_below_gen2=$(kek_rows_below 2)"
+    [[ "$(kek_rows_below 2)" -ge 1 ]] || fail "STEP_8.13_PRECOND" "expected at least one generation-1 tenant_dek row"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    # 3. Positive control (down-direction) BEFORE the window opens: lie that the rows are already at
+    #    generation 2. The startup re-wrap will skip them and the unwrap must fail closed.
+    rehearsal_psql "BEGIN; SELECT set_config('app.tenant_id', '${DRILL_TENANT_ID}', true);
+        UPDATE tenant_dek SET kek_generation = 2 WHERE tenant_id='${DRILL_TENANT_ID}'::uuid AND kek_generation = 1; COMMIT;" >/dev/null \
+        || fail "STEP_8.13_TAMPER_SETUP" "could not tamper kek_generation"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    # 4. Open the window: PREVIOUS := current, KEY := fresh, GENERATION := 2 (values never printed).
+    if "$KEK_SCRIPT" --open --env-file "$ENV_FILE" >>"$ARTIFACT_DIR/step-8.13.log" 2>&1; then
+        KEK_OPEN_BACKUP="$(ls -t "$ENV_FILE".pre-master-kek-* | head -1)"
+        set -a; source "$ENV_FILE"; set +a   # compose: shell env beats --env-file
+        ok "  rotation window opened in env file (generation 1 -> 2)"
+    else
+        fail "STEP_8.13_OPEN" "rotate-master-kek-env.sh --open failed — see $ARTIFACT_DIR/step-8.13.log"
+    fi
+fi
+if [[ $FAIL -eq 0 ]]; then
+    rehearsal_compose up -d --force-recreate backend >>"$ARTIFACT_DIR/step-8.13.log" 2>&1 || fail "STEP_8.13_RECREATE" "backend recreate failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    jwt_drill_wait_backend "kek-open" || fail "STEP_8.13_HEALTH" "backend not UP within 180s after opening the window"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    [[ "$(kek_gauge fabt_kek_generation)" == "2.0" || "$(kek_gauge fabt_kek_generation)" == "2" ]] && ok "  fabt_kek_generation = 2" || fail "STEP_8.13_GEN" "fabt_kek_generation = $(kek_gauge fabt_kek_generation)"
+    [[ "$(kek_gauge fabt_kek_previous_configured)" =~ ^1(\.0)?$ ]] && ok "  fabt_kek_previous_configured = 1" || fail "STEP_8.13_PREV" "fabt_kek_previous_configured = $(kek_gauge fabt_kek_previous_configured)"
+    tamper_login="$(kek_totp_login_code "$KEK_DRILL_EMAIL" "$KEK_DRILL_PASSWORD" "$KEK_TOTP_SECRET")"
+    [[ "$tamper_login" != "200" ]] && ok "  TAMPER (row claims generation 2, wrapped under 1): TOTP login fails closed (HTTP $tamper_login)" \
+        || fail "STEP_8.13_TAMPER" "tampered kek_generation was accepted — unwrap did not fail closed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    # 5. Undo the lie, then the on-demand re-wrap endpoint must move the rows to generation 2 for real.
+    rehearsal_psql "BEGIN; SELECT set_config('app.tenant_id', '${DRILL_TENANT_ID}', true);
+        UPDATE tenant_dek SET kek_generation = 1 WHERE tenant_id='${DRILL_TENANT_ID}'::uuid AND kek_generation = 2; COMMIT;" >/dev/null
+    PLAT_TOKEN="$(platform_login || true)"
+    [[ -n "$PLAT_TOKEN" ]] || fail "STEP_8.13_PLATFORM_LOGIN" "platform-operator login failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    rw="$(curl -sS -o "$ARTIFACT_DIR/step-8.13-rewrap.json" -w '%{http_code}' -X POST "$API/api/v1/admin/kek/rewrap" \
+        -H "Authorization: Bearer $PLAT_TOKEN" -H "X-Platform-Justification: $PLAT_JUSTIFICATION")"
+    [[ "$rw" == "202" ]] && ok "  POST /api/v1/admin/kek/rewrap -> 202 $(jq -c '{fromGeneration,toGeneration,rowsRewrapped,rowsPending}' "$ARTIFACT_DIR/step-8.13-rewrap.json")" \
+        || fail "STEP_8.13_REWRAP" "rewrap endpoint returned HTTP $rw"
+    [[ "$(jq -r .rowsPending "$ARTIFACT_DIR/step-8.13-rewrap.json")" == "0" && "$(kek_rows_below 2)" == "0" ]] \
+        && ok "  all tenant_dek rows at generation 2 (rows_pending_rewrap=0)" \
+        || fail "STEP_8.13_PENDING" "rows still pending: api=$(jq -r .rowsPending "$ARTIFACT_DIR/step-8.13-rewrap.json") db=$(kek_rows_below 2)"
+    [[ "$(kek_counter_total fabt_security_kek_previous_unwrap_count_total)" -ge 1 ]] \
+        && ok "  previous-key unwrap counter >= 1 (re-wrap used the previous KEK)" \
+        || fail "STEP_8.13_COUNTER" "fabt_security_kek_previous_unwrap_count_total did not increment"
+    post_login="$(kek_totp_login_code "$KEK_DRILL_EMAIL" "$KEK_DRILL_PASSWORD" "$KEK_TOTP_SECRET")"
+    [[ "$post_login" == "200" ]] && ok "  post-re-wrap TOTP login succeeds (HTTP 200) — same plaintext under generation 2" \
+        || fail "STEP_8.13_POST_LOGIN" "TOTP login after re-wrap failed (HTTP $post_login)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    # 6. Positive control (up-direction): a generation this process does not hold. Recreate first so the
+    #    resolved-DEK cache cannot mask the tamper.
+    rehearsal_psql "BEGIN; SELECT set_config('app.tenant_id', '${DRILL_TENANT_ID}', true);
+        UPDATE tenant_dek SET kek_generation = 3 WHERE tenant_id='${DRILL_TENANT_ID}'::uuid AND purpose='TOTP'; COMMIT;" >/dev/null
+    rehearsal_compose up -d --force-recreate backend >>"$ARTIFACT_DIR/step-8.13.log" 2>&1 || fail "STEP_8.13_RECREATE2" "backend recreate failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    jwt_drill_wait_backend "kek-tamper-up" || fail "STEP_8.13_HEALTH2" "backend not UP after recreate"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    up_login="$(kek_totp_login_code "$KEK_DRILL_EMAIL" "$KEK_DRILL_PASSWORD" "$KEK_TOTP_SECRET")"
+    [[ "$up_login" != "200" ]] && ok "  TAMPER (row claims generation 3): TOTP login fails closed (HTTP $up_login)" \
+        || fail "STEP_8.13_TAMPER_UP" "unknown kek_generation was accepted"
+    rehearsal_psql "BEGIN; SELECT set_config('app.tenant_id', '${DRILL_TENANT_ID}', true);
+        UPDATE tenant_dek SET kek_generation = 2 WHERE tenant_id='${DRILL_TENANT_ID}'::uuid AND kek_generation = 3; COMMIT;" >/dev/null
+    fixed_login="$(kek_totp_login_code "$KEK_DRILL_EMAIL" "$KEK_DRILL_PASSWORD" "$KEK_TOTP_SECRET")"
+    [[ "$fixed_login" == "200" ]] && ok "  row restored to generation 2: TOTP login succeeds again" \
+        || fail "STEP_8.13_RESTORE_ROW" "TOTP login failed after restoring kek_generation (HTTP $fixed_login)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    # 7. Close the window: remove the previous key; reads must still work under generation 2 alone.
+    "$KEK_SCRIPT" --close --env-file "$ENV_FILE" >>"$ARTIFACT_DIR/step-8.13.log" 2>&1 || fail "STEP_8.13_CLOSE" "rotate-master-kek-env.sh --close failed"
+    set -a; source "$ENV_FILE"; set +a
+    rehearsal_compose up -d --force-recreate backend >>"$ARTIFACT_DIR/step-8.13.log" 2>&1 || fail "STEP_8.13_RECREATE3" "backend recreate failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    jwt_drill_wait_backend "kek-closed" || fail "STEP_8.13_HEALTH3" "backend not UP after closing the window"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    [[ "$(kek_gauge fabt_kek_previous_configured)" =~ ^0(\.0)?$ ]] && ok "  window closed: fabt_kek_previous_configured = 0" \
+        || fail "STEP_8.13_CLOSED" "fabt_kek_previous_configured = $(kek_gauge fabt_kek_previous_configured) after close"
+    closed_login="$(kek_totp_login_code "$KEK_DRILL_EMAIL" "$KEK_DRILL_PASSWORD" "$KEK_TOTP_SECRET")"
+    [[ "$closed_login" == "200" ]] && ok "  TOTP login succeeds with the previous key removed (HTTP 200)" \
+        || fail "STEP_8.13_CLOSED_LOGIN" "TOTP login failed after closing the window (HTTP $closed_login)"
+fi
+# Always leave the env file as it was (M1 invariant); shred the drill's key-bearing backups.
+if [[ -f "$KEK_BACKUP_PRE" ]]; then
+    cmp -s "$KEK_BACKUP_PRE" "$ENV_FILE" || { cp "$KEK_BACKUP_PRE" "$ENV_FILE"; log "  env file restored byte-identical to pre-drill state"; }
+    cmp -s "$KEK_BACKUP_PRE" "$ENV_FILE" && ok "  env file byte-identical to pre-drill state (M1 invariant)" || fail "STEP_8.13_ENV_RESTORE" "env file differs from pre-drill state"
+    set -a; source "$ENV_FILE"; set +a
+    rm -f "$KEK_BACKUP_PRE"
+fi
+for f in "$ENV_FILE".pre-master-kek-*; do [[ -f "$f" ]] && { shred -u -n 1 "$f" 2>/dev/null || rm -f "$f"; }; done
+trap cleanup EXIT
+unset KEK_TOTP_SECRET PLAT_TOKEN drill_tok admin_tok
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.13: master-KEK rotation drill PASSED (open -> startup/endpoint re-wrap -> fail-closed tampers -> close; TOTP plaintext proof at each stage)"
+fi
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
