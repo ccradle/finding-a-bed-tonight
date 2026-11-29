@@ -49,6 +49,10 @@ async function unassignCoordinator(adminToken: string, shelterId: string, userId
 }
 
 test.describe('Coordinator-Shelter Assignment', () => {
+  // #225: every test here edits the FIRST seed shelter's coordinator list.
+  // Under fullyParallel the tests in this file ran on different workers at
+  // once and counted each other's chips. Run them in order on one worker.
+  test.describe.configure({ mode: 'default' });
   let shelterEditUrl: string;
 
   test.afterAll(async () => { await cleanupTestData(); });

@@ -60,13 +60,17 @@ function actionEnabled(action: PlatformAction): boolean {
 
 interface BackupCodesUrgency {
   background: string;
+  /** Text colour that stays contrast-safe on `background` in both themes. */
+  text: string;
   label: string;
 }
 
+// Fill tokens only (*-mid). In dark mode --color-error and --color-warning are
+// light text colours; white text on them fails WCAG 1.4.3 (#225).
 function backupCodesUrgency(remaining: number): BackupCodesUrgency {
-  if (remaining <= 1) return { background: color.error, label: 'Critical' };
-  if (remaining <= 3) return { background: color.warning, label: 'Low' };
-  return { background: color.successMid, label: 'Healthy' };
+  if (remaining <= 1) return { background: color.errorMid, text: color.textInverse, label: 'Critical' };
+  if (remaining <= 3) return { background: color.warningMid, text: color.warningMidText, label: 'Low' };
+  return { background: color.successMid, text: color.textInverse, label: 'Healthy' };
 }
 
 function formatTimestamp(iso: string | null | undefined): string {
@@ -406,7 +410,7 @@ export default function PlatformDashboard() {
                 padding: '0.25rem 0.5rem',
                 borderRadius: '4px',
                 fontWeight: 600,
-                color: color.textInverse,
+                color: urgency?.text ?? color.textInverse,
                 backgroundColor: urgency?.background ?? color.successMid,
               }}
             >

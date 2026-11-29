@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **Dark mode: the "reconnecting" connection banner failed WCAG 1.4.3 contrast (1.74:1).** `ConnectionStatusBanner` drew `--color-text` (#e2e8f0 in dark mode) on the amber `--color-warning-mid` fill. New token `--color-warning-mid-text` keeps the text dark on that fill in both themes (9.4:1 dark, 5.6:1 light). Surfaced by the axe scans in CI once the Playwright gate work started (#225).
+- **Dark mode: platform dashboard "destructive" action buttons failed contrast (2.37:1).** `ObservabilityActionCard` filled them with `--color-error`, which in dark mode is a light red meant for text; white text on it is unreadable. Now uses the `--color-error-mid` fill token (6.7:1 dark, 4.5:1 light). Same axe scan, same issue. The backup-codes "Low" and "Critical" badges had the same latent defect (fills from text tokens with white text) and now use the mid fill tokens with contrast-safe text.
 
 ### Changed
 

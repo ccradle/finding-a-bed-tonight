@@ -1,6 +1,11 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import { cleanupTestData } from '../helpers/test-cleanup';
 
+// #225: tests in this file mutate shared seed shelter state (availability /
+// overflow values) and raced each other across workers under fullyParallel.
+// Run them in order on one worker.
+test.describe.configure({ mode: 'default' });
+
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 
 /**

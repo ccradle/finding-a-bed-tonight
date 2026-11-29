@@ -315,8 +315,11 @@ export function ObservabilityActionCard({ action, currentValue, onSaved }: Props
             borderRadius: '4px',
             border: 'none',
             cursor: 'pointer',
+            // errorMid, not error: in dark mode --color-error is a light red
+            // meant for text on dark surfaces, and white text on it measured
+            // 2.37:1 (axe, #225). errorMid is the fill token (6.7:1 dark, 4.5:1 light).
             backgroundColor:
-              action.dangerLevel === 'destructive' ? color.error : color.primary,
+              action.dangerLevel === 'destructive' ? color.errorMid : color.primary,
             color: color.textInverse,
           }}
         >
@@ -731,7 +734,8 @@ function ConfirmPanel({
             borderRadius: '4px',
             border: 'none',
             cursor: saving ? 'not-allowed' : 'pointer',
-            backgroundColor: saving ? color.borderMedium : color.error,
+            // errorMid: the fill token (see the edit button above, #225).
+            backgroundColor: saving ? color.borderMedium : color.errorMid,
             color: color.textInverse,
           }}
         >

@@ -131,7 +131,9 @@ test.describe('Admin Panel — DV Policy Settings', () => {
       // source comments, and a comment in DvPolicySettings.tsx mentions the
       // deprecated query form by name.
       const inspect = (text: string): ScanResult => {
-        const hrefs = Array.from(text.matchAll(/href=["'`]([^"'`]+)["'`]/g)).map((m) => m[1]);
+        // Built chunks keep JSX attribute syntax (`href="..."`); the Vite dev
+        // transform emits object properties (`href: "..."`). Accept both.
+        const hrefs = Array.from(text.matchAll(/href\s*[:=]\s*["'`]([^"'`]+)["'`]/g)).map((m) => m[1]);
         return {
           found: true,
           hasHashHref: hrefs.some((h) => h === '/admin#shelters'),

@@ -119,6 +119,12 @@ test.describe('DV Outreach Worker', () => {
       submitBtn.click(),
     ]);
     expect(createResponse.status(), `POST /api/v1/dv-referrals returned ${createResponse.status()}`).toBe(201);
+    // The first referral button may belong to a DV shelter another spec
+    // created (e.g. "E2E Test DV claim-inline ..."), so the headline is
+    // asserted against the shelter the API says we referred to, not a list
+    // of seed names.
+    const { shelterName } = (await createResponse.json()) as { shelterName: string };
+    expect(shelterName, 'create response carries shelterName').toBeTruthy();
 
     // Modal closes after a successful submission
     await expect(modal).not.toBeVisible({ timeout: 5000 });
@@ -140,7 +146,7 @@ test.describe('DV Outreach Worker', () => {
     // Issue #92 core assertion: shelter name appears in the primary headline
     const primary = panel.locator('[data-testid^="referral-primary-line-"]').first();
     await expect(primary).toBeVisible();
-    await expect(primary).toContainText(/Safe Haven|DV Shelter|Hope House|Refuge/i);
+    await expect(primary).toContainText(shelterName);
     await expect(primary).toContainText(/\d{1,2}:\d{2}/);
     } finally {
       await close();
