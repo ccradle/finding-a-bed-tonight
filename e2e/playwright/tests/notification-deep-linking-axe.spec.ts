@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import AxeBuilder from '@axe-core/playwright';
+import { createIsolatedUser } from '../helpers/test-users';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const TENANT_SLUG = 'dev-coc';
@@ -98,12 +99,10 @@ test.describe('notification-deep-linking — axe scans (Phase 4 tasks 12.1-12.4)
     }
     // No pending exists — create one. (First-time-ish run, or all existing
     // pendings have been actioned.)
-    const outreachLogin = await fetch(`${API_URL}/api/v1/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tenantSlug: TENANT_SLUG, email: 'dv-outreach@dev.fabt.org', password: 'admin123' }),
-    });
-    const { accessToken: outreachToken } = await outreachLogin.json();
+    // #225 bucket E: isolated DV outreach user; the shared dv-outreach@ seed
+    // user collides on uq_referral_token_pending (one pending referral per
+    // referring user and shelter) with other specs running in parallel.
+    const { accessToken: outreachToken } = await createIsolatedUser({ roles: ['OUTREACH_WORKER'], dvAccess: true, label: 'dvout' });
     const sheltersResp = await fetch(`${API_URL}/api/v1/shelters?populationType=DV_SURVIVOR`, {
       headers: { Authorization: `Bearer ${outreachToken}` },
     });

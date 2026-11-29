@@ -124,13 +124,33 @@ test.describe('Coordinator-Shelter Assignment', () => {
   test('T-18: saving shelter persists coordinator assignment', async ({ adminPage }) => {
     const adminToken = await getAdminToken();
     const testCoord = await createTestCoordinator(adminToken);
-    let shelterId = '';
+    // #225: this test used the FIRST seed shelter, which other specs also save
+    // (PUT replaces the coordinator list), so a concurrent save elsewhere
+    // wiped the assignment between save and reload. Use a dedicated shelter.
+    // Name prefix "E2E Test" is swept by the test reset endpoint.
+    const shelterResp = await fetch(`${API_URL}/api/v1/shelters`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: `E2E Test Coord Assign ${Date.now()}`,
+        addressStreet: '100 Playwright Ave', addressCity: 'Raleigh', addressState: 'NC', addressZip: '27601',
+        phone: '919-555-0998', dvShelter: false,
+        constraints: {
+          sobrietyRequired: false, idRequired: false, referralRequired: false,
+          petsAllowed: true, wheelchairAccessible: true, populationTypesServed: ['SINGLE_ADULT'],
+        },
+        capacities: [{ populationType: 'SINGLE_ADULT', bedsTotal: 10 }],
+      }),
+    });
+    expect(shelterResp.status, 'dedicated shelter created').toBe(201);
+    const shelterId = ((await shelterResp.json()) as { id: string }).id;
+    const gotoEdit = async () => {
+      await adminPage.goto(`/admin/shelters/${shelterId}/edit`);
+      await expect(adminPage.getByTestId('coordinator-combobox-input')).toBeVisible({ timeout: 10000 });
+    };
 
     try {
-      await navigateToShelterEdit(adminPage);
-      // Extract shelter ID from URL for cleanup
-      const urlMatch = adminPage.url().match(/shelters\/([^/]+)/);
-      shelterId = urlMatch ? urlMatch[1] : '';
+      await gotoEdit();
 
       const beforeAddCount = await adminPage.locator('button[aria-label^="Remove"]').count();
 
@@ -165,12 +185,11 @@ test.describe('Coordinator-Shelter Assignment', () => {
       await adminPage.waitForURL(/\/(admin|coordinator)/, { timeout: 15000 });
 
       // Navigate back to verify persistence
-      await navigateToShelterEdit(adminPage);
-      const afterReloadCount = await adminPage.locator('button[aria-label^="Remove"]').count();
-      expect(afterReloadCount).toBe(afterAddCount);
+      await gotoEdit();
+      await expect(adminPage.locator('button[aria-label^="Remove"]')).toHaveCount(afterAddCount);
     } finally {
-      // Cleanup: unassign + deactivate
-      if (shelterId) await unassignCoordinator(adminToken, shelterId, testCoord.id);
+      // Cleanup: unassign + deactivate (the shelter itself is swept by the reset endpoint)
+      await unassignCoordinator(adminToken, shelterId, testCoord.id);
       await deactivateUser(adminToken, testCoord.id);
     }
   });

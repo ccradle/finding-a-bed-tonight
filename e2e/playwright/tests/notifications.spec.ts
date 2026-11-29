@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
+import { newIsolatedUserPage } from '../helpers/test-users';
 
 /**
  * SSE Notification Bell — Playwright E2E tests.

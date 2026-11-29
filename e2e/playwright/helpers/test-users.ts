@@ -15,6 +15,7 @@
  */
 
 import type { Browser, Page } from '@playwright/test';
+import { randomBytes } from 'crypto';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const TENANT_SLUG = 'dev-coc';
@@ -53,11 +54,14 @@ async function login(email: string, password: string): Promise<{ accessToken: st
  * The email carries a random suffix so parallel workers never share a user.
  */
 export async function createIsolatedUser(opts: IsolatedUserOptions): Promise<IsolatedUser> {
-  const suffix = Math.random().toString(36).slice(2, 10);
+  // crypto, not Math.random: the suffix feeds a password, and CodeQL
+  // (js/insecure-randomness) flags Math.random in that position. Throwaway
+  // test credential either way, but the rule is right and the fix is free.
+  const suffix = randomBytes(6).toString('hex');
   // `e2e-` prefix: TestResetController sweeps app_user rows matching
   // 'e2e-%' (also 'pwdtest-%', 'test-%'), so these users do not accumulate.
   const email = `e2e-${opts.label ?? 'iso'}-${suffix}@test.fabt.org`;
-  const password = `Iso-${suffix}-Pass1!`;
+  const password = `Iso-${randomBytes(12).toString('base64url')}-Pass1!`;
 
   const { accessToken: adminToken } = await login(COC_ADMIN.email, COC_ADMIN.password);
   const create = await fetch(`${API_URL}/api/v1/users`, {
