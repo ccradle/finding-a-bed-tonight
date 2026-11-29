@@ -69,7 +69,7 @@ class CryptoShredArchitectureTest {
                 .should().callMethod(
                         "org.fabt.shared.security.KeyDerivationService",
                         "deriveKekWrappingKey",
-                        "java.util.UUID")
+                        "java.util.UUID", "int")
                 .because("the AES-KWP wrapping key is the privileged output "
                         + "of KeyDerivationService — anyone who can call this "
                         + "method and read a tenant_dek.wrapped_dek row can "

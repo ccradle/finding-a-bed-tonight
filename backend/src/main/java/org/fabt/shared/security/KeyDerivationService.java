@@ -57,10 +57,20 @@ public class KeyDerivationService {
     /** All derived keys are 32 bytes (AES-256 key length / HMAC-SHA256 input). */
     private static final int DERIVED_KEY_LENGTH = 32;
 
-    /** Version tag for derivation context — bump on derivation-scheme changes. */
+    /** Version tag for the v1 derivation contexts (deprecated DEK purposes, generation-1 kek-wrap). */
     private static final String CONTEXT_VERSION = "v1";
 
+    /**
+     * Version tag for the generation-aware contexts introduced by
+     * master-kek-dual-key-accept (design D2/D7/D8): {@code jwt-sign} for every
+     * generation and {@code kek-wrap} for KEK generation >= 2. The generation
+     * is the LAST field so the context stays unambiguous (UUID is fixed-width,
+     * purpose strings contain no colon).
+     */
+    private static final String CONTEXT_VERSION_V2 = "v2";
+
     private final byte[] masterKekBytes;
+    private final MasterKekProvider masterKekProvider;
 
     /**
      * Reads master KEK bytes from {@link MasterKekProvider}, the single
@@ -69,8 +79,33 @@ public class KeyDerivationService {
      * (prod-fail-fast / non-prod-DEV_KEY-fallback / wrong-length /
      * dev-key-prod-rejection) now lives in one place.
      */
+    @org.springframework.beans.factory.annotation.Autowired  // two constructors exist; this is Spring's
     public KeyDerivationService(MasterKekProvider masterKekProvider) {
         this.masterKekBytes = masterKekProvider.getMasterKekBytes();
+        this.masterKekProvider = masterKekProvider;
+    }
+
+    /** Internal: a derivation view whose IKM is a specific generation's KEK bytes. */
+    private KeyDerivationService(byte[] kekBytes, MasterKekProvider masterKekProvider) {
+        this.masterKekBytes = kekBytes;
+        this.masterKekProvider = masterKekProvider;
+    }
+
+    /**
+     * A view of this service that derives the deprecated v1 purpose keys
+     * ({@code totp}, {@code webhook-secret}, ...) from the PREVIOUS master KEK.
+     * Used only by {@code SecretEncryptionService}'s legacy HKDF fallback during
+     * a rotation window (design D5): zero prod rows use that path, but design-a5
+     * D42 keeps it alive, so it must survive a KEK rotation too.
+     *
+     * @return empty when no previous key is configured
+     */
+    java.util.Optional<KeyDerivationService> previousKekView() {
+        if (!masterKekProvider.hasPreviousKey()) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new KeyDerivationService(
+                masterKekProvider.getKekBytes(masterKekProvider.currentGeneration() - 1), masterKekProvider));
     }
 
     // -----------------------------------------------------------------
@@ -87,10 +122,25 @@ public class KeyDerivationService {
     // will additionally restrict who can extend this class.
     // -----------------------------------------------------------------
 
-    /** Derives the per-tenant JWT signing key (HMAC-SHA256). */
-    public SecretKey deriveJwtSigningKey(UUID tenantId) {
-        return deriveKey(tenantId, "jwt-sign");
+    /**
+     * Derives the per-tenant JWT signing key (HMAC-SHA256) for a specific
+     * {@code tenant_key_material} generation. Context
+     * {@code "fabt:v2:<tenant>:jwt-sign:<generation>"} under the CURRENT master
+     * KEK, so bumping the generation yields an unrelated key (issue #210) and
+     * rotating the KEK invalidates every tenant token (design D6: scheduled
+     * forced re-login, no dual-accept for JWTs).
+     */
+    public SecretKey deriveJwtSigningKey(UUID tenantId, int generation) {
+        if (tenantId == null) {
+            throw new IllegalArgumentException("tenantId must be non-null");
+        }
+        if (generation < 1) {
+            throw new IllegalArgumentException("generation must be >= 1; got " + generation);
+        }
+        String context = "fabt:" + CONTEXT_VERSION_V2 + ":" + tenantId + ":jwt-sign:" + generation;
+        return deriveWithKek(masterKekBytes, tenantId, context);
     }
+
 
     /**
      * Derives the per-tenant TOTP shared-secret encryption DEK.
@@ -169,7 +219,8 @@ public class KeyDerivationService {
     /**
      * Derives the per-tenant AES-KWP wrapping key used by
      * {@link TenantDekService} to wrap / unwrap random per-tenant DEKs in
-     * the {@code tenant_dek} table. Per F-6.0 design (design-f6-real-
+     * the {@code tenant_dek} table, for the master-KEK generation that
+     * wrapped (or will wrap) the row ({@code tenant_dek.kek_generation}). Per F-6.0 design (design-f6-real-
      * cryptoshred §3 D61), this is the ONLY HKDF-derived key that survives
      * Phase F — all other DEKs become random + wrapped + shreddable.
      *
@@ -198,8 +249,31 @@ public class KeyDerivationService {
      * column. An adversary who recomputes the wrapping key gains nothing
      * without a wrapped-DEK row to unwrap. See §2 threat model.
      */
-    SecretKey deriveKekWrappingKey(UUID tenantId) {
-        return deriveKey(tenantId, "kek-wrap");
+    SecretKey deriveKekWrappingKey(UUID tenantId, int kekGeneration) {
+        if (tenantId == null) {
+            throw new IllegalArgumentException("tenantId must be non-null");
+        }
+        if (kekGeneration < 1) {
+            throw new IllegalArgumentException("kekGeneration must be >= 1; got " + kekGeneration);
+        }
+        // getKekBytes refuses any generation this process does not hold (current,
+        // or current-1 while FABT_ENCRYPTION_KEY_PREVIOUS is configured) with the
+        // remediation in the message (design D3).
+        byte[] kek = masterKekProvider.getKekBytes(kekGeneration);
+        if (kekGeneration == 1) {
+            // Generation 1 keeps the pre-rotation context so existing wrapped_dek
+            // bytes unwrap exactly as before (design D2/D8).
+            return deriveWithKek(kek, tenantId, "fabt:" + CONTEXT_VERSION + ":" + tenantId + ":kek-wrap");
+        }
+        return deriveWithKek(kek, tenantId,
+                "fabt:" + CONTEXT_VERSION_V2 + ":" + tenantId + ":kek-wrap:" + kekGeneration);
+    }
+
+    /** HKDF-SHA256(ikm=kek, salt=tenant bytes, info=context) -> 32-byte AES key. */
+    private static SecretKey deriveWithKek(byte[] kek, UUID tenantId, String context) {
+        byte[] salt = uuidToBytes(tenantId);
+        byte[] info = context.getBytes(StandardCharsets.UTF_8);
+        return new SecretKeySpec(hkdfSha256(kek, salt, info, DERIVED_KEY_LENGTH), "AES");
     }
 
     /**

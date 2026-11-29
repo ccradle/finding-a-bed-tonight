@@ -343,6 +343,25 @@ Latent-vulnerability fix — `TenantOAuth2Provider.clientSecretEncrypted` and `H
 
 Operator requirement: `FABT_ENCRYPTION_KEY` must be set as a 32-byte base64-encoded value in the prod environment (`~/fabt-secrets/.env.prod` on the FABT demo VM). Generate via `openssl rand -base64 32`. **Key loss = loss of access to every encrypted secret (irrecoverable);** the value is never rotated casually — rotation requires a coordinated dual-key-accept migration window.
 
+### Master KEK rotation (v0.58.0, `master-kek-dual-key-accept`)
+
+The master KEK now has a **generation**. Env contract: `FABT_ENCRYPTION_KEY` (current), `FABT_ENCRYPTION_KEK_GENERATION` (int ≥ 1, default 1 — today's prod config is generation 1 with no edit), `FABT_ENCRYPTION_KEY_PREVIOUS` (the prior key, present only during a rotation window). `MasterKekProvider` is the single owner of the trio and fails fast on an inconsistent one.
+
+What depends on the KEK, and what a rotation does to each:
+
+| Consumer | Effect |
+|---|---|
+| `tenant_dek.wrapped_dek` (AES-KWP under HKDF(KEK, tenant, `kek-wrap`[, generation])) | Rows record `kek_generation` (V99). During a window rows at `current − 1` unwrap with the previous key; `KekRewrapService` re-wraps them under the current key (startup `ApplicationRunner` + `POST /api/v1/admin/kek/rewrap`). A `kek_generation` that does not match the key that wrapped the row **fails closed** (KWP integrity). |
+| Per-tenant JWT signing keys (`fabt:v2:<tenant>:jwt-sign:<generation>`) | Invalidated at the recreate → scheduled forced re-login (no dual-accept, design D6). The `generation` here is `tenant_key_material.generation` (#210): bumping it now really changes the key; inactive generations are rejected after `fabt.jwt.kid-grace` (7 d) even if their revocation row was pruned. |
+| v0 / legacy-HKDF decrypt fallbacks | Try current, then previous KEK during a window. Zero prod rows; kept per design-a5 D42. |
+| `platform_key_material.key_bytes` | Stored at bootstrap — **unaffected**. |
+
+Data envelopes (`EncryptionEnvelope` v1) are **not** touched: they reference a `tenant_dek` kid, never the KEK. Re-wrapping leaves DEKs unchanged, so a KEK rotation remediates exposure of the KEK value and nothing more (DEK rotation is #216).
+
+Operator surface: `scripts/rotate-master-kek-env.sh --open|--close|--restore-from`, runbook `docs/operations/runbooks/rotate-master-kek.md`, gauges `fabt_kek_generation` / `fabt_kek_previous_configured` / `fabt_kek_rows_pending_rewrap`, alerts `FabtKekPreviousKeyLingering` (72 h) and `FabtKekRewrapIncomplete` (1 h), rehearsal Step 8.13. Audit types: `MASTER_KEK_REWRAP`, `KEK_PREVIOUS_UNWRAP`, `JWT_KEY_GENERATION_REACTIVATED`, `JWT_KID_PAST_GRACE` — counts and generations only, never key material.
+
+**Adding a new HKDF-derived purpose?** Put the generation (or an explicit version) in the context string and derive from `MasterKekProvider.getKekBytes(generation)`, not from the raw master bytes; otherwise the next rotation silently breaks it.
+
 ### Notification Deep-Linking (Issue #106 — Phases 1-4)
 
 User-clicks-notification → land on the specific item requiring action, with focus on the right element. Implemented as a four-phase rollout. Foundational mechanism is the `useDeepLink` hook (`frontend/src/hooks/useDeepLink.ts`) — an explicit finite state machine `idle → resolving → awaiting-confirm → expanding → awaiting-target → done | stale` with a 5-second `awaiting-target` deadline so stuck states are impossible by construction.

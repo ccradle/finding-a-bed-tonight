@@ -80,6 +80,11 @@ class TenantDekServiceIntegrationTest extends BaseIntegrationTest {
             "SELECT purpose FROM tenant_dek WHERE kid = ?",
             String.class, active.kid());
         assertThat(purpose).isEqualTo("TOTP");
+        // V99: rows record the master-KEK generation that wrapped them (test context = generation 1)
+        Integer kekGen = jdbc.queryForObject(
+            "SELECT kek_generation FROM tenant_dek WHERE kid = ?", Integer.class, active.kid());
+        assertThat(kekGen).isEqualTo(1);
+        assertThat(active.kekGeneration()).isEqualTo(1);
     }
 
     // ------------------------------------------------------------------
@@ -165,6 +170,7 @@ class TenantDekServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(resolved.tenantId()).isEqualTo(tenantA);
         assertThat(resolved.purpose()).isEqualTo(KeyPurpose.OAUTH2_CLIENT_SECRET);
         assertThat(resolved.generation()).isEqualTo(1);
+        assertThat(resolved.kekGeneration()).isEqualTo(1);
         assertThat(resolved.dek().getEncoded()).containsExactly(active.dek().getEncoded());
     }
 

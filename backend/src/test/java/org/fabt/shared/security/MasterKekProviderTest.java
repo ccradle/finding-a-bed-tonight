@@ -131,4 +131,99 @@ class MasterKekProviderTest {
         assertEquals(java.util.Arrays.toString(secondCall), java.util.Arrays.toString(thirdCall),
                 "mutating the returned array must not affect the canonical copy");
     }
+
+    // ---- master-kek-dual-key-accept: generation + previous-key contract (D1, D9) ----
+
+    private static final String OTHER_KEY = "//////////////////////////////////////////8="; // 32 x 0xFF
+
+    @Test
+    @DisplayName("defaults: no generation, no previous → generation 1, hasPreviousKey false")
+    void defaultsAreGenerationOneWithoutPrevious() {
+        MasterKekProvider p = new MasterKekProvider(REAL_KEY, "", "1", profile("dev"));
+        assertEquals(1, p.currentGeneration());
+        assertTrue(!p.hasPreviousKey());
+        assertTrue(p.getPreviousPlatformKey().isEmpty());
+        assertNotNull(p.getKekBytes(1));
+    }
+
+    @Test
+    @DisplayName("generation must parse as an integer")
+    void generationMustBeInteger() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> new MasterKekProvider(REAL_KEY, "", "two", profile("dev")));
+        assertTrue(ex.getMessage().contains("FABT_ENCRYPTION_KEK_GENERATION"));
+    }
+
+    @Test
+    @DisplayName("generation 0 is rejected")
+    void generationZeroRejected() {
+        assertThrows(IllegalStateException.class,
+                () -> new MasterKekProvider(REAL_KEY, "", "0", profile("dev")));
+    }
+
+    @Test
+    @DisplayName("previous key with generation 1 → there is no generation 0")
+    void previousWithGenerationOneRejected() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> new MasterKekProvider(REAL_KEY, OTHER_KEY, "1", profile("dev")));
+        assertTrue(ex.getMessage().contains("no generation 0"));
+    }
+
+    @Test
+    @DisplayName("previous key equal to current key is rejected, message names both variables + hint")
+    void previousEqualToCurrentRejected() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> new MasterKekProvider(REAL_KEY, REAL_KEY, "2", profile("dev")));
+        assertTrue(ex.getMessage().contains("FABT_ENCRYPTION_KEY_PREVIOUS"));
+        assertTrue(ex.getMessage().contains("openssl rand -base64 32"));
+        assertTrue(!ex.getMessage().contains(REAL_KEY), "message must not echo key material");
+    }
+
+    @Test
+    @DisplayName("previous key must be 32 bytes")
+    void previousKeyWrongLengthRejected() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> new MasterKekProvider(REAL_KEY, "c2hvcnQ=", "2", profile("dev")));
+        assertTrue(ex.getMessage().contains("FABT_ENCRYPTION_KEY_PREVIOUS"));
+    }
+
+    @Test
+    @DisplayName("prod: dev key as previous key is rejected")
+    void prodDevKeyAsPreviousRejected() {
+        assertThrows(IllegalStateException.class,
+                () -> new MasterKekProvider(REAL_KEY, DEV_KEY, "2", profile("prod")));
+    }
+
+    @Test
+    @DisplayName("rotation window: generation 2 with previous → both generations resolvable, others refused")
+    void rotationWindowResolvesBothGenerations() {
+        MasterKekProvider p = new MasterKekProvider(OTHER_KEY, REAL_KEY, "2", profile("dev"));
+        assertEquals(2, p.currentGeneration());
+        assertTrue(p.hasPreviousKey());
+        assertTrue(p.getPreviousPlatformKey().isPresent());
+        assertEquals(java.util.Arrays.toString(p.getMasterKekBytes()), java.util.Arrays.toString(p.getKekBytes(2)));
+        assertNotNull(p.getKekBytes(1));
+        assertTrue(!java.util.Arrays.equals(p.getKekBytes(1), p.getKekBytes(2)));
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> p.getKekBytes(3));
+        assertTrue(ex.getMessage().contains("snapshot"));
+    }
+
+    @Test
+    @DisplayName("previous generation requested with no previous key → remediation names the re-wrap")
+    void previousGenerationWithoutPreviousKeyNamesRemediation() {
+        MasterKekProvider p = new MasterKekProvider(OTHER_KEY, "", "2", profile("dev"));
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> p.getKekBytes(1));
+        assertTrue(ex.getMessage().contains("FABT_ENCRYPTION_KEY_PREVIOUS"));
+        assertTrue(ex.getMessage().contains("rewrap"));
+    }
+
+    @Test
+    @DisplayName("blank generation (compose-rendered empty var) and blank previous key mean generation 1, no window")
+    void blankGenerationMeansOne() {
+        MasterKekProvider p = new MasterKekProvider(REAL_KEY, "", "", profile("prod"));
+        assertEquals(1, p.currentGeneration());
+        assertTrue(!p.hasPreviousKey());
+        MasterKekProvider q = new MasterKekProvider(REAL_KEY, "   ", "  ", profile("prod"));
+        assertEquals(1, q.currentGeneration());
+    }
 }

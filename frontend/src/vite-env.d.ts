@@ -12,6 +12,15 @@
  */
 interface ImportMetaEnv {
   /**
+   * Optional operator notice rendered on the login page (master-kek-dual-key-accept Q1).
+   * Set at build time for a scheduled maintenance / forced re-login window, e.g.
+   * "Scheduled maintenance tonight 22:00-22:30 ET: you will be signed out once and
+   * asked to sign in again. No action is needed." Unset or empty = nothing rendered.
+   * Wording rule (warroom 2026-11-28): never mention security, incidents, keys or encryption.
+   */
+  readonly VITE_MAINTENANCE_NOTICE?: string;
+
+  /**
    * Build-time gate for the F11 platform-operator UI (`/platform/*` routes).
    *
    * - `'true'` (default in dev + prod via Dockerfile.frontend ARG): the

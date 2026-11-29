@@ -172,4 +172,63 @@ class KeyDerivationServiceTest {
         assertNotEquals(java.util.Arrays.toString(a.getEncoded()),
                 java.util.Arrays.toString(b.getEncoded()));
     }
+
+    // ------------------------------------------------------------------
+    // master-kek-dual-key-accept (D2/D7/D8): pinned vectors + generation separation
+    // ------------------------------------------------------------------
+
+    private static final String DEV_KEY = "s4FgjCrVQONb65lQmfYHyuvC7AL2VnkVufwB9ZihvlA=";
+    private static final String OTHER_KEY = "//////////////////////////////////////////8=";
+    private static final UUID TENANT_42 = UUID.fromString("00000000-0000-0000-0000-000000000042");
+
+    private static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+
+    @Test
+    void kekWrap_generation1_matchesPreChangeVector() {
+        // Independently computed (python hmac/hashlib HKDF-SHA256) from the dev key,
+        // salt = tenant bytes, info = "fabt:v1:<tenant>:kek-wrap". Pins the v1 context
+        // so existing wrapped_dek rows keep unwrapping after this change.
+        KeyDerivationService svc = new KeyDerivationService(new MasterKekProvider(DEV_KEY, profile("dev")));
+        assertEquals("161d227fc4ffec688361d9669554828600f7e3dd824aaeaca541079997f24f5f",
+                hex(svc.deriveKekWrappingKey(TENANT_42, 1).getEncoded()));
+    }
+
+    @Test
+    void kekWrap_generation2_matchesV2Vector_andDiffersFromGeneration1() {
+        // Window open: current = dev key at generation 2, previous = OTHER_KEY (generation 1).
+        MasterKekProvider provider = new MasterKekProvider(DEV_KEY, OTHER_KEY, "2", profile("dev"));
+        KeyDerivationService svc = new KeyDerivationService(provider);
+        // info = "fabt:v2:<tenant>:kek-wrap:2" under the dev key (independently computed)
+        assertEquals("cb81121ffa1983437a61b5acba88dc0cdb31b5de2b9a0737a4404196e6d2ceb8",
+                hex(svc.deriveKekWrappingKey(TENANT_42, 2).getEncoded()));
+        // generation 1 now derives from the PREVIOUS key bytes under the v1 context
+        KeyDerivationService previousOnly = new KeyDerivationService(new MasterKekProvider(OTHER_KEY, profile("dev")));
+        assertEquals(hex(previousOnly.deriveKekWrappingKey(TENANT_42, 1).getEncoded()),
+                hex(svc.deriveKekWrappingKey(TENANT_42, 1).getEncoded()));
+        assertNotEquals(hex(svc.deriveKekWrappingKey(TENANT_42, 1).getEncoded()),
+                hex(svc.deriveKekWrappingKey(TENANT_42, 2).getEncoded()));
+    }
+
+    @Test
+    void kekWrap_unknownGeneration_refused() {
+        KeyDerivationService svc = new KeyDerivationService(new MasterKekProvider(DEV_KEY, profile("dev")));
+        assertThrows(IllegalStateException.class, () -> svc.deriveKekWrappingKey(TENANT_42, 2));
+        assertThrows(IllegalArgumentException.class, () -> svc.deriveKekWrappingKey(TENANT_42, 0));
+    }
+
+    @Test
+    void jwtSign_keysDifferByGeneration_andFromV1() {
+        KeyDerivationService svc = new KeyDerivationService(new MasterKekProvider(DEV_KEY, profile("dev")));
+        String g1 = hex(svc.deriveJwtSigningKey(TENANT_42, 1).getEncoded());
+        String g2 = hex(svc.deriveJwtSigningKey(TENANT_42, 2).getEncoded());
+        // the retired v1 generation-blind key (independently computed) must not collide with v2
+        String v1 = "58ddcf835074f404a2b2d13183821c6c14ff486466d57222158bd1915413de76";
+        assertNotEquals(g1, g2, "generation must change the key (#210)");
+        assertNotEquals(g1, v1, "v2 context must not collide with the v1 generation-blind key");
+        assertThrows(IllegalArgumentException.class, () -> svc.deriveJwtSigningKey(TENANT_42, 0));
+    }
 }

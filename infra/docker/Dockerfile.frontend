@@ -10,6 +10,10 @@ FROM node:20-alpine AS build
 # substitutes them as string literals into the bundle.
 ARG VITE_PLATFORM_UI_ENABLED=true
 ENV VITE_PLATFORM_UI_ENABLED=$VITE_PLATFORM_UI_ENABLED
+# Optional login-page notice for a scheduled forced re-login (master-kek-dual-key-accept Q1).
+# Pass --build-arg VITE_MAINTENANCE_NOTICE="..." for the deploy that needs it; default empty = not rendered.
+ARG VITE_MAINTENANCE_NOTICE=
+ENV VITE_MAINTENANCE_NOTICE=$VITE_MAINTENANCE_NOTICE
 
 WORKDIR /app
 COPY frontend/package*.json ./

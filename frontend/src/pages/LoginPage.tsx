@@ -207,6 +207,23 @@ export function LoginPage() {
         >
           <FormattedMessage id="app.tagline" />
         </p>
+        {import.meta.env.VITE_MAINTENANCE_NOTICE && (
+          <p
+            role="status"
+            data-testid="maintenance-notice"
+            style={{
+              fontSize: text.sm,
+              textAlign: 'center',
+              marginBottom: '20px',
+              padding: '10px 12px',
+              borderRadius: '8px',
+              backgroundColor: color.bgTertiary,
+              color: color.primaryText,
+            }}
+          >
+            {import.meta.env.VITE_MAINTENANCE_NOTICE}
+          </p>
+        )}
         <h2
           style={{
             fontSize: text.lg,

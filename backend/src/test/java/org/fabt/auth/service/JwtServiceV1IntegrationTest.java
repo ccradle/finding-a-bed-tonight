@@ -130,7 +130,11 @@ class JwtServiceV1IntegrationTest extends BaseIntegrationTest {
         // the signature check — only the body claim is tampered. This
         // simulates an attacker who somehow stole tenant A's signing key
         // and tries to forge a token for tenant B.
-        SecretKey tenantAKey = keyDerivation.deriveJwtSigningKey(tenantA);
+        // Derive under tenant A's CURRENT generation: the shared test tenant may have been rotated by
+        // another suite in the same database (#210 made generation an input to the key), so a
+        // hard-coded 1 would produce a signature mismatch instead of the cross-tenant rejection.
+        SecretKey tenantAKey = keyDerivation.deriveJwtSigningKey(tenantA,
+                kidRegistry.findOrCreateActiveKidWithGeneration(tenantA).generation());
         String signingInput = parts[0] + "." + tamperedPayloadB64;
         byte[] sig = hmac(tenantAKey, signingInput.getBytes(StandardCharsets.UTF_8));
         String tamperedToken = signingInput + "." + b64(sig);

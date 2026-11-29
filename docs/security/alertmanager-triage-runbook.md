@@ -41,7 +41,35 @@ up to align rule labels with the Alertmanager grouping policy.
 
 ---
 
-## The 9 rules (alphabetical by alertname)
+## The 11 rules (alphabetical by alertname)
+
+### FabtKekPreviousKeyLingering (KEK rotation, WARNING)
+
+**Source:** `deploy/prometheus/kek-rotation.rules.yml`
+**PromQL:** `min_over_time(fabt_kek_previous_configured[72h]) == 1 and max_over_time(fabt_kek_previous_configured[1h] offset 72h) == 1`
+(range functions with an age guard, not `for:` — survives Prometheus restarts).
+**Meaning:** `FABT_ENCRYPTION_KEY_PREVIOUS` has been configured for more than
+72 hours: a master-KEK rotation window was opened and never closed, so two
+live keys sit in `.env.prod`.
+**Runbook:** `docs/operations/runbooks/rotate-master-kek.md` §4.1–§4.2
+
+**Triage:** confirm `fabt_kek_rows_pending_rewrap == 0` (else re-run
+`POST /api/v1/admin/kek/rewrap` as a platform operator), then
+`rotate-master-kek-env.sh --close` and recreate the backend. Never print the
+env file.
+
+### FabtKekRewrapIncomplete (KEK rotation, WARNING)
+
+**Source:** `deploy/prometheus/kek-rotation.rules.yml`
+**PromQL:** `min_over_time(fabt_kek_rows_pending_rewrap[1h]) > 0 and max_over_time(fabt_kek_rows_pending_rewrap[10m] offset 1h) > 0 and fabt_kek_previous_configured == 1`
+**Meaning:** `tenant_dek` rows wrapped under the previous KEK generation have
+not been re-wrapped for an hour while the window is open — the startup
+re-wrap failed or was interrupted.
+**Runbook:** `docs/operations/runbooks/rotate-master-kek.md` §4.1 / §5
+
+**Triage:** `docker logs fabt-backend | grep -i "KEK re-wrap"`; re-run the
+re-wrap endpoint; **do not** remove `FABT_ENCRYPTION_KEY_PREVIOUS` while this
+fires (pending rows would become unreadable).
 
 ### FabtPhaseBAuditPersistFailure (Phase B, WARNING)
 
@@ -227,3 +255,4 @@ Check periodically:
 | Date | Change | Driver |
 |---|---|---|
 | 2026-04-21 | Initial runbook — documents the 9 rules + delivery pipeline shipped in v0.49.0. | v0.49 release-prep audit. |
+- 2026-11-29 — v0.58.0 `master-kek-dual-key-accept`: added `FabtKekPreviousKeyLingering` and `FabtKekRewrapIncomplete` (rule file `kek-rotation.rules.yml`, promtool-tested); rule count 9 → 11.

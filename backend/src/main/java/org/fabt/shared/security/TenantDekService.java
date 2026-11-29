@@ -13,6 +13,12 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.fabt.shared.audit.AuditEventRecord;
+import org.fabt.shared.audit.AuditEventType;
+import org.fabt.shared.audit.DetachedAuditPersister;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -37,7 +43,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <ul>
  *   <li>DEK: 32 random bytes from {@link SecureRandom} (AES-256 key length).</li>
- *   <li>Wrapping key: HKDF-SHA256 of {@code (master_KEK, tenantId, "kek-wrap")}
+ *   <li>Wrapping key: HKDF-SHA256 of {@code (master_KEK[kek_generation], tenantId, "kek-wrap"[, kek_generation])}
+ *       -- generation 1 keeps the v1 context; generation >= 2 binds the generation
+ *       (master-kek-dual-key-accept D2). Rows name their generation in
+ *       {@code tenant_dek.kek_generation}; see {@link #rewrapRow}.
  *       via {@link KeyDerivationService#deriveKekWrappingKey}. Deterministic,
  *       but safe — see §3 D61 of the design: the wrapping key alone decrypts
  *       nothing; the shred surface is the wrapped_dek row, not the wrapping
@@ -84,7 +93,14 @@ public class TenantDekService {
 
     private final JdbcTemplate jdbc;
     private final KeyDerivationService keyDerivationService;
+    private final MasterKekProvider masterKekProvider;
+    private final MeterRegistry meterRegistry;                    // may be null (unit tests)
+    private final DetachedAuditPersister detachedAuditPersister;  // may be null (unit tests)
     private final SecureRandom secureRandom;
+
+    /** Throttle for KEK_PREVIOUS_UNWRAP audit events: one per tenant per minute (C-A5-N4 pattern). */
+    private final java.util.Map<UUID, Long> previousUnwrapLastAuditMs = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long PREVIOUS_UNWRAP_AUDIT_THROTTLE_MS = 60_000L;
 
     /**
      * Active-DEK cache. Key is a {@link ActiveDekCacheKey} record; Caffeine
@@ -110,9 +126,16 @@ public class TenantDekService {
             .expireAfterWrite(Duration.ofHours(1))
             .build();
 
-    public TenantDekService(JdbcTemplate jdbc, KeyDerivationService keyDerivationService) {
+    public TenantDekService(JdbcTemplate jdbc,
+                            KeyDerivationService keyDerivationService,
+                            MasterKekProvider masterKekProvider,
+                            ObjectProvider<MeterRegistry> meterRegistryProvider,
+                            ObjectProvider<DetachedAuditPersister> detachedAuditPersisterProvider) {
         this.jdbc = jdbc;
         this.keyDerivationService = keyDerivationService;
+        this.masterKekProvider = masterKekProvider;
+        this.meterRegistry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
+        this.detachedAuditPersister = detachedAuditPersisterProvider == null ? null : detachedAuditPersisterProvider.getIfAvailable();
         this.secureRandom = new SecureRandom();
     }
 
@@ -158,14 +181,15 @@ public class TenantDekService {
         // generation) AND the partial (tenant, purpose) WHERE active).
         byte[] rawDek = new byte[DEK_LENGTH_BYTES];
         secureRandom.nextBytes(rawDek);
-        byte[] wrappedDek = wrap(tenantId, rawDek);
+        int currentKekGeneration = masterKekProvider.currentGeneration();
+        byte[] wrappedDek = wrap(tenantId, rawDek, currentKekGeneration);
 
         UUID newKid = UUID.randomUUID();
         jdbc.update(
-            "INSERT INTO tenant_dek (kid, tenant_id, purpose, generation, wrapped_dek, active) "
-            + "VALUES (?, ?, ?, 1, ?, TRUE) "
+            "INSERT INTO tenant_dek (kid, tenant_id, purpose, generation, wrapped_dek, active, kek_generation) "
+            + "VALUES (?, ?, ?, 1, ?, TRUE, ?) "
             + "ON CONFLICT DO NOTHING",
-            newKid, tenantId, purpose.name(), wrappedDek);
+            newKid, tenantId, purpose.name(), wrappedDek, currentKekGeneration);
 
         // Re-SELECT. If our insert won, we get newKid; if a concurrent
         // thread won, we get theirs. Either way, exactly one active row
@@ -178,8 +202,8 @@ public class TenantDekService {
                 + "partial unique index invariant and is a bug");
         }
         activeDekCache.put(key, resolved);
-        log.info("Created tenant_dek row kid={} for tenant={} purpose={} generation={}",
-            resolved.kid(), tenantId, purpose, resolved.generation());
+        log.info("Created tenant_dek row kid={} for tenant={} purpose={} generation={} kekGeneration={}",
+            resolved.kid(), tenantId, purpose, resolved.generation(), resolved.kekGeneration());
         return resolved;
     }
 
@@ -203,7 +227,7 @@ public class TenantDekService {
         ResolvedDek resolved;
         try {
             resolved = jdbc.queryForObject(
-                "SELECT kid, tenant_id, purpose, generation, wrapped_dek "
+                "SELECT kid, tenant_id, purpose, generation, wrapped_dek, kek_generation "
                 + "FROM tenant_dek WHERE kid = ?",
                 (rs, rowNum) -> {
                     UUID rowKid = (UUID) rs.getObject("kid");
@@ -211,8 +235,9 @@ public class TenantDekService {
                     KeyPurpose purpose = KeyPurpose.valueOf(rs.getString("purpose"));
                     int generation = rs.getInt("generation");
                     byte[] wrappedDek = rs.getBytes("wrapped_dek");
-                    SecretKey dek = unwrap(tenantId, wrappedDek);
-                    return new ResolvedDek(rowKid, tenantId, purpose, generation, dek);
+                    int kekGeneration = rs.getInt("kek_generation");
+                    SecretKey dek = unwrap(tenantId, wrappedDek, kekGeneration);
+                    return new ResolvedDek(rowKid, tenantId, purpose, generation, dek, kekGeneration);
                 },
                 kid);
         } catch (EmptyResultDataAccessException notFound) {
@@ -243,9 +268,9 @@ public class TenantDekService {
 
     /** Wraps raw DEK bytes under the per-tenant wrapping key. Output is
      *  RFC 5649 AES-KWP: 40 bytes for a 32-byte DEK (8-byte overhead). */
-    private byte[] wrap(UUID tenantId, byte[] rawDek) {
+    private byte[] wrap(UUID tenantId, byte[] rawDek, int kekGeneration) {
         try {
-            SecretKey wrappingKey = keyDerivationService.deriveKekWrappingKey(tenantId);
+            SecretKey wrappingKey = keyDerivationService.deriveKekWrappingKey(tenantId, kekGeneration);
             Cipher cipher = Cipher.getInstance(AES_KWP_CIPHER);
             cipher.init(Cipher.WRAP_MODE, wrappingKey);
             SecretKey dekAsKey = new SecretKeySpec(rawDek, "AES");
@@ -257,9 +282,17 @@ public class TenantDekService {
     }
 
     /** Unwraps a wrapped DEK back into a usable {@link SecretKey} for AES-GCM. */
-    private SecretKey unwrap(UUID tenantId, byte[] wrappedDek) {
+    private SecretKey unwrap(UUID tenantId, byte[] wrappedDek, int kekGeneration) {
+        // Design D3: the row names the KEK generation that wrapped it. The current
+        // generation is the normal path; current-1 is accepted only while the
+        // previous key is configured (deriveKekWrappingKey -> getKekBytes refuses
+        // anything else with the remediation in the message). Every previous-key
+        // unwrap is counted and audited (throttled) so a lingering window is visible.
+        if (kekGeneration == masterKekProvider.currentGeneration() - 1) {
+            recordPreviousKekUnwrap(tenantId, kekGeneration);
+        }
         try {
-            SecretKey wrappingKey = keyDerivationService.deriveKekWrappingKey(tenantId);
+            SecretKey wrappingKey = keyDerivationService.deriveKekWrappingKey(tenantId, kekGeneration);
             Cipher cipher = Cipher.getInstance(AES_KWP_CIPHER);
             cipher.init(Cipher.UNWRAP_MODE, wrappingKey);
             // "AES" algorithm name + Cipher.SECRET_KEY mode → SecretKeySpec
@@ -267,10 +300,94 @@ public class TenantDekService {
             return (SecretKey) cipher.unwrap(wrappedDek, "AES", Cipher.SECRET_KEY);
         } catch (Exception e) {
             throw new IllegalStateException(
-                "AES-KWP unwrap failed for tenant " + tenantId
-                + " — likely corrupt wrapped_dek or derivation mismatch", e);
+                "AES-KWP unwrap failed for tenant " + tenantId + " (kek_generation " + kekGeneration
+                + ") — corrupt wrapped_dek, or the row's kek_generation does not match the key that wrapped it", e);
         }
     }
+
+    private void recordPreviousKekUnwrap(UUID tenantId, int kekGeneration) {
+        if (meterRegistry != null) {
+            Counter.builder("fabt.security.kek_previous_unwrap.count")
+                    .description("tenant_dek unwraps that used FABT_ENCRYPTION_KEY_PREVIOUS (rotation window open)")
+                    .tag("kek_generation", Integer.toString(kekGeneration))
+                    .register(meterRegistry)
+                    .increment();
+        }
+        if (detachedAuditPersister == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Long last = previousUnwrapLastAuditMs.get(tenantId);
+        if (last != null && now - last < PREVIOUS_UNWRAP_AUDIT_THROTTLE_MS) {
+            return;
+        }
+        previousUnwrapLastAuditMs.put(tenantId, now);
+        java.util.Map<String, Object> details = new java.util.HashMap<>();
+        details.put("tenantId", tenantId.toString());
+        details.put("kekGeneration", kekGeneration);
+        details.put("currentKekGeneration", masterKekProvider.currentGeneration());
+        details.put("note", "unwrapped with the previous master KEK; re-wrap pending (rotation window open)");
+        // REQUIRES_NEW: the caller may be inside a read-only transaction (resolveDek);
+        // a synchronous @EventListener INSERT there marks it rollback-only.
+        detachedAuditPersister.persistDetached(tenantId,
+                new AuditEventRecord(null, null, AuditEventType.KEK_PREVIOUS_UNWRAP, details, null));
+    }
+
+    // ------------------------------------------------------------------
+    // Re-wrap support (KekRewrapService) — design D4
+    // ------------------------------------------------------------------
+
+    /**
+     * Re-wraps one {@code tenant_dek} row under the current KEK generation.
+     * MUST be called inside a transaction whose connection has the row's
+     * tenant bound ({@code TenantContext.callWithContext(rowTenant, ...)}) so
+     * the RESTRICTIVE UPDATE policy admits the write. Locks the row with
+     * {@code FOR UPDATE SKIP LOCKED}; returns false if the row is locked by
+     * another worker, already at the current generation, or gone.
+     */
+    @Transactional
+    boolean rewrapRow(UUID kid) {
+        int current = masterKekProvider.currentGeneration();
+        java.util.List<java.util.Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT tenant_id, wrapped_dek, kek_generation FROM tenant_dek "
+                + "WHERE kid = ? AND kek_generation < ? FOR UPDATE SKIP LOCKED", kid, current);
+        if (rows.isEmpty()) {
+            return false;
+        }
+        java.util.Map<String, Object> row = rows.get(0);
+        UUID tenantId = (UUID) row.get("tenant_id");
+        byte[] wrappedDek = (byte[]) row.get("wrapped_dek");
+        int fromGeneration = ((Number) row.get("kek_generation")).intValue();
+        SecretKey dek = unwrap(tenantId, wrappedDek, fromGeneration);
+        byte[] rewrapped = wrap(tenantId, dek.getEncoded(), current);
+        int updated = jdbc.update(
+                "UPDATE tenant_dek SET wrapped_dek = ?, kek_generation = ? WHERE kid = ? AND kek_generation = ?",
+                rewrapped, current, kid, fromGeneration);
+        if (updated == 1) {
+            invalidateTenantDeks(tenantId);
+            log.info("KEK re-wrap: tenant_dek kid={} tenant={} kek_generation {} -> {}", kid, tenantId, fromGeneration, current);
+        }
+        return updated == 1;
+    }
+
+    /** Rows wrapped under a generation below the current one (re-wrap backlog). */
+    @Transactional(readOnly = true)
+    public long countRowsPendingRewrap() {
+        Long n = jdbc.queryForObject("SELECT count(*) FROM tenant_dek WHERE kek_generation < ?",
+                Long.class, masterKekProvider.currentGeneration());
+        return n == null ? 0L : n;
+    }
+
+    /** (kid, tenant_id) of rows pending re-wrap, oldest tenants first; bounded batch. */
+    @Transactional(readOnly = true)
+    public java.util.List<PendingRewrap> listPendingRewrap(int limit) {
+        return jdbc.query(
+                "SELECT kid, tenant_id FROM tenant_dek WHERE kek_generation < ? ORDER BY tenant_id, kid LIMIT ?",
+                (rs, i) -> new PendingRewrap((UUID) rs.getObject("kid"), (UUID) rs.getObject("tenant_id")),
+                masterKekProvider.currentGeneration(), limit);
+    }
+
+    public record PendingRewrap(UUID kid, UUID tenantId) {}
 
     // ------------------------------------------------------------------
     // Private SELECT helper
@@ -279,14 +396,15 @@ public class TenantDekService {
     private ActiveDek loadActiveDek(UUID tenantId, KeyPurpose purpose) {
         try {
             return jdbc.queryForObject(
-                "SELECT kid, generation, wrapped_dek FROM tenant_dek "
+                "SELECT kid, generation, wrapped_dek, kek_generation FROM tenant_dek "
                 + "WHERE tenant_id = ? AND purpose = ? AND active = TRUE",
                 (rs, rowNum) -> {
                     UUID kid = (UUID) rs.getObject("kid");
                     int generation = rs.getInt("generation");
                     byte[] wrappedDek = rs.getBytes("wrapped_dek");
-                    SecretKey dek = unwrap(tenantId, wrappedDek);
-                    return new ActiveDek(kid, dek, generation);
+                    int kekGeneration = rs.getInt("kek_generation");
+                    SecretKey dek = unwrap(tenantId, wrappedDek, kekGeneration);
+                    return new ActiveDek(kid, dek, generation, kekGeneration);
                 },
                 tenantId, purpose.name());
         } catch (EmptyResultDataAccessException empty) {
@@ -303,10 +421,10 @@ public class TenantDekService {
 
     /** Result of {@link #getOrCreateActiveDek}: the kid to emit in the
      *  envelope + the unwrapped DEK + the generation. */
-    public record ActiveDek(UUID kid, SecretKey dek, int generation) {}
+    public record ActiveDek(UUID kid, SecretKey dek, int generation, int kekGeneration) {}
 
     /** Result of {@link #resolveDek}: full kid-to-(tenant, purpose,
      *  generation, DEK) resolution for the decrypt path. */
     public record ResolvedDek(UUID kid, UUID tenantId, KeyPurpose purpose,
-                              int generation, SecretKey dek) {}
+                              int generation, SecretKey dek, int kekGeneration) {}
 }

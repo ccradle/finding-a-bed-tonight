@@ -1,0 +1,79 @@
+# Prometheus alert rules — master-KEK rotation window (master-kek-dual-key-accept, #200)
+#
+# Mount into a Prometheus instance that already scrapes the backend actuator
+# (`fabt-backend` job in prometheus.yml); picked up by the rule_files glob.
+#
+# Signals (Micrometer gauges from KekRewrapService, env="prod" attached at scrape):
+#   fabt_kek_generation             current FABT_ENCRYPTION_KEK_GENERATION
+#   fabt_kek_previous_configured    1 while FABT_ENCRYPTION_KEY_PREVIOUS is set (window open)
+#   fabt_kek_rows_pending_rewrap    tenant_dek rows still wrapped under an older generation
+#
+# Both rules use range functions over the whole window instead of a `for:` clause:
+# Prometheus resets pending `for:` state on every restart, and the rules-only
+# recreate that applied v0.57.6 would have silently restarted a 72 h timer.
+# A range function survives restarts because it reads stored samples.
+# Shape: `min_over_time(x[W]) == 1 AND max_over_time(x[1h] offset W) == 1` — the
+# first half says "never 0 inside the window", the second says "the window really
+# is W old" (min_over_time alone fires on the first sample of a young series).
+# (Warroom round 1, Jordan Reyes, 2026-11-28; promtool case "young window".)
+#
+# Unit tests: deploy/prometheus/tests/kek-rotation.test.yml (promtool), run by the
+# CI `prometheus-rules` job and rehearsal Step 4.5.
+
+groups:
+  - name: fabt_kek_rotation
+    interval: 60s
+    rules:
+
+      # ---- WARN — previous key left configured for more than 72 h --------
+      # The rotation runbook (rotate-master-kek.md) removes FABT_ENCRYPTION_KEY_PREVIOUS
+      # as a separate gated step once rows_pending_rewrap == 0. A window that stays
+      # open means two live keys in .env.prod indefinitely — the exposure the
+      # rotation was meant to retire. Also the 72 h matches the plan's MC-C1
+      # backup-destruction deadline, so one calendar covers both.
+      - alert: FabtKekPreviousKeyLingering
+        expr: |
+          min_over_time(fabt_kek_previous_configured{env="prod"}[72h]) == 1
+          and
+          max_over_time(fabt_kek_previous_configured{env="prod"}[1h] offset 72h) == 1
+        labels:
+          severity: warning
+          surface: kek-rotation
+          runbook: docs/operations/runbooks/rotate-master-kek.md
+        annotations:
+          summary: "Master-KEK rotation window open > 72 h (FABT_ENCRYPTION_KEY_PREVIOUS still configured)"
+          description: |
+            fabt_kek_previous_configured has been 1 for the whole of the last
+            72 hours. Finish the rotation: confirm
+            fabt_kek_rows_pending_rewrap == 0 (or POST /api/v1/admin/kek/rewrap),
+            then remove FABT_ENCRYPTION_KEY_PREVIOUS from ~/fabt-secrets/.env.prod
+            and recreate the backend per rotate-master-kek.md §5. Never print the
+            env file.
+
+      # ---- WARN — re-wrap backlog not draining ---------------------------
+      # Rows below the current generation should hit zero within seconds of the
+      # post-rotation startup (KekRewrapStartupRunner). Non-zero for an hour while
+      # the window is open means the startup run failed (see backend log for
+      # "Startup KEK re-wrap") or new rows are being written under a generation the
+      # process cannot re-wrap. Gated on previous_configured: with no previous key
+      # a stuck row is a startup failure, not a lingering window.
+      - alert: FabtKekRewrapIncomplete
+        expr: |
+          min_over_time(fabt_kek_rows_pending_rewrap{env="prod"}[1h]) > 0
+          and
+          max_over_time(fabt_kek_rows_pending_rewrap{env="prod"}[10m] offset 1h) > 0
+          and
+          fabt_kek_previous_configured{env="prod"} == 1
+        labels:
+          severity: warning
+          surface: kek-rotation
+          runbook: docs/operations/runbooks/rotate-master-kek.md
+        annotations:
+          summary: "Master-KEK re-wrap incomplete: {{ $value }} tenant_dek rows pending for > 1 h"
+          description: |
+            tenant_dek rows wrapped under the previous KEK generation have not
+            been re-wrapped for over an hour while the rotation window is open.
+            Re-run POST /api/v1/admin/kek/rewrap (platform operator) and check
+            `docker logs fabt-backend | grep -i "KEK re-wrap"`. Do NOT remove
+            FABT_ENCRYPTION_KEY_PREVIOUS while this is firing: the pending rows
+            would become unreadable.

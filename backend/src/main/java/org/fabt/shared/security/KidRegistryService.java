@@ -3,6 +3,7 @@ package org.fabt.shared.security;
 import java.time.Duration;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.time.Instant;
 import java.util.UUID;
 
 import com.github.benmanes.caffeine.cache.Cache;
@@ -57,7 +58,7 @@ public class KidRegistryService {
      * tenant's entry in this cache.
      */
     @TenantUnscopedCache("key IS tenantId (not a composite); cache stores per-tenant active kid lookup — structurally tenant-scoped by key shape; used by JwtService.sign to pick the signing key before a request is tenant-bound")
-    private final Cache<UUID, UUID> tenantToActiveKidCache = Caffeine.newBuilder()
+    private final Cache<UUID, ActiveKid> tenantToActiveKidCache = Caffeine.newBuilder()
             .maximumSize(10_000)
             .expireAfterWrite(Duration.ofMinutes(5))
             .build();
@@ -89,7 +90,16 @@ public class KidRegistryService {
      */
     @Transactional
     public UUID findOrCreateActiveKid(UUID tenantId) {
-        UUID cached = tenantToActiveKidCache.getIfPresent(tenantId);
+        return findOrCreateActiveKidWithGeneration(tenantId).kid();
+    }
+
+    /**
+     * Active kid AND its generation for the tenant (master-kek-dual-key-accept /
+     * #210): the signing key is derived per generation, so the signer needs both.
+     */
+    @Transactional
+    public ActiveKid findOrCreateActiveKidWithGeneration(UUID tenantId) {
+        ActiveKid cached = tenantToActiveKidCache.getIfPresent(tenantId);
         if (cached != null) {
             return cached;
         }
@@ -104,8 +114,9 @@ public class KidRegistryService {
         ensureActiveGeneration(tenantId);
         int activeGeneration = getActiveGeneration(tenantId);
         UUID kid = findOrCreateKid(tenantId, activeGeneration);
-        tenantToActiveKidCache.put(tenantId, kid);
-        return kid;
+        ActiveKid active = new ActiveKid(kid, activeGeneration);
+        tenantToActiveKidCache.put(tenantId, active);
+        return active;
     }
 
     /**
@@ -121,12 +132,25 @@ public class KidRegistryService {
         }
         KidResolution resolved;
         try {
+            // tenant_key_material SELECT is PERMISSIVE (V68 kid_material_select_all), so the
+            // join is readable before TenantContext is bound — same as kid_to_tenant_key.
+            // active / rotated_at feed the read-path grace rule (JwtService.validateNew, #210).
             resolved = jdbc.queryForObject(
-                    "SELECT kid, tenant_id, generation FROM kid_to_tenant_key WHERE kid = ?",
-                    (rs, rowNum) -> new KidResolution(
-                            (UUID) rs.getObject("kid"),
-                            (UUID) rs.getObject("tenant_id"),
-                            rs.getInt("generation")),
+                    "SELECT k.kid, k.tenant_id, k.generation, m.active, m.rotated_at "
+                    + "FROM kid_to_tenant_key k "
+                    + "LEFT JOIN tenant_key_material m ON m.tenant_id = k.tenant_id AND m.generation = k.generation "
+                    + "WHERE k.kid = ?",
+                    (rs, rowNum) -> {
+                        java.time.OffsetDateTime rotated = rs.getObject("rotated_at", java.time.OffsetDateTime.class);
+                        Object activeObj = rs.getObject("active");
+                        boolean active = activeObj == null || Boolean.TRUE.equals(activeObj);
+                        return new KidResolution(
+                                (UUID) rs.getObject("kid"),
+                                (UUID) rs.getObject("tenant_id"),
+                                rs.getInt("generation"),
+                                active,
+                                rotated == null ? null : rotated.toInstant());
+                    },
                     kid);
         } catch (EmptyResultDataAccessException notFound) {
             // Not cached — caller (decryptForTenant) translates to
@@ -228,6 +252,19 @@ public class KidRegistryService {
         kidToResolutionCache.invalidate(kid);
     }
 
-    /** Result of a kid lookup. */
-    public record KidResolution(UUID kid, UUID tenantId, int generation) {}
+    /** Active kid + generation for a tenant (signer input). */
+    public record ActiveKid(UUID kid, int generation) {}
+
+    /**
+     * Result of a kid lookup. {@code active}/{@code rotatedAt} come from the
+     * generation's {@code tenant_key_material} row and drive the read-path grace
+     * rule; a missing row reads as active (bootstrap race) and is governed by
+     * revocation alone. Cached 1 h; {@link TenantKeyRotationService} evicts on flips.
+     */
+    public record KidResolution(UUID kid, UUID tenantId, int generation, boolean active, Instant rotatedAt) {
+        /** Pre-#210 shape: active, never rotated. */
+        public KidResolution(UUID kid, UUID tenantId, int generation) {
+            this(kid, tenantId, generation, true, null);
+        }
+    }
 }

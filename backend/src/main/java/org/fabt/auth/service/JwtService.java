@@ -29,6 +29,10 @@ import org.fabt.shared.security.KeyDerivationService;
 import org.fabt.shared.security.KidRegistryService;
 import org.fabt.shared.security.RevokedJwtException;
 import org.fabt.shared.security.RevokedKidCache;
+import org.fabt.shared.audit.AuditEventRecord;
+import org.fabt.shared.audit.AuditEventType;
+import org.fabt.shared.audit.DetachedAuditPersister;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
@@ -96,6 +100,23 @@ public class JwtService {
     private final KidRegistryService kidRegistryService;
     private final RevokedKidCache revokedKidCache;
     private final MeterRegistry meterRegistry;
+
+    // --- master-kek-dual-key-accept / #210: read-path grace rule -----------------
+    // Setter-injected (not constructor) so the ten-argument constructor and its
+    // manual test constructions stay as they are; defaults are safe without Spring.
+    /** Inactive generations are rejected once rotated_at is older than this (default = refresh-token ceiling). */
+    private volatile Duration kidGrace = Duration.ofDays(7);
+    private volatile DetachedAuditPersister detachedAuditPersister;   // null in unit tests
+
+    @Value("${fabt.jwt.kid-grace:P7D}")
+    public void setKidGrace(Duration kidGrace) {
+        this.kidGrace = kidGrace == null ? Duration.ofDays(7) : kidGrace;
+    }
+
+    @Autowired(required = false)
+    public void setDetachedAuditPersister(DetachedAuditPersister detachedAuditPersister) {
+        this.detachedAuditPersister = detachedAuditPersister;
+    }
 
     // Round 5 §16.A — features.reentryMode flag emitted as JWT claim alongside
     // dvAccess. Optional dep (null in legacy unit tests) — null tenantService
@@ -426,6 +447,26 @@ public class JwtService {
      *       {@code claim.tenantId == kid-resolved tenantId}</li>
      * </ol>
      */
+    private void auditKidPastGrace(KidRegistryService.KidResolution resolved) {
+        if (meterRegistry != null) {
+            Counter.builder("fabt.security.jwt_kid_past_grace.count")
+                    .description("JWTs rejected because their kid's generation was rotated out longer than fabt.jwt.kid-grace ago")
+                    .register(meterRegistry)
+                    .increment();
+        }
+        if (detachedAuditPersister == null) {
+            return;
+        }
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("tenantId", resolved.tenantId().toString());
+        details.put("kid", resolved.kid().toString());
+        details.put("generation", resolved.generation());
+        details.put("rotatedAt", resolved.rotatedAt().toString());
+        details.put("graceSeconds", kidGrace.toSeconds());
+        detachedAuditPersister.persistDetached(resolved.tenantId(),
+                new AuditEventRecord(null, null, AuditEventType.JWT_KID_PAST_GRACE, details, null));
+    }
+
     private JwtClaims validateNew(String[] parts, UUID kid) {
         // 1. Fast-path revocation check
         if (revokedKidCache != null && revokedKidCache.isRevoked(kid)) {
@@ -443,6 +484,15 @@ public class JwtService {
                     null, null, null);
         }
 
+        // 2b. Read-path grace rule (#210, plan §4 #4 Marcus v3.2): a kid whose generation
+        //     was rotated out more than kidGrace ago is rejected even if its jwt_revocations
+        //     row has been pruned. After the revocation check, before any HMAC.
+        if (!resolved.active() && resolved.rotatedAt() != null
+                && resolved.rotatedAt().isBefore(Instant.now().minus(kidGrace))) {
+            auditKidPastGrace(resolved);
+            throw new RevokedJwtException(kid);
+        }
+
         // 3. Cache lookup AFTER revocation + kid resolve so revoked kids
         //    never serve cached claims (A4 fix to a subtle pre-A3 bug).
         String signaturePart = parts[2];
@@ -452,9 +502,10 @@ public class JwtService {
             return cached;
         }
 
-        // 4. Derive per-tenant signing key + verify signature
+        // 4. Derive the signing key for the generation the kid resolves to (D7): tokens
+        //    of a still-within-grace prior generation verify under THEIR key.
         javax.crypto.SecretKey signingKey =
-                keyDerivationService.deriveJwtSigningKey(resolved.tenantId());
+                keyDerivationService.deriveJwtSigningKey(resolved.tenantId(), resolved.generation());
         String signingInput = parts[0] + "." + parts[1];
         byte[] expectedSignature = hmacWithKey(signingKey, signingInput.getBytes(StandardCharsets.UTF_8));
         byte[] actualSignature = Base64.getUrlDecoder().decode(parts[2]);
@@ -580,10 +631,11 @@ public class JwtService {
             // Pre-A4 / unit-test fallback — emit a legacy v0 token.
             return buildToken(payload);
         }
-        UUID kid = kidRegistryService.findOrCreateActiveKid(user.getTenantId());
+        KidRegistryService.ActiveKid active =
+                kidRegistryService.findOrCreateActiveKidWithGeneration(user.getTenantId());
         javax.crypto.SecretKey signingKey =
-                keyDerivationService.deriveJwtSigningKey(user.getTenantId());
-        return buildTokenWithKidAndKey(payload, kid, signingKey);
+                keyDerivationService.deriveJwtSigningKey(user.getTenantId(), active.generation());
+        return buildTokenWithKidAndKey(payload, active.kid(), signingKey);
     }
 
     /**

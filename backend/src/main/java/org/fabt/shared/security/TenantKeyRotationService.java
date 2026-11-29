@@ -247,6 +247,7 @@ public class TenantKeyRotationService {
                     @Override
                     public void afterCommit() {
                         kidRegistryService.invalidateTenantActiveKid(tenantId);
+                        kidsToRevoke.forEach(kidRegistryService::invalidateKidResolution); // active/rotated_at changed (#210)
                         revokedKidCache.invalidateAll(kidsToRevoke);
                         log.info("JWT key rotation committed for tenant {} ({} -> {}); "
                                 + "evicted {} revoked-kid cache entries",
@@ -263,4 +264,76 @@ public class TenantKeyRotationService {
      */
     public record RotationResult(UUID tenantId, int oldGeneration, int newGeneration,
                                   int revokedKidCount, Instant rotatedAt) {}
+
+    /**
+     * Rollback path for a rotation (master-kek-dual-key-accept D7; plan §4 #4 R1-R3):
+     * re-activates a prior generation, deactivates the current one, un-revokes the
+     * target generation's kids, and audits {@code JWT_KEY_GENERATION_REACTIVATED} so
+     * BOTH directions of an {@code active} flip leave a row (downgrade-attack detection).
+     * SERIALIZABLE + the per-tenant advisory lock: a concurrent rotate/reactivate pair
+     * cannot commit two active rows (the partial unique index is the last line).
+     * Replaces the hand-written SQL rollback in the plan.
+     */
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.SERIALIZABLE)
+    public ReactivationResult reactivateGeneration(UUID tenantId, int targetGeneration, UUID actorUserId) {
+        jdbc.queryForObject("SELECT set_config('app.tenant_id', ?, true)",
+                String.class, tenantId.toString());
+        jdbc.queryForObject("SELECT pg_advisory_xact_lock(?)",
+                Object.class, tenantId.getMostSignificantBits());
+        Integer currentGen = jdbc.queryForObject(
+                "SELECT generation FROM tenant_key_material WHERE tenant_id = ? AND active = TRUE",
+                Integer.class, tenantId);
+        if (currentGen == null) {
+            throw new IllegalStateException("Tenant " + tenantId + " has no active key generation");
+        }
+        if (currentGen == targetGeneration) {
+            throw new IllegalArgumentException("Generation " + targetGeneration + " is already active for tenant " + tenantId);
+        }
+        Integer targetRows = jdbc.queryForObject(
+                "SELECT count(*) FROM tenant_key_material WHERE tenant_id = ? AND generation = ? AND active = FALSE",
+                Integer.class, tenantId, targetGeneration);
+        if (targetRows == null || targetRows == 0) {
+            throw new IllegalArgumentException("Generation " + targetGeneration + " does not exist (or is not inactive) for tenant " + tenantId);
+        }
+        List<UUID> targetKids = jdbc.queryForList(
+                "SELECT kid FROM kid_to_tenant_key WHERE tenant_id = ? AND generation = ?",
+                UUID.class, tenantId, targetGeneration);
+        List<UUID> currentKids = jdbc.queryForList(
+                "SELECT kid FROM kid_to_tenant_key WHERE tenant_id = ? AND generation = ?",
+                UUID.class, tenantId, currentGen);
+        // Order matters for the partial unique index: deactivate first, then activate.
+        jdbc.update("UPDATE tenant_key_material SET active = FALSE, rotated_at = clock_timestamp() "
+                + "WHERE tenant_id = ? AND generation = ?", tenantId, currentGen);
+        jdbc.update("UPDATE tenant_key_material SET active = TRUE, rotated_at = NULL "
+                + "WHERE tenant_id = ? AND generation = ?", tenantId, targetGeneration);
+        int unrevoked = targetKids.isEmpty() ? 0 : jdbc.update(
+                "DELETE FROM jwt_revocations WHERE kid IN (SELECT kid FROM kid_to_tenant_key WHERE tenant_id = ? AND generation = ?)",
+                tenantId, targetGeneration);
+        jdbc.update("UPDATE tenant SET jwt_key_generation = ? WHERE id = ?", targetGeneration, tenantId);
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("tenantId", tenantId.toString());
+        details.put("fromGeneration", currentGen);
+        details.put("toGeneration", targetGeneration);
+        details.put("actorUserId", actorUserId == null ? "null" : actorUserId.toString());
+        details.put("unrevokedKidCount", unrevoked);
+        eventPublisher.publishEvent(new AuditEventRecord(
+                actorUserId, null, AuditEventType.JWT_KEY_GENERATION_REACTIVATED, details, null));
+        final int from = currentGen;
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        kidRegistryService.invalidateTenantActiveKid(tenantId);
+                        targetKids.forEach(kidRegistryService::invalidateKidResolution);
+                        currentKids.forEach(kidRegistryService::invalidateKidResolution);
+                        revokedKidCache.invalidateAll(targetKids);
+                        log.info("JWT key generation REACTIVATED for tenant {} ({} -> {}); un-revoked {} kids",
+                                tenantId, from, targetGeneration, targetKids.size());
+                    }
+                });
+        return new ReactivationResult(tenantId, currentGen, targetGeneration, unrevoked, Instant.now());
+    }
+
+    public record ReactivationResult(UUID tenantId, int fromGeneration, int toGeneration,
+                                      int unrevokedKidCount, Instant reactivatedAt) {}
 }

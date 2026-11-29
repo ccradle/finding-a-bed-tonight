@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [v0.58.0] — 2026-11-29 — Master-KEK rotation path + real per-tenant JWT key rotation
+
+**Release class: backend rebuild (BREAKING: one scheduled forced re-login) + frontend rebuild (login-page notice).** Flyway V99 (`tenant_dek.kek_generation`). No env change required at deploy (generation defaults to 1); the first KEK rotation is a separate, scheduled ops event (`docs/operations/runbooks/rotate-master-kek.md`).
+
+### BREAKING
+
+- **Every tenant access and refresh token is invalidated when this release starts.** Per-tenant JWT signing keys move to a generation-aware derivation context (`fabt:v2:<tenant>:jwt-sign:<generation>`); tokens signed under the old context no longer verify. Users are asked to sign in again once. Platform-operator tokens are unaffected. Announce the window 24 h ahead (CoC admins by e-mail; `VITE_MAINTENANCE_NOTICE` on the login page). Decision D6 of `master-kek-dual-key-accept`: no dual-accept for JWTs.
+
+### Added
+
+- **Master-KEK rotation path (#200).** Env contract `FABT_ENCRYPTION_KEY` / `FABT_ENCRYPTION_KEK_GENERATION` / `FABT_ENCRYPTION_KEY_PREVIOUS`; `tenant_dek.kek_generation`; generation-bound AES-KWP wrapping-key derivation (generation 1 keeps the v1 context, so existing rows unwrap unchanged); dual-key unwrap limited to the configured previous generation, counted + audited; `KekRewrapService` (startup runner before readiness, `POST /api/v1/admin/kek/rewrap`, `GET /api/v1/admin/kek/status`, platform operators only); legacy v0 / legacy-HKDF decrypt paths accept the previous KEK during a window; gauges `fabt_kek_*`; alerts `FabtKekPreviousKeyLingering` / `FabtKekRewrapIncomplete` with promtool tests; `scripts/rotate-master-kek-env.sh`; runbook `rotate-master-kek.md`; rehearsal **Step 8.13** with TOTP plaintext proof and fail-closed tamper controls.
+- **Per-tenant JWT key rotation is now a real rotation (#210).** `KeyDerivationService.deriveJwtSigningKey(tenant, generation)`; the read path enforces the grace rule (`fabt.jwt.kid-grace`, default 7 d): an inactive generation older than that is rejected even after its `jwt_revocations` row is pruned (`JWT_KID_PAST_GRACE` audit). Rollback is `TenantKeyRotationService.reactivateGeneration()` / `POST /api/v1/admin/tenants/{id}/reactivate-jwt-key-generation`, audited in both directions (`JWT_KEY_GENERATION_REACTIVATED`). Rehearsal **Step 8.11** proves immediate revocation and post-grace rejection.
+- Login page: optional maintenance notice (`VITE_MAINTENANCE_NOTICE` build arg). Playwright `session-expiry-redirect.spec.ts`: all tokens invalid → exactly one redirect to `/login`, tokens cleared.
+
+### Changed
+
+- `secret-rotation-plan.md` §1 row 6, §3, §4 #4/#6, §6.4/§6.6, §7 items 12/13/16, §11 corrected to the F-6.0 model: KEK rotation re-wraps `tenant_dek` rows; no envelope back-fill exists or is needed.
+- `deploy/prod-state.json` HWM refreshed to 98 (prod has been at V98 since v0.57.0).
+
+### Security notes
+
+- What this release does **not** do: replace DEKs. Re-wrapping leaves DEKs unchanged (OWASP Key Management Cheat Sheet). KEK rotation remediates exposure of the KEK value; DEK rotation is tracked as #216.
+- Audit payloads for the new events carry generations and counts only (unit-tested).
+
+---
+
 ## [v0.57.6] — 2026-11-28 — Alert hygiene: Phase C cache rules (ops-only release)
 
 **Release class: ops-only.** Prometheus rule file + `--force-recreate prometheus`. No backend or frontend

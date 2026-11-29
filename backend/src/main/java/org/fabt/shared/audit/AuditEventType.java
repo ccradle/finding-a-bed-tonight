@@ -297,6 +297,24 @@ public enum AuditEventType {
     JWT_KEY_GENERATION_BUMPED,
 
     /**
+     * Emitted by {@code TenantKeyRotationService.reactivateGeneration} — the rollback
+     * direction of an {@code active} flip (master-kek-dual-key-accept D7 / plan §4 #4
+     * step 5: EVERY flip in EITHER direction leaves a row, so a downgrade attack is
+     * visible). Detail blob: {@code {tenantId, fromGeneration, toGeneration, actorUserId,
+     * unrevokedKidCount}}.
+     */
+    JWT_KEY_GENERATION_REACTIVATED,
+
+    /**
+     * Emitted by {@code JwtService.validateNew} when a token's kid resolves to a
+     * generation that is inactive AND whose {@code rotated_at} is older than
+     * {@code fabt.jwt.kid-grace} (default 7 d). Closes the post-prune gap: revocation
+     * rows expire after 7 d, the grace rule does not. Detail blob: {@code {tenantId,
+     * kid, generation, rotatedAt, graceSeconds}}. Persisted detached (REQUIRES_NEW).
+     */
+    JWT_KID_PAST_GRACE,
+
+    /**
      * Emitted by {@code SecretEncryptionService.decryptForTenant} when the
      * legacy v0 envelope fallback path fires. Expected only for a narrow
      * window of V74-migrated rows; after Phase A.5 ripens, non-zero rate is
@@ -305,6 +323,26 @@ public enum AuditEventType {
      * bound audit volume.
      */
     CIPHERTEXT_V0_DECRYPT,
+
+    /**
+     * Emitted by {@code TenantDekService.unwrap} when a {@code tenant_dek} row
+     * was unwrapped with {@code FABT_ENCRYPTION_KEY_PREVIOUS} (master-KEK
+     * rotation window open; row not yet re-wrapped). Throttled to one per
+     * tenant per minute. Detail blob: {@code {tenantId, kekGeneration,
+     * currentKekGeneration, note}} -- generations and counts only, never key
+     * material. Expected to go quiet within minutes of a rotation; sustained
+     * emission means the re-wrap did not finish (FabtKekRewrapIncomplete).
+     */
+    KEK_PREVIOUS_UNWRAP,
+
+    /**
+     * Emitted once per {@code KekRewrapService} run (startup when a previous
+     * key is configured, or the platform-admin endpoint). Detail blob:
+     * {@code {fromGeneration, toGeneration, rowsRewrapped, rowsPending,
+     * actorUserId}} -- counts only. OWASP Key Management: rotation events are
+     * logged with timestamp, operator and authorization reference.
+     */
+    MASTER_KEK_REWRAP,
 
     /**
      * Emitted by {@code GlobalExceptionHandler} when {@code SecretEncryptionService}
