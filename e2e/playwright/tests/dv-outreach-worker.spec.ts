@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import { cleanupTestData } from '../helpers/test-cleanup';
+import { newIsolatedUserPage } from '../helpers/test-users';
 
 /**
  * DV Outreach Worker — Playwright E2E tests.
@@ -85,10 +86,13 @@ test.describe('DV Outreach Worker', () => {
     }
   });
 
-  test('Referral request modal opens and submits', async ({ dvOutreachPage }) => {
-    // #225 bucket C/E: no fixed sleeps; wait on the search results and on the
-    // referral POST itself so a 409 (pending referral already exists for this
-    // user + shelter) is reported as such rather than as "modal still open".
+  test('Referral request modal opens and submits', async ({ browser, baseURL }) => {
+    // #225 bucket C/E: an isolated DV outreach user (the shared dv-outreach@
+    // seed user collides on "one pending referral per user and shelter" with
+    // other specs); no fixed sleeps; the referral POST status is asserted so a
+    // 409 is reported as such rather than as "modal still open".
+    const { page: dvOutreachPage, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['OUTREACH_WORKER'], dvAccess: true, label: 'dvout' });
+    try {
     const resultsLoaded = dvOutreachPage.waitForResponse((r) => r.url().includes('/api/v1/queries/beds'));
     await dvOutreachPage.goto('/outreach');
     await resultsLoaded;
@@ -138,6 +142,9 @@ test.describe('DV Outreach Worker', () => {
     await expect(primary).toBeVisible();
     await expect(primary).toContainText(/Safe Haven|DV Shelter|Hope House|Refuge/i);
     await expect(primary).toContainText(/\d{1,2}:\d{2}/);
+    } finally {
+      await close();
+    }
   });
 
   test('Non-DV shelters show full address and Hold This Bed', async ({ dvOutreachPage }) => {

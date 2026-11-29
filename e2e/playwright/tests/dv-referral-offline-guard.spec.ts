@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import { cleanupTestData } from '../helpers/test-cleanup';
+import { newIsolatedUserPage } from '../helpers/test-users';
 import type { Page } from '@playwright/test';
 
 /**
@@ -172,34 +173,42 @@ test.describe('DV Referral Offline Guard', () => {
   // Regression tests — existing behavior preserved
   // =========================================================================
 
-  test('online referral flow still works end-to-end after guard added', async ({ adminPage }) => {
-    await adminPage.goto('/outreach');
-    await adminPage.waitForTimeout(2000);
+  test('online referral flow still works end-to-end after guard added', async ({ browser, baseURL }) => {
+    // #225 bucket E: an isolated DV outreach user, so this submission cannot
+    // collide with another spec's pending referral for the shared admin user
+    // (409 "one pending referral per user and shelter"), and no fixed sleeps.
+    const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['OUTREACH_WORKER'], dvAccess: true, label: 'dvout' });
+    try {
+      const resultsLoaded = page.waitForResponse((r) => r.url().includes('/api/v1/queries/beds'));
+      await page.goto('/outreach');
+      await resultsLoaded;
 
-    const referralBtn = adminPage.locator('[data-testid^="request-referral-"]');
-    if (await referralBtn.count() === 0) {
-      test.skip(true, 'No DV shelters with available beds');
-      return;
+      const referralBtn = page.locator('[data-testid^="request-referral-"]');
+      if (await referralBtn.count() === 0) {
+        test.skip(true, 'No DV shelters with available beds');
+        return;
+      }
+
+      // Button should NOT be aria-disabled online
+      await expect(referralBtn.first()).not.toHaveAttribute('aria-disabled', 'true');
+
+      await referralBtn.first().click();
+      const modal = page.getByTestId('referral-modal');
+      await expect(modal).toBeVisible();
+
+      await page.getByTestId('referral-household-size').fill('2');
+      await page.getByTestId('referral-callback').fill('919-555-9876');
+      const [createResponse] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith('/api/v1/dv-referrals') && r.request().method() === 'POST'),
+        page.getByTestId('referral-submit').click(),
+      ]);
+      expect(createResponse.status(), `POST /api/v1/dv-referrals returned ${createResponse.status()}`).toBe(201);
+
+      // Modal closes on success
+      await expect(modal).not.toBeVisible({ timeout: 5000 });
+    } finally {
+      await close();
     }
-
-    // Button should NOT be aria-disabled online
-    await expect(referralBtn.first()).not.toHaveAttribute('aria-disabled', 'true');
-
-    // Click to open modal
-    await referralBtn.first().click();
-    await adminPage.waitForTimeout(500);
-
-    const modal = adminPage.getByTestId('referral-modal');
-    await expect(modal).toBeVisible();
-
-    // Fill and submit
-    await adminPage.getByTestId('referral-household-size').fill('2');
-    await adminPage.getByTestId('referral-callback').fill('919-555-9876');
-    await adminPage.getByTestId('referral-submit').click();
-    await adminPage.waitForTimeout(1500);
-
-    // Modal should close on success
-    await expect(modal).not.toBeVisible({ timeout: 5000 });
   });
 
   test('Hold This Bed buttons NOT affected by offline guard', async ({ adminPage }) => {

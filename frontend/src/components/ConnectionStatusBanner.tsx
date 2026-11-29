@@ -89,7 +89,9 @@ export function ConnectionStatusBanner({ connected }: ConnectionStatusBannerProp
       style={{
         padding: '8px 20px',
         backgroundColor: color.warningMid,
-        color: color.text,
+        // Dark text in both themes: --color-text is #e2e8f0 in dark mode and
+        // sat at 1.74:1 on the amber fill (axe, #225). WCAG 1.4.3 needs 4.5:1.
+        color: color.warningMidText,
         fontSize: text.sm,
         fontWeight: weight.semibold,
         textAlign: 'center',

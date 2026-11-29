@@ -127,11 +127,17 @@ test.describe('Admin Panel — DV Policy Settings', () => {
     // production chunks first, then the dev module.
     type ScanResult = { found: boolean; hasHashHref?: boolean; hasOldQueryHref?: boolean };
     const bundleHasHashHref = await coordinatorPage.evaluate(async (): Promise<ScanResult> => {
-      const inspect = (text: string): ScanResult => ({
-        found: true,
-        hasHashHref: text.includes('/admin#shelters'),
-        hasOldQueryHref: text.includes('tab=shelters&dvShelter=true'),
-      });
+      // Inspect href attribute values only: the Vite-served module keeps
+      // source comments, and a comment in DvPolicySettings.tsx mentions the
+      // deprecated query form by name.
+      const inspect = (text: string): ScanResult => {
+        const hrefs = Array.from(text.matchAll(/href=["'`]([^"'`]+)["'`]/g)).map((m) => m[1]);
+        return {
+          found: true,
+          hasHashHref: hrefs.some((h) => h === '/admin#shelters'),
+          hasOldQueryHref: hrefs.some((h) => h.includes('tab=shelters')),
+        };
+      };
       const sources = Array.from(document.querySelectorAll('script[src]'))
         .map((s) => (s as HTMLScriptElement).src)
         .filter((src) => src.includes('assets/'));

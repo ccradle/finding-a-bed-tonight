@@ -14,6 +14,8 @@
  * endpoint like every other test-created row.
  */
 
+import type { Browser, Page } from '@playwright/test';
+
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const TENANT_SLUG = 'dev-coc';
 const COC_ADMIN = { email: 'cocadmin@dev.fabt.org', password: 'admin123' };
@@ -23,6 +25,7 @@ export type IsolatedUser = {
   email: string;
   password: string;
   accessToken: string;
+  refreshToken?: string;
 };
 
 export type IsolatedUserOptions = {
@@ -72,6 +75,35 @@ export async function createIsolatedUser(opts: IsolatedUserOptions): Promise<Iso
     throw new Error(`createIsolatedUser: POST /api/v1/users returned ${create.status} ${await create.text()}`);
   }
   const created = (await create.json()) as { id: string };
-  const { accessToken } = await login(email, password);
-  return { id: created.id, email, password, accessToken };
+  const { accessToken, refreshToken } = (await login(email, password)) as { accessToken: string; refreshToken?: string };
+  return { id: created.id, email, password, accessToken, refreshToken };
+}
+
+/**
+ * A page in a fresh browser context whose session belongs to a newly created
+ * isolated user, seeded the way the SPA stores it (localStorage tokens for the
+ * app origin). No UI login. Close the returned context when done.
+ */
+export async function newIsolatedUserPage(
+  browser: Browser,
+  baseURL: string,
+  opts: IsolatedUserOptions,
+): Promise<{ page: Page; user: IsolatedUser; close: () => Promise<void> }> {
+  const user = await createIsolatedUser(opts);
+  const context = await browser.newContext({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(baseURL).origin,
+          localStorage: [
+            { name: 'fabt_access_token', value: user.accessToken },
+            ...(user.refreshToken ? [{ name: 'fabt_refresh_token', value: user.refreshToken }] : []),
+          ],
+        },
+      ],
+    },
+  });
+  const page = await context.newPage();
+  return { page, user, close: () => context.close() };
 }

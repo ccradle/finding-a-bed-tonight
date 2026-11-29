@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { mockPlatformObservability } from '../helpers/auth/platform-ui-mocks';
 
 /**
  * F11 §6.9 + §6.12 — axe-core a11y sweep + CSP assertion for the
@@ -76,6 +77,9 @@ async function setupPostMfaSession(page: import('@playwright/test').Page) {
   await page.addInitScript(([key, value]) => {
     window.sessionStorage.setItem(key, value);
   }, [PLATFORM_JWT_KEY, jwt]);
+  // #225: the dashboard's mount fetch would 401 with this fake JWT and
+  // bounce to /platform/login before any assertion ran.
+  await mockPlatformObservability(page);
   await page.route('**/api/v1/auth/platform/me', async (route) => {
     await route.fulfill({
       status: 200,

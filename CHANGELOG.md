@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Dark mode: the "reconnecting" connection banner failed WCAG 1.4.3 contrast (1.74:1).** `ConnectionStatusBanner` drew `--color-text` (#e2e8f0 in dark mode) on the amber `--color-warning-mid` fill. New token `--color-warning-mid-text` keeps the text dark on that fill in both themes (9.4:1 dark, 5.6:1 light). Surfaced by the axe scans in CI once the Playwright gate work started (#225).
+
 ### Changed
 
 - **Post-deploy smoke suite restructured (#203).** Root cause of the first-attempt flake on tests 9 and 14 was the container nginx `api_edge` zone, which keys on the Docker bridge address and is therefore one bucket for the whole site; twelve UI logins plus 9 to 12 API calls per page load exhausted it. Test-side fix: a `setup` project logs the three dev-coc roles in once through the API and writes Playwright storage state; only the five tests that exist to prove the login flow still use the form; every `waitForTimeout` and non-awaiting `isVisible()` replaced with web-first assertions or response waits; an auto-fixture fails any test that observed a 429 or 5xx, naming the limiter; tests are paced on the live site until the limiter is replaced by the `edge-identity-and-rate-limits` change. Test 3 now actually confirms the hold dialog and asserts on the `POST /api/v1/reservations` status; the previous version waited two seconds with the dialog open and never held a bed. Runbook template smoke command updated (`SMOKE_RETRIES=0 --fail-on-flaky-tests`).
