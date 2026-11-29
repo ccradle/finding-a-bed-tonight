@@ -7,3 +7,6 @@ blob-report/
 # storage state. The leading slash anchors the pattern so the helpers/auth/
 # subdirectory is NOT swept by the same rule.
 /auth/
+
+# Post-deploy smoke storage state written by deploy/smoke.setup.ts (#203)
+/deploy/.auth/
