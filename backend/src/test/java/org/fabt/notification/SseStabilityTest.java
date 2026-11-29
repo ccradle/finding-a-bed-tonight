@@ -147,4 +147,52 @@ class SseStabilityTest extends BaseIntegrationTest {
                 .as("after live callback fires, the entry is gone")
                 .isNull();
     }
+
+    // ------------------------------------------------------------------
+    // Issue #219 — a disconnected SSE client is routine: complete() (not
+    // completeWithError, which dispatches the exception into the error advice),
+    // no WARN/ERROR line, emitter evicted, failure counter incremented.
+    // ------------------------------------------------------------------
+    @Test
+    @DisplayName("#219: heartbeat to a disconnected client completes the emitter quietly (no ERROR, no completeWithError)")
+    @SuppressWarnings("unchecked")
+    void heartbeatToDisconnectedClient_isQuiet() throws Exception {
+        ch.qos.logback.classic.Logger svcLogger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(NotificationService.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> captured =
+                new ch.qos.logback.core.read.ListAppender<>();
+        captured.start();
+        svcLogger.addAppender(captured);
+        SseEmitter dead = org.mockito.Mockito.mock(SseEmitter.class);
+        org.mockito.Mockito.doThrow(new org.springframework.web.context.request.async.AsyncRequestNotUsableException(
+                        "ServletResponse failed to flushBuffer: Broken pipe"))
+                .when(dead).send(org.mockito.ArgumentMatchers.any(SseEmitter.SseEventBuilder.class));
+        UUID userId = UUID.randomUUID();
+        Map<UUID, NotificationService.EmitterEntry> emitters =
+                (Map<UUID, NotificationService.EmitterEntry>) ReflectionTestUtils.getField(notificationService, "emitters");
+        java.util.concurrent.atomic.AtomicInteger active =
+                (java.util.concurrent.atomic.AtomicInteger) ReflectionTestUtils.getField(notificationService, "activeConnections");
+        emitters.put(userId, new NotificationService.EmitterEntry(dead, userId, authHelper.getTestTenantId(),
+                new String[]{"OUTREACH_WORKER"}, false));
+        active.incrementAndGet();
+        double failuresBefore = meterRegistry.find("sse.send.failures.total").counters().stream()
+                .mapToDouble(io.micrometer.core.instrument.Counter::count).sum();
+        try {
+            notificationService.sendHeartbeat();
+
+            assertThat(emitters).doesNotContainKey(userId);
+            org.mockito.Mockito.verify(dead).complete();
+            org.mockito.Mockito.verify(dead, org.mockito.Mockito.never()).completeWithError(org.mockito.ArgumentMatchers.any());
+            double failuresAfter = meterRegistry.find("sse.send.failures.total").counters().stream()
+                    .mapToDouble(io.micrometer.core.instrument.Counter::count).sum();
+            assertThat(failuresAfter).isGreaterThan(failuresBefore);
+            assertThat(captured.list.stream().filter(e -> e.getLevel().isGreaterOrEqual(ch.qos.logback.classic.Level.WARN)).toList())
+                    .as("a client going away must not log at WARN or ERROR")
+                    .isEmpty();
+            assertThat(captured.list.stream().anyMatch(e -> e.getFormattedMessage().contains("client disconnected")))
+                    .as("the INFO line names the cause").isTrue();
+        } finally {
+            svcLogger.detachAppender(captured);
+        }
+    }
 }

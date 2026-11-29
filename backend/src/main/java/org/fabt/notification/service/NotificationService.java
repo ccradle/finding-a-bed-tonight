@@ -248,12 +248,17 @@ public class NotificationService {
                         .data("{}"));
             } catch (IOException e) {
                 sseSendFailures().increment();
-                log.warn("Heartbeat failed for user {}: {} — removing emitter", userId, e.getClass().getSimpleName());
+                // A failed write means the client is gone (AsyncRequestNotUsableException / broken
+                // pipe). That is routine, not a fault: INFO, and complete() rather than
+                // completeWithError() so Spring does not dispatch the exception back through the
+                // DispatcherServlet into the error advice (issue #219).
+                log.info("Heartbeat write failed for user {}: {} — client disconnected, removing emitter",
+                        userId, e.getClass().getSimpleName());
                 // Remove from map FIRST to prevent onError callback race (Design D1)
                 if (emitters.remove(userId) != null) {
                     activeConnections.decrementAndGet();
                 }
-                try { entry.emitter().completeWithError(e); } catch (Exception ignored) { /* already completed */ }
+                try { entry.emitter().complete(); } catch (Exception ignored) { /* already completed */ }
             } catch (IllegalStateException e) {
                 sseSendFailures().increment();
                 log.warn("Heartbeat skipped for user {} (emitter already completed): {}", userId, e.getMessage());
@@ -503,12 +508,14 @@ public class NotificationService {
                 eventsSentCounter(eventType).increment();
             } catch (IOException e) {
                 sseSendFailures().increment();
-                log.warn("SSE event send failed for user {}: {} — removing emitter", entry.userId(), e.getClass().getSimpleName());
+                // Client gone mid-event: routine (see sendHeartbeat), complete() not completeWithError() (#219).
+                log.info("SSE event write failed for user {}: {} — client disconnected, removing emitter",
+                        entry.userId(), e.getClass().getSimpleName());
                 // Remove from map FIRST to prevent onError callback race (Design D1)
                 if (emitters.remove(entry.userId()) != null) {
                     activeConnections.decrementAndGet();
                 }
-                try { entry.emitter().completeWithError(e); } catch (Exception ignored) { /* already completed */ }
+                try { entry.emitter().complete(); } catch (Exception ignored) { /* already completed */ }
             } catch (IllegalStateException e) {
                 sseSendFailures().increment();
                 log.warn("SSE event skipped for user {} (emitter already completed): {}", entry.userId(), e.getMessage());
