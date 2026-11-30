@@ -12,7 +12,7 @@ Client ──► Cloudflare ──► host nginx ──► fabt-frontend-nginx �
 1. Client sends `Authorization: Bearer <token>`. The JWT payload contains `tenantId`
    (a UUID), signed with the per-tenant key identified by the `kid` header claim
    (Phase A4 enhancement).
-2. `fabt-frontend-nginx` (`infra/docker/nginx.conf`) strips any client-supplied tenant
+2. `fabt-frontend-nginx` (`infra/docker/nginx.conf.template`) strips any client-supplied tenant
    headers (`X-FABT-Tenant-Id`, `X-Scope-OrgID`, `X-Tenant-Id`) before forwarding to
    the backend. This prevents injection of a forged tenant identity.
 3. `JwtAuthenticationFilter` validates the JWT signature, extracts `claims.tenantId()`,
@@ -60,7 +60,7 @@ non-regulated data.
 
 ## Related files
 
-- `infra/docker/nginx.conf` — proxy locations with header-stripping directives
+- `infra/docker/nginx.conf.template` — proxy locations with header-stripping directives
 - `backend/src/main/java/org/fabt/shared/security/JwtAuthenticationFilter.java` — tenant binding from JWT
 - `backend/src/main/java/org/fabt/shared/web/TenantContext.java` — ScopedValue binding
 - `e2e/playwright/tests/nginx-tenant-header-stripping.spec.ts` — integration test (nginx-mode only)

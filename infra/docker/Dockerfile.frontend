@@ -21,13 +21,36 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-FROM nginx:alpine AS runtime
+# Pinned (edge-identity-and-rate-limits): limit_req_dry_run needs 1.17.1+,
+# $limit_req_status 1.17.6+, the templates/envsubst entrypoint 1.19+. Bump
+# deliberately; this is the version prod ran on 2026-11-29.
+FROM nginx:1.31.10-alpine AS runtime
 
 # Copy built assets
 COPY --from=build /app/dist /usr/share/nginx/html
 
-# Nginx config for SPA routing + rate limiting
-COPY infra/docker/nginx.conf /etc/nginx/conf.d/default.conf
-COPY infra/docker/00-rate-limit.conf /etc/nginx/conf.d/00-rate-limit.conf
+# Both nginx files are templates rendered by the image entrypoint
+# (/docker-entrypoint.d/20-envsubst-on-templates.sh) into /etc/nginx/conf.d/
+# at container start. Only FABT_NGINX_* variables are substituted, so the
+# nginx variables ($uri, $host, $binary_remote_addr, named captures) in the
+# templates are never touched by a stray environment variable.
+COPY infra/docker/00-rate-limit.conf.template /etc/nginx/templates/00-rate-limit.conf.template
+COPY infra/docker/nginx.conf.template /etc/nginx/templates/default.conf.template
+ENV NGINX_ENVSUBST_FILTER=^FABT_NGINX_
+
+# Image defaults. envsubst has no default syntax, so an unset variable would
+# render an empty directive and fail nginx -t; these ENV lines are the
+# defaults and compose overrides them. The trusted CIDR defaults to loopback
+# (fail closed: trust no proxy). Rates/bursts are the design D7 initial
+# numbers; dry-run ON means every zone observes only until the operator flips
+# it by env and recreates the container. See infra/docker/00-rate-limit.conf.template.
+ENV FABT_NGINX_TRUSTED_PROXY_CIDR=127.0.0.1 \
+    FABT_NGINX_LIMIT_REQ_DRY_RUN=on \
+    FABT_NGINX_RATE_API_USER=10r/s   FABT_NGINX_BURST_API_USER=60 \
+    FABT_NGINX_RATE_API_ANON=5r/s    FABT_NGINX_BURST_API_ANON=30 \
+    FABT_NGINX_RATE_API_ADDR=30r/s   FABT_NGINX_BURST_API_ADDR=200 \
+    FABT_NGINX_RATE_AUTH_IP=30r/m    FABT_NGINX_BURST_AUTH_IP=10 \
+    FABT_NGINX_RATE_PUBLIC_API=60r/m FABT_NGINX_BURST_PUBLIC_API=20 \
+    FABT_NGINX_RATE_API_GLOBAL=200r/s FABT_NGINX_BURST_API_GLOBAL=400
 
 EXPOSE 80

@@ -199,6 +199,21 @@ until docker compose exec -T postgres pg_isready -U fabt -q 2>/dev/null; do
     fi
     sleep 1
 done
+
+# edge-identity-and-rate-limits: trusted proxy CIDR for container nginx and for
+# Tomcat's remote-ip valve. In --nginx mode the laptop's requests reach the
+# proxy from the compose network gateway, so trust that network's subnet (read
+# live; Docker assigns it when the network is created). In Vite mode there is no
+# proxy in front of the backend, so trust nothing (TEST-NET-1 matches no peer).
+if [[ "$NGINX_MODE" == true ]]; then
+    _pg_cid="$(docker compose ps -q postgres | head -1)"
+    _net="$(docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$_pg_cid" 2>/dev/null)"
+    export FABT_NGINX_TRUSTED_PROXY_CIDR="$(docker network inspect "$_net" --format '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null)"
+    export FABT_NGINX_TRUSTED_PROXY_CIDR="${FABT_NGINX_TRUSTED_PROXY_CIDR:-127.0.0.1}"
+    export FABT_TRUSTED_PROXY_CIDR="$FABT_NGINX_TRUSTED_PROXY_CIDR"
+else
+    export FABT_TRUSTED_PROXY_CIDR="${FABT_TRUSTED_PROXY_CIDR:-192.0.2.0/24}"
+fi
 log "PostgreSQL ready."
 
 # --- Step 3: Build + start backend ---
@@ -327,23 +342,26 @@ if [[ "$BACKEND_ONLY" == false ]]; then
         fi
 
         if [[ "$NO_BUILD" == false ]]; then
-            log "Building frontend for nginx mode..."
-            cd frontend
-            npm install --silent 2>/dev/null
-            npm run build > ../logs/frontend-build.log 2>&1
-            cd ..
-            log "Frontend built."
+            # edge-identity-and-rate-limits: the dev proxy is the SAME image as prod
+            # (infra/docker/Dockerfile.frontend); the npm build runs inside the image
+            # build and both nginx files are templates rendered from FABT_NGINX_* env
+            # (exported above, after the compose network existed).
+            log "Building frontend image for nginx mode (npm build runs inside the image)..."
+            docker compose -f docker-compose.yml -f docker-compose.dev-nginx.yml                 --profile nginx build frontend-nginx > logs/frontend-build.log 2>&1 || {
+                err "Frontend image build failed. See logs/frontend-build.log"
+                exit 1
+            }
+            log "Frontend image built."
         else
-            log "Skipping frontend build (--no-build)"
-            if [[ ! -d frontend/dist ]]; then
-                err "frontend/dist does not exist. Run without --no-build first."
+            log "Skipping frontend image build (--no-build)"
+            if ! docker image inspect fabt-frontend:dev > /dev/null 2>&1; then
+                err "fabt-frontend:dev image does not exist. Run without --no-build first."
                 exit 1
             fi
         fi
 
-        log "Starting frontend via nginx on http://localhost:8081 ..."
-        docker compose -f docker-compose.yml -f docker-compose.dev-nginx.yml \
-            --profile nginx up -d frontend-nginx > /dev/null 2>&1
+        log "Starting frontend via nginx on http://localhost:8081 (trusted proxy CIDR: $FABT_NGINX_TRUSTED_PROXY_CIDR) ..."
+        docker compose -f docker-compose.yml -f docker-compose.dev-nginx.yml             --profile nginx up -d --no-build frontend-nginx > /dev/null 2>&1
 
         RETRIES=15
         until curl -sf http://localhost:8081 >/dev/null 2>&1; do

@@ -416,6 +416,41 @@ else
     fi
 fi
 
+# Step 8.2 (cont.): the frontend service carries FABT_NGINX_* too
+# (edge-identity-and-rate-limits). Same drift check against the frontend
+# container: a key declared in the overlay must reach the running container.
+FRONTEND_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-frontend" --format '{{.Names}}' | head -1)"
+if [[ -z "$FRONTEND_CONTAINER" ]]; then
+    fail "ENV_PASSTHROUGH_NO_FRONTEND" "Could not find rehearsal frontend container"
+else
+    REHEARSAL_FRONTEND_KEYS=$(awk '
+        /^  frontend:/ {in_fe=1; next}
+        in_fe && /^  [a-z]/ {in_fe=0; in_env=0}
+        in_fe && /^    environment:/ {in_env=1; next}
+        in_fe && in_env && /^    [a-z]/ {in_env=0}
+        in_env && /^      FABT_[A-Z_]+:/ {match($0, /FABT_[A-Z_]+/); print substr($0, RSTART, RLENGTH)}
+    ' "$REPO_ROOT/deploy/rehearsal-prod-overlay.yml" | sort -u)
+    if [[ -z "$REHEARSAL_FRONTEND_KEYS" ]]; then
+        fail "ENV_PASSTHROUGH_PARSE_FRONTEND" "Could not extract FABT_* keys from rehearsal-prod-overlay.yml frontend env block"
+    else
+        log "  Asserting $(echo "$REHEARSAL_FRONTEND_KEYS" | wc -l | tr -d ' ') FABT_NGINX_* vars reach the frontend container..."
+        FRONTEND_ENV=$(docker exec "$FRONTEND_CONTAINER" env 2>>"$LOG" | grep '^FABT_' | sort)
+        echo "$FRONTEND_ENV" > "$ARTIFACT_DIR/frontend-container-env.txt"
+        MISSING_FE=""
+        while IFS= read -r key; do
+            [[ -z "$key" ]] && continue
+            if ! echo "$FRONTEND_ENV" | grep -q "^${key}="; then
+                MISSING_FE="${MISSING_FE}${key} "
+            fi
+        done <<< "$REHEARSAL_FRONTEND_KEYS"
+        if [[ -n "$MISSING_FE" ]]; then
+            fail "ENV_PASSTHROUGH_MISSING_FRONTEND"                 "Vars in rehearsal compose frontend env block but absent from the frontend container: $MISSING_FE"
+        else
+            ok "All FABT_NGINX_* env vars from rehearsal compose reach the frontend container"
+        fi
+    fi
+fi
+
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
 # ── Step 8.5: Load dev seed data (mirrors dev-start.sh behavior) ─────────────
