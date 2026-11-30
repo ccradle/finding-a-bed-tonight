@@ -219,7 +219,7 @@ const FORBIDDEN_CSP_TOKENS = [
 ];
 
 test.describe('Platform-operator UI — CSP header', () => {
-  // The CSP header is added by nginx (infra/docker/nginx.conf), not by the
+  // The CSP header is added by nginx (infra/docker/nginx.conf.template), not by the
   // SPA. Against the bare Vite dev server (:5173, the default chromium and
   // platform projects, and CI today) it is absent by construction, so these
   // assertions only mean something behind nginx (#225 bucket D).

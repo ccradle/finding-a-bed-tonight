@@ -33,14 +33,16 @@ class ContactInfoControllerEmptyPlatformTest extends BaseIntegrationTest {
     @Test
     @DisplayName("Empty platform config — platform.email is empty string, tenant=null")
     void emptyPlatformConfigReturnsEmptyEmail() {
-        // M1-Riley-r2 (warroom round 2): set X-Real-IP to a unique private
+        // M1-Riley-r2 (warroom round 2): set X-Forwarded-For to a unique private
         // address so this test gets its own bucket4j cache key, isolated from
         // any cross-test-class drain. The YAML filter cache-key expression
-        // reads X-Real-IP first; using a different IP than the default
+        // keys on getRemoteAddr(), which Tomcat's RemoteIpValve rewrites from
+        // X-Forwarded-For when the peer is trusted (the test profile trusts
+        // loopback; edge-identity-and-rate-limits); a different IP than the default
         // 127.0.0.1 used by ContactInfoControllerTest.rateLimitOnBurst gives
         // this test a fresh budget regardless of test class ordering.
         HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Real-IP", "127.0.0.42");
+        headers.set("X-Forwarded-For", "127.0.0.42");
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 "/api/v1/public/contact-info",
                 HttpMethod.GET,

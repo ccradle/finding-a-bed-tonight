@@ -60,6 +60,10 @@ services:
       # block. v0.57.0 deploy aborted because this mapping was missing in prod;
       # rehearsal now enforces parity via Step 8.7 env-passthrough assertion.
       FABT_PLATFORM_CONTACT_EMAIL: ${FABT_PLATFORM_CONTACT_EMAIL}
+      # edge-identity-and-rate-limits: Tomcat remote-ip valve trusts only this CIDR
+      # (the compose subnet the frontend container forwards from). Never empty: an
+      # empty value means "trust all proxies" in Spring Boot.
+      FABT_TRUSTED_PROXY_CIDR: ${FABT_TRUSTED_PROXY_CIDR:?set FABT_TRUSTED_PROXY_CIDR in .env.rehearsal}
     depends_on:
       postgres:
         condition: service_healthy
@@ -81,14 +85,34 @@ services:
     container_name: fabt-rehearsal-frontend
     ports:
       - "18081:80"
-    volumes:
-      # Prod bakes in 00-rate-limit.conf (10r/m on /api/v1/version). On prod
-      # Cloudflare caches that endpoint so the rate limit is never hit.
-      # In rehearsal there is no CDN — the 15-test smoke suite exhausts the
-      # burst=5 allowance mid-run and returns 429, which prevents appVersion
-      # from loading and breaks the footer tenant-name assertions.
-      # Override with the dev conf (100r/m) so smoke can run without throttling.
-      - ./infra/docker/00-rate-limit-dev.conf:/etc/nginx/conf.d/00-rate-limit.conf:ro
+    # edge-identity-and-rate-limits: no bind mounts over /etc/nginx/conf.d —
+    # both nginx files are templates rendered at start from FABT_NGINX_* env
+    # (image ENV holds the defaults). The rehearsal differs from prod only by
+    # environment: dry-run OFF so Step 8.12 observes real 429s, and the trusted
+    # proxy CIDR is the pinned rehearsal subnet below. `:?` makes compose refuse
+    # to start when the CIDR is missing instead of rendering an empty directive.
+    environment:
+      FABT_NGINX_TRUSTED_PROXY_CIDR: ${FABT_NGINX_TRUSTED_PROXY_CIDR:?set FABT_NGINX_TRUSTED_PROXY_CIDR in .env.rehearsal}
+      FABT_NGINX_LIMIT_REQ_DRY_RUN: ${FABT_NGINX_LIMIT_REQ_DRY_RUN:-off}
+      FABT_NGINX_RATE_API_USER: ${FABT_NGINX_RATE_API_USER:-10r/s}
+      FABT_NGINX_BURST_API_USER: ${FABT_NGINX_BURST_API_USER:-60}
+      FABT_NGINX_RATE_API_ANON: ${FABT_NGINX_RATE_API_ANON:-5r/s}
+      FABT_NGINX_BURST_API_ANON: ${FABT_NGINX_BURST_API_ANON:-30}
+      FABT_NGINX_RATE_API_ADDR: ${FABT_NGINX_RATE_API_ADDR:-30r/s}
+      FABT_NGINX_BURST_API_ADDR: ${FABT_NGINX_BURST_API_ADDR:-200}
+      FABT_NGINX_RATE_AUTH_IP: ${FABT_NGINX_RATE_AUTH_IP:-30r/m}
+      FABT_NGINX_BURST_AUTH_IP: ${FABT_NGINX_BURST_AUTH_IP:-10}
+      FABT_NGINX_RATE_PUBLIC_API: ${FABT_NGINX_RATE_PUBLIC_API:-60r/m}
+      FABT_NGINX_BURST_PUBLIC_API: ${FABT_NGINX_BURST_PUBLIC_API:-20}
+      FABT_NGINX_RATE_API_GLOBAL: ${FABT_NGINX_RATE_API_GLOBAL:-200r/s}
+      FABT_NGINX_BURST_API_GLOBAL: ${FABT_NGINX_BURST_API_GLOBAL:-400}
+    # ONLY the default network. Step 8.12 attaches the rehearsal-only `untrusted`
+    # network (defined below) with `docker network connect` for one probe and
+    # detaches it again: a container that is permanently on two networks gets its
+    # published port routed in via whichever gateway Docker picks, and the drill's
+    # forged-header scenarios depend on the laptop arriving from the trusted one.
+    networks:
+      - default
     depends_on:
       backend:
         condition: service_healthy
@@ -131,3 +155,16 @@ services:
       - "18025:8025"   # HTTP UI + API
     profiles:
       - alerting
+
+# edge-identity-and-rate-limits: pinned subnet so .env.rehearsal can hard-code
+# FABT_NGINX_TRUSTED_PROXY_CIDR / FABT_TRUSTED_PROXY_CIDR (172.28.0.0/24). The
+# untrusted-peer probe in Step 8.12 creates its own throwaway network
+# (fabt-rehearsal_untrusted, 172.29.0.0/24) with `docker network create` for the
+# duration of one request; compose would not create an unreferenced network anyway.
+# Prod pins its subnet in ~/fabt-secrets/docker-compose.prod.yml (design Q6).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+          gateway: 172.28.0.1

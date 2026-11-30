@@ -28,3 +28,13 @@ fabt:
     transport: spring
   jwt:
     secret: test-secret-for-integration-tests-only
+
+# edge-identity-and-rate-limits: the integration test client (TestRestTemplate) is
+# always loopback. Trusting loopback as an internal proxy lets a test simulate
+# distinct client addresses with X-Forwarded-For, which is how per-IP buckets and
+# audit client_ip are exercised. The negative case (forged header from an
+# untrusted peer) runs in its own context with a non-matching CIDR.
+server:
+  tomcat:
+    remoteip:
+      internal-proxies: 127.0.0.0/8, ::1/128

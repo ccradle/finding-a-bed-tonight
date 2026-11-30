@@ -1,0 +1,45 @@
+# deploy/systemd/fabt-cloudflare-ranges.service
+#
+# Oneshot that runs scripts/ops/refresh-cloudflare-ranges.sh: regenerates the
+# host nginx realip include from Cloudflare's published ranges (validated with
+# nginx -t against a temp main conf before install) and reconciles the ufw
+# allow set for 80,443 incrementally. Triggered weekly by
+# fabt-cloudflare-ranges.timer; OnFailure= posts to ntfy via
+# fabt-cloudflare-ranges-failed.service so a stale or refused list is seen.
+# OpenSpec: edge-identity-and-rate-limits (design D2, D4).
+#
+# Install (as root):
+#   install -m 755 scripts/ops/refresh-cloudflare-ranges.sh /opt/fabt/refresh-cloudflare-ranges.sh
+#   cp deploy/systemd/fabt-cloudflare-ranges.service deploy/systemd/fabt-cloudflare-ranges.timer \
+#      deploy/systemd/fabt-cloudflare-ranges-failed.service /etc/systemd/system/
+#   install -m 640 -o root -g root deploy/systemd/fabt-cloudflare-ranges.env.example /etc/fabt/cloudflare-ranges.env
+#   vim /etc/fabt/cloudflare-ranges.env       # ntfy URL + topic; never commit a populated copy
+#   systemctl daemon-reload
+#   systemctl enable --now fabt-cloudflare-ranges.timer
+#   systemctl start fabt-cloudflare-ranges.service    # first run now; check journalctl -u fabt-cloudflare-ranges
+#
+# Verify:
+#   systemctl list-timers fabt-cloudflare-ranges.timer
+#   head -3 /etc/nginx/conf.d/cloudflare-realip.conf   # fetched date + range count
+#   ufw status | grep -c cloudflare-ranges
+
+[Unit]
+Description=FABT: refresh Cloudflare IP ranges (nginx realip include + ufw allow set)
+Documentation=file:/opt/fabt/docs/runbook.md
+After=network-online.target nginx.service
+Wants=network-online.target
+OnFailure=fabt-cloudflare-ranges-failed.service
+
+[Service]
+Type=oneshot
+# Root: writes /etc/nginx/conf.d, reloads nginx, edits ufw rules.
+User=root
+EnvironmentFile=-/etc/fabt/cloudflare-ranges.env
+ExecStart=/opt/fabt/refresh-cloudflare-ranges.sh
+StandardOutput=journal
+StandardError=journal
+# Hardening consistent with the other FABT units; the script needs the network,
+# /etc/nginx/conf.d, /var/lib/fabt and the ufw/nginx binaries.
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectHome=yes

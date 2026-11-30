@@ -103,3 +103,6 @@ logs/
 # real session credentials). Reports go to docs/security/ explicitly.
 zap-wrk/cross-tenant-plan.yaml
 zap-wrk/*.bak
+
+# edge-identity-and-rate-limits: generated host nginx includes are never committed
+infra/host-nginx/*.generated

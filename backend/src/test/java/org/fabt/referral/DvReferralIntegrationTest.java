@@ -870,7 +870,8 @@ class DvReferralIntegrationTest extends BaseIntegrationTest {
         HttpClient httpClient = HttpClient.newHttpClient();
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port
-                        + "/api/v1/notifications/stream?token=" + jwt))
+                        + "/api/v1/notifications/stream"))
+                .header("Authorization", "Bearer " + jwt)
                 .header("Accept", "text/event-stream")
                 .GET()
                 .build();
