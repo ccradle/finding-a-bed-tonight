@@ -838,7 +838,7 @@ These map to `fabt.webhook.connect-timeout-seconds` and `fabt.webhook.read-timeo
 ## SSE Notifications
 
 ### Architecture
-- Endpoint: `GET /api/v1/notifications/stream?token=<jwt>` (Server-Sent Events)
+- Endpoint: `GET /api/v1/notifications/stream` with `Authorization: Bearer <jwt>` (Server-Sent Events; the `?token=` form was removed)
 - One `SseEmitter` per authenticated user, stored in `ConcurrentHashMap<UUID, SseEmitter>`
 - Virtual threads handle long-lived connections — no thread pool sizing concern
 - Keepalive: SSE comment sent every 30 seconds to prevent proxy/LB idle timeout

@@ -34,11 +34,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Buckets are stored in a Caffeine cache (max 10,000 IPs, 10 min TTL) to prevent
  * unbounded memory growth from IP rotation attacks.
  *
- * Client IP resolution: trusts X-Real-IP header (set by nginx from CF-Connecting-IP
- * in production, from $remote_addr in local dev). Falls back to getRemoteAddr() if
- * header absent. This is safe because:
- * - Production: iptables restricts 80/443 to Cloudflare IPs only — no direct access
- * - Local dev: no proxy, getRemoteAddr() is the real client IP
+ * Client IP resolution: {@link ClientIpResolver#resolve}, i.e. getRemoteAddr() as
+ * rewritten by Tomcat's RemoteIpValve from the container nginx's single-address
+ * X-Forwarded-For (trusted peers only: FABT_TRUSTED_PROXY_CIDR). No header is read
+ * here. (Before edge-identity-and-rate-limits this filter trusted X-Real-IP on the
+ * assumption that iptables admitted only Cloudflare; on the live host that rule set
+ * was shadowed by ufw and the header carried a Cloudflare edge address anyway.)
  */
 @Component
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
@@ -86,8 +87,9 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Resolve client IP: trust X-Real-IP (set by nginx), fall back to remote addr
-        String clientIp = resolveClientIp(request);
+        // Client IP = getRemoteAddr(), rewritten by Tomcat's RemoteIpValve from the
+        // container nginx's single-address X-Forwarded-For (edge-identity-and-rate-limits).
+        String clientIp = ClientIpResolver.resolve(request);
 
         // Atomic rate limit check — consumes 1 token per request bearing X-API-Key.
         // Both valid and invalid keys consume tokens. This is intentional:
@@ -149,23 +151,6 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         } else {
             filterChain.doFilter(request, response);
         }
-    }
-
-    /**
-     * Resolve client IP from trusted proxy headers.
-     * Production (Cloudflare → nginx): nginx sets X-Real-IP from CF-Connecting-IP.
-     * Local dev (no proxy): falls back to getRemoteAddr().
-     */
-    // TODO(F23): delegate to ClientIpResolver.resolve() when the broader
-    // bucket4j sweep lands. Identical semantics today; the sweep folds
-    // this private copy into the shared utility used by §6.b filters and
-    // metrics. See openspec/changes/platform-admin-split-and-access-log/design.md F23.
-    private String resolveClientIp(HttpServletRequest request) {
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) {
-            return realIp.trim();
-        }
-        return request.getRemoteAddr();
     }
 
     /** Clear all rate limit buckets. Used by tests to reset state between test methods. */

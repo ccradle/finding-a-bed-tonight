@@ -137,7 +137,7 @@ Table "audit_events" {
   "target_user_id" uuid
   "action" "character varying(50)" [not null]
   "details" jsonb
-  "ip_address" "character varying(45)"
+  "ip_address" "character varying(45)" [note: 'Client address as seen by the backend (getRemoteAddr after Tomcat RemoteIpValve). Rows written before the edge-identity-and-rate-limits deploy hold a Cloudflare edge address, not the client: host nginx had no realip config. See docs/security/ingress-tenant-binding.md, Client address provenance.']
   "tenant_id" uuid [note: 'Tenant isolation (cross-tenant-isolation-audit Phase 2.12). Set by AuditEventService.onAuditEvent from TenantContext on INSERT. Queries filter on tenant_id via AuditEventRepository.findByTargetUserIdAndTenantId.']
   "prev_hash" bytea [note: '''Phase G-1 hash chain: 32-byte SHA-256 of the immediately-preceding row in this tenant\'s chain (pulled from tenant_audit_chain_head.last_hash at INSERT time). First row in a tenant\'s chain picks up the 32-byte zero sentinel. NULL for pre-V85 historical rows and for orphan audits under SYSTEM_TENANT_ID.''']
   "row_hash" bytea [note: 'Phase G-1 hash chain: 32-byte SHA-256(prev_hash || canonical_json(row)) stored on the row itself. Verifier (G-2) re-computes on read and alerts on drift. NULL for pre-V85 historical rows and for orphan audits under SYSTEM_TENANT_ID.']

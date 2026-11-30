@@ -38,7 +38,6 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final ApiKeyAuthenticationFilter apiKeyAuthenticationFilter;
-    private final SseTokenFilter sseTokenFilter;
     private final PasswordChangeRequiredFilter passwordChangeRequiredFilter;
 
     /**
@@ -52,11 +51,9 @@ public class SecurityConfig {
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
                           ApiKeyAuthenticationFilter apiKeyAuthenticationFilter,
-                          SseTokenFilter sseTokenFilter,
                           PasswordChangeRequiredFilter passwordChangeRequiredFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.apiKeyAuthenticationFilter = apiKeyAuthenticationFilter;
-        this.sseTokenFilter = sseTokenFilter;
         this.passwordChangeRequiredFilter = passwordChangeRequiredFilter;
     }
 
@@ -293,8 +290,7 @@ public class SecurityConfig {
                                     "{\"error\":\"access_denied\",\"message\":\"Insufficient permissions\",\"status\":403}");
                         }))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(sseTokenFilter, JwtAuthenticationFilter.class)
-                .addFilterAfter(passwordChangeRequiredFilter, SseTokenFilter.class)
+                .addFilterAfter(passwordChangeRequiredFilter, JwtAuthenticationFilter.class)
                 .addFilterAfter(apiKeyAuthenticationFilter, PasswordChangeRequiredFilter.class);
 
         return http.build();

@@ -1275,7 +1275,7 @@ The read timeout is enforced via `JdkClientHttpRequestFactory.setReadTimeout()` 
 |---|---|---|---|
 | `GET` | `/api/v1/notifications` | Any authenticated | List notifications for authenticated user. Supports `?unread=true` filter. Ordered by `created_at DESC` |
 | `GET` | `/api/v1/notifications/count` | Any authenticated | Returns `{"unread": N}` — used by the header bell badge |
-| `GET` | `/api/v1/notifications/stream?token=<jwt>` | Any authenticated | Server-Sent Events stream. Token passed as query parameter (EventSource API does not support Authorization header). Events: `dv-referral.responded`, `dv-referral.requested`, `availability.updated`, `surge.activated`. 5-minute timeout, client auto-reconnects |
+| `GET` | `/api/v1/notifications/stream` | Any authenticated | Server-Sent Events stream. Bearer token in the Authorization header (fetchEventSource); the `?token=` query form was removed in edge-identity-and-rate-limits (EventSource API does not support Authorization header). Events: `dv-referral.responded`, `dv-referral.requested`, `availability.updated`, `surge.activated`. 5-minute timeout, client auto-reconnects |
 | `PATCH` | `/api/v1/notifications/{id}/read` | Any authenticated | Mark notification as read (204, idempotent) |
 | `PATCH` | `/api/v1/notifications/{id}/acted` | Any authenticated | Mark notification as acted (204). Required for CRITICAL severity notifications |
 | `POST` | `/api/v1/notifications/read-all` | Any authenticated | Mark all notifications as read (204). Excludes CRITICAL severity — those require explicit acknowledgement |
@@ -1813,7 +1813,7 @@ finding-a-bed-tonight/
 
 ### Completed: SSE Notifications
 
-- [x] SSE endpoint: `GET /api/v1/notifications/stream?token=<jwt>` (SseEmitter, 5-min timeout, auto-reconnect)
+- [x] SSE endpoint: `GET /api/v1/notifications/stream` (Authorization header) (SseEmitter, 5-min timeout, auto-reconnect)
 - [x] `NotificationService`: ConcurrentHashMap per-user emitters, domain event listener, tenant-scoped filtering
 - [x] `SseTokenFilter`: JWT extraction from query parameter (EventSource API limitation)
 - [x] Event types: `dv-referral.responded` (outreach workers), `dv-referral.requested` (DV coordinators), `availability.updated` (all users in tenant)
