@@ -335,7 +335,11 @@ test.describe('§2.11 DV-policy tenant footer link is mailto', () => {
     // mailto target is the DV tenant's own email — survivors' messages
     // route to the coordinator's mailbox, not the cross-tenant platform
     // contact.
-    expect(await primary.getAttribute('href')).toBe('mailto:dv-team@findabed.test');
+    // #225: the footer first renders the GitHub chooser and switches to
+    // mailto once contact-info resolves; a one-shot getAttribute read the
+    // pre-resolution href on loaded CI workers (passed on retry in 2 of 2
+    // main runs). Web-first assertion retries until it settles.
+    await expect(primary).toHaveAttribute('href', 'mailto:dv-team@findabed.test');
     // DV-routed primary intentionally omits target/rel — mailto: handlers
     // don't open browser tabs and noopener doesn't apply.
     expect(await primary.getAttribute('target')).toBeNull();

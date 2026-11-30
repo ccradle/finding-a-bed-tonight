@@ -256,9 +256,9 @@ jobs:
         # flag the entire platform-* test family (~39 tests) fails on a
         # missing `[data-testid="platform-login-submit"]` selector. This
         # was discovered during slice 4 §14 CI triage as a v0.54.0-era
-        # CI infra bug — main has been silently failing the same tests
-        # since v0.54 because the workflow has continue-on-error set on
-        # the Playwright step (line 257).
+        # CI infra bug — main silently failed the same tests from v0.54
+        # until #225 (2026-11-29), when the Playwright steps lost their
+        # continue-on-error and started gating.
         env:
           VITE_PLATFORM_UI_ENABLED: 'true'
         run: npm run dev > ../logs/frontend.log 2>&1 &
@@ -276,10 +276,11 @@ jobs:
           exit 1
 
       # --- Karate API Tests ---
+      # Gates the build (#225). Karate has been 95/95 on every run inspected on
+      # 2026-11-29; the flag it carried since 2026-03-21 was never needed.
       - name: Run Karate API tests
         working-directory: e2e/karate
         run: mvn test -Dtest="KarateRunnerTest" --batch-mode --no-transfer-progress
-        continue-on-error: true
 
       - name: Upload Karate report
         if: always()
@@ -297,19 +298,18 @@ jobs:
       # platform users whose TOTP codes have a 90 s replay window, so they run
       # as their own project on one worker; everything else keeps 3 workers.
       # Screenshot-capture specs are excluded by the config (CAPTURE=1 opts in).
-      # continue-on-error stays until the chronic failures are cleared and
-      # three consecutive runs are green; then it is removed so this step gates.
+      # These steps GATE the build. From 2026-03-21 to 2026-11-29 they carried
+      # continue-on-error and 27 tests failed every attempt while the job stayed
+      # green (#225). Do not put the flag back: fix or quarantine with an issue.
       - name: Run Playwright tests (chromium)
         working-directory: e2e/playwright
         run: npx playwright test --project=chromium
-        continue-on-error: true
 
       - name: Run Playwright tests (platform, single worker)
         working-directory: e2e/playwright
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/platform
         run: npx playwright test --project=platform --workers=1
-        continue-on-error: true
 
       - name: Upload Playwright report
         if: always()

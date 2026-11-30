@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### CI
+
+- **The Playwright E2E steps now gate the build (#225).** Since the pipeline was created on 2026-03-21 they ran with `continue-on-error`, and 27 tests failed every attempt on `main` while the job reported green. After the triage and fixes in #226 (platform specs on one worker, screenshot captures opt-in, stale selectors, isolated test users and shelters, CSP tests skipped off-nginx, two dark-mode contrast defects) three consecutive runs on `main` were clean, and the flag is removed from both Playwright steps and from the Karate step, which also carried it (and has been 95/95 throughout). The remaining retry-passer (footer mailto href read before contact-info resolved) is fixed with a web-first assertion.
+
 ### Fixed
 
 - **Dark mode: the "reconnecting" connection banner failed WCAG 1.4.3 contrast (1.74:1).** `ConnectionStatusBanner` drew `--color-text` (#e2e8f0 in dark mode) on the amber `--color-warning-mid` fill. New token `--color-warning-mid-text` keeps the text dark on that fill in both themes (9.4:1 dark, 5.6:1 light). Surfaced by the axe scans in CI once the Playwright gate work started (#225).
