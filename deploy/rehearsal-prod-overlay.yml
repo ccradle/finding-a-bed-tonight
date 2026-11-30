@@ -106,13 +106,13 @@ services:
       FABT_NGINX_BURST_PUBLIC_API: ${FABT_NGINX_BURST_PUBLIC_API:-20}
       FABT_NGINX_RATE_API_GLOBAL: ${FABT_NGINX_RATE_API_GLOBAL:-200r/s}
       FABT_NGINX_BURST_API_GLOBAL: ${FABT_NGINX_BURST_API_GLOBAL:-400}
+    # ONLY the default network. Step 8.12 attaches the rehearsal-only `untrusted`
+    # network (defined below) with `docker network connect` for one probe and
+    # detaches it again: a container that is permanently on two networks gets its
+    # published port routed in via whichever gateway Docker picks, and the drill's
+    # forged-header scenarios depend on the laptop arriving from the trusted one.
     networks:
       - default
-      # Second, rehearsal-only network outside the trusted CIDR. Step 8.12 runs a
-      # one-shot curl container on it to prove a forged X-Real-IP from an
-      # untrusted peer is ignored (the laptop and every default-network peer are
-      # inside the trusted subnet, so this is the only way to produce one).
-      - untrusted
     depends_on:
       backend:
         condition: service_healthy
@@ -156,18 +156,15 @@ services:
     profiles:
       - alerting
 
-# edge-identity-and-rate-limits: pinned subnets so .env.rehearsal can hard-code
-# FABT_NGINX_TRUSTED_PROXY_CIDR / FABT_TRUSTED_PROXY_CIDR (172.28.0.0/24) and the
-# untrusted-peer drill has a known second subnet (172.29.0.0/24). Prod pins its
-# own ipam in the operator compose at a down/up window (design Q6).
+# edge-identity-and-rate-limits: pinned subnet so .env.rehearsal can hard-code
+# FABT_NGINX_TRUSTED_PROXY_CIDR / FABT_TRUSTED_PROXY_CIDR (172.28.0.0/24). The
+# untrusted-peer probe in Step 8.12 creates its own throwaway network
+# (fabt-rehearsal_untrusted, 172.29.0.0/24) with `docker network create` for the
+# duration of one request; compose would not create an unreferenced network anyway.
+# Prod pins its subnet in ~/fabt-secrets/docker-compose.prod.yml (design Q6).
 networks:
   default:
     ipam:
       config:
         - subnet: 172.28.0.0/24
           gateway: 172.28.0.1
-  untrusted:
-    ipam:
-      config:
-        - subnet: 172.29.0.0/24
-          gateway: 172.29.0.1
