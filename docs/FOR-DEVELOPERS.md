@@ -704,7 +704,7 @@ The dev stack normally uses Vite's dev server (port 5173) which has a built-in p
 
 **When to use `--nginx` mode:**
 - Before any release — run Playwright through nginx to catch proxy-specific bugs
-- After any change to `infra/docker/nginx.conf` — verify behavior through the real proxy
+- After any change to `infra/docker/nginx.conf.template` or `infra/docker/00-rate-limit.conf.template` — verify behavior through the real proxy
 - When debugging SSE, WebSocket, or streaming behavior
 - When testing security headers (CSP, HSTS) that are set at the nginx layer
 
@@ -713,10 +713,20 @@ The dev stack normally uses Vite's dev server (port 5173) which has a built-in p
 
 **Commands:**
 ```bash
-./dev-start.sh --nginx --observability    # Build frontend, start nginx on :8081
-./dev-start.sh --nginx --no-build         # Restart nginx without rebuilding
+./dev-start.sh --nginx --observability    # Build the frontend IMAGE (npm build runs inside it), start nginx on :8081
+./dev-start.sh --nginx --no-build         # Restart nginx from the existing fabt-frontend:dev image
 npx playwright test --project=nginx       # Run E2E through nginx proxy
 ```
+
+**One image, three environments (edge-identity-and-rate-limits).** Dev, rehearsal and prod all run the image built from `infra/docker/Dockerfile.frontend`. Both nginx files are templates (`infra/docker/*.template`) rendered at container start by the official image's `envsubst` entrypoint from `FABT_NGINX_*` variables; nothing is bind-mounted over `/etc/nginx/conf.d` any more. The variables and their image defaults:
+
+| Variable | Image default | Meaning |
+|---|---|---|
+| `FABT_NGINX_TRUSTED_PROXY_CIDR` | `127.0.0.1` (trust no proxy) | Peers allowed to set the client address via `X-Real-IP`. `dev-start.sh --nginx` reads the live compose subnet; rehearsal pins `172.28.0.0/24`; prod uses its compose subnet. |
+| `FABT_NGINX_LIMIT_REQ_DRY_RUN` | `on` | `on` = every zone observes only and logs `lr=*_DRY_RUN`; `off` = real 429s. Dev defaults on, rehearsal off. |
+| `FABT_NGINX_RATE_*` / `FABT_NGINX_BURST_*` | design D7 numbers | Per zone: `API_USER` (per bearer session), `API_ANON` (per address, unauthenticated), `API_ADDR` (per address, all traffic), `AUTH_IP` (login/refresh/forgot-password), `PUBLIC_API` (version, contact-info), `API_GLOBAL` (whole site). Dev compose raises them so Playwright bursts pass. |
+
+The backend's matching variable is `FABT_TRUSTED_PROXY_CIDR` (Tomcat remote-ip valve `internal-proxies`); `dev-start.sh` exports it alongside the nginx one. Read the rendered files inside the container with `docker exec fabt-frontend-nginx cat /etc/nginx/conf.d/00-rate-limit.conf` and validate with `docker exec fabt-frontend-nginx nginx -t`. Rejections are 429 with a JSON body and `Retry-After`; the access log line carries `lr=<limit_req_status> bearer=<0|1> proto=<forwarded proto>`.
 
 **CORS:** When running through nginx (`:8081`), the backend must allow `http://localhost:8081` as a CORS origin. `dev-start.sh` sets this automatically via `FABT_CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:8081`. If running the backend manually without `dev-start.sh`, export this variable or you'll get 403 errors on browser requests through nginx. This is the same issue that affects the Oracle demo (`feedback_nginx_cors_dev`).
 
@@ -1265,7 +1275,7 @@ The read timeout is enforced via `JdkClientHttpRequestFactory.setReadTimeout()` 
 |---|---|---|---|
 | `GET` | `/api/v1/notifications` | Any authenticated | List notifications for authenticated user. Supports `?unread=true` filter. Ordered by `created_at DESC` |
 | `GET` | `/api/v1/notifications/count` | Any authenticated | Returns `{"unread": N}` — used by the header bell badge |
-| `GET` | `/api/v1/notifications/stream?token=<jwt>` | Any authenticated | Server-Sent Events stream. Token passed as query parameter (EventSource API does not support Authorization header). Events: `dv-referral.responded`, `dv-referral.requested`, `availability.updated`, `surge.activated`. 5-minute timeout, client auto-reconnects |
+| `GET` | `/api/v1/notifications/stream` | Any authenticated | Server-Sent Events stream. Bearer token in the Authorization header (fetchEventSource); the `?token=` query form was removed in edge-identity-and-rate-limits (EventSource API does not support Authorization header). Events: `dv-referral.responded`, `dv-referral.requested`, `availability.updated`, `surge.activated`. 5-minute timeout, client auto-reconnects |
 | `PATCH` | `/api/v1/notifications/{id}/read` | Any authenticated | Mark notification as read (204, idempotent) |
 | `PATCH` | `/api/v1/notifications/{id}/acted` | Any authenticated | Mark notification as acted (204). Required for CRITICAL severity notifications |
 | `POST` | `/api/v1/notifications/read-all` | Any authenticated | Mark all notifications as read (204). Excludes CRITICAL severity — those require explicit acknowledgement |
@@ -1803,7 +1813,7 @@ finding-a-bed-tonight/
 
 ### Completed: SSE Notifications
 
-- [x] SSE endpoint: `GET /api/v1/notifications/stream?token=<jwt>` (SseEmitter, 5-min timeout, auto-reconnect)
+- [x] SSE endpoint: `GET /api/v1/notifications/stream` (Authorization header) (SseEmitter, 5-min timeout, auto-reconnect)
 - [x] `NotificationService`: ConcurrentHashMap per-user emitters, domain event listener, tenant-scoped filtering
 - [x] `SseTokenFilter`: JWT extraction from query parameter (EventSource API limitation)
 - [x] Event types: `dv-referral.responded` (outreach workers), `dv-referral.requested` (DV coordinators), `availability.updated` (all users in tenant)

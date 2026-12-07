@@ -1,6 +1,21 @@
 server:
   port: 8080
   shutdown: graceful
+  # edge-identity-and-rate-limits (D6): Tomcat's RemoteIpValve makes getRemoteAddr()
+  # the true client and isSecure() follow X-Forwarded-Proto, but ONLY when the TCP
+  # peer is in internal-proxies. Our only proxy is the container nginx, which sends
+  # a single-address X-Forwarded-For (overwrite, never append). FABT_TRUSTED_PROXY_CIDR
+  # is that compose subnet; the default is TEST-NET-1 (matches no peer) because an
+  # EMPTY value means "trust all proxies" in Spring Boot. Spring Boot 4.2 renames
+  # forward-headers-strategy to server.request.header.forwarded.strategy (value
+  # web-server); the server.tomcat.remoteip.* keys are unchanged. Effective value is
+  # logged at startup by ProxyTrustStartupLogger.
+  forward-headers-strategy: NATIVE
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+      internal-proxies: ${FABT_TRUSTED_PROXY_CIDR:192.0.2.0/24}
   error:
     include-stacktrace: never
     include-message: never
@@ -262,7 +277,7 @@ bucket4j:
         # Falls back to getRemoteAddr() in local dev (no proxy in front of the
         # backend). Marcus warroom B1 fix — every other rate-limit entry above
         # uses bare getRemoteAddr() and shares the same prod bug; tracked as F23.
-        - cache-key: "getHeader('X-Real-IP') != null and !getHeader('X-Real-IP').isBlank() ? getHeader('X-Real-IP') : getRemoteAddr()"
+        - cache-key: "getRemoteAddr()"
           bandwidths:
             - capacity: 5
               time: 1
@@ -283,7 +298,7 @@ bucket4j:
       rate-limits:
         # X-Real-IP-aware cache key per Marcus warroom B1 fix from
         # dv-referral-create above.
-        - cache-key: "getHeader('X-Real-IP') != null and !getHeader('X-Real-IP').isBlank() ? getHeader('X-Real-IP') : getRemoteAddr()"
+        - cache-key: "getRemoteAddr()"
           bandwidths:
             - capacity: 60
               time: 1

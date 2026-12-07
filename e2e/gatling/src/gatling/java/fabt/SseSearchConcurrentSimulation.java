@@ -90,7 +90,9 @@ public class SseSearchConcurrentSimulation extends FabtSimulation {
 
         for (int i = 0; i < SSE_CONNECTION_COUNT; i++) {
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(BASE_URL + "/api/v1/notifications/stream?token=" + OUTREACH_TOKEN))
+                    // Header auth (the ?token= query form was removed by edge-identity-and-rate-limits).
+                    .uri(URI.create(BASE_URL + "/api/v1/notifications/stream"))
+                    .header("Authorization", "Bearer " + OUTREACH_TOKEN)
                     .header("Accept", "text/event-stream")
                     .GET()
                     .build();

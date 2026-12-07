@@ -1,0 +1,117 @@
+# Rendered by the official nginx image entrypoint (envsubst) from
+# /etc/nginx/templates/00-rate-limit.conf.template into
+# /etc/nginx/conf.d/00-rate-limit.conf at container start. Only variables
+# matching NGINX_ENVSUBST_FILTER (^FABT_NGINX_) are substituted; every other
+# $name below is an nginx variable. Defaults for the FABT_NGINX_* variables
+# live in infra/docker/Dockerfile.frontend (ENV); dev, rehearsal and prod
+# differ by environment, not by file. OpenSpec change edge-identity-and-rate-limits.
+#
+# ─── Trust boundary (measured on the prod host 2026-11-29/30) ───
+# Request path: client → Cloudflare → host nginx → THIS container → backend.
+# The TCP peer of every public request here is the host, which reaches the
+# container over the compose network (prod subnet recorded in the private
+# deploy notes; rehearsal pins its own). The ONLY address information we
+# trust is X-Real-IP from a peer inside that CIDR; host nginx sets it to the
+# client address it recovered from CF-Connecting-IP (Cloudflare ranges only)
+# and overwrites, never appends, X-Forwarded-For. Anything else keeps the
+# peer address. The default (loopback) fails closed: an unset variable means
+# no header is trusted and every request keeps the bridge address, which
+# shows up as one shared bucket in the dry-run log rather than as silence.
+set_real_ip_from ${FABT_NGINX_TRUSTED_PROXY_CIDR};
+real_ip_header   X-Real-IP;
+
+# ─── Bearer-token presence (pinned; the backend's JwtAuthenticationFilter is
+# case-sensitive on "Bearer ", so this map is too). Exactly three base64url
+# segments; anything else (lower-case scheme, garbage, duplicate headers
+# comma-joined by nginx, X-API-Key clients) yields an empty key and is
+# counted as anonymous by address instead of minting a free per-session bucket.
+map $http_authorization $fabt_bearer_sig {
+    default "";
+    "~^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.(?<sig>[A-Za-z0-9_-]+)$" $sig;
+}
+# Per-address key for UNauthenticated requests only. An empty key is not
+# counted by limit_req, so bearer traffic never touches api_anon.
+map $fabt_bearer_sig $fabt_anon_key {
+    ""      $binary_remote_addr;
+    default "";
+}
+# 0/1 flag for the access log so dry-run rejections can be attributed to
+# "had a bearer token" (legitimate session) vs anonymous (scanner or login page).
+map $fabt_bearer_sig $fabt_has_bearer {
+    ""      0;
+    default 1;
+}
+
+# ─── X-Forwarded-Proto pass-through ───
+# This container listens on :80, so $scheme is always "http". Host nginx sets
+# X-Forwarded-Proto https; forward that value, falling back to $scheme only
+# when no upstream set it (dev --nginx, rehearsal). The backend honours the
+# header through Tomcat's remote-ip valve; overwriting it with "http" would
+# mark every request insecure and break OAuth2 redirect URIs and secure cookies.
+map $http_x_forwarded_proto $fabt_forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
+# ─── Zones ───
+# Measured fan-out (Playwright traces against prod, 2026-11-29): an
+# authenticated page load is 9 to 12 API calls within ~2.5 s; a smoke run is
+# ~100 requests per minute. Several limit_req directives in one location all
+# apply and the most restrictive decides. Rates and bursts are env so the
+# rehearsal drill can shrink them to reach the limits from a laptop, and so
+# prod tuning after the dry-run window is an env change plus a recreate.
+#
+# api_user   per-session fairness key (bearer signature). Attacker-chosen at
+#            zero cost, so it is NOT the security control; api_addr is.
+# api_anon   per-address, unauthenticated requests only (login page, public
+#            lookups, scanners).
+# api_addr   per-address ceiling for ALL /api/ traffic regardless of bearer
+#            presence: the control an attacker cannot escape by inventing
+#            tokens. Sized for a ~30-person office behind one NAT address.
+# auth_ip    per-address volumetric backstop on login/refresh/forgot-password;
+#            the per-account control lives in the backend
+#            (auth-brute-force-and-refresh-rotation).
+# public_api version + contact-info (version is cached 60 s by Cloudflare).
+# api_global literal key = one bucket for the whole site, a shaping ceiling
+#            for the single backend. $server_name is EMPTY in this server
+#            block and an empty key is never counted, so a literal is required.
+limit_req_zone $fabt_bearer_sig     zone=api_user:10m   rate=${FABT_NGINX_RATE_API_USER};
+limit_req_zone $fabt_anon_key       zone=api_anon:10m   rate=${FABT_NGINX_RATE_API_ANON};
+limit_req_zone $binary_remote_addr  zone=api_addr:10m   rate=${FABT_NGINX_RATE_API_ADDR};
+limit_req_zone $binary_remote_addr  zone=auth_ip:10m    rate=${FABT_NGINX_RATE_AUTH_IP};
+limit_req_zone $binary_remote_addr  zone=public_api:10m rate=${FABT_NGINX_RATE_PUBLIC_API};
+limit_req_zone "fabt"               zone=api_global:1m  rate=${FABT_NGINX_RATE_API_GLOBAL};
+
+# Rejections are 429 (RFC 6585), never the default 503. The named location in
+# default.conf turns them into the JSON ApiError shape with Retry-After.
+limit_req_status 429;
+# Delays are logged one level below rejections (notice); the image's error_log
+# level is confirmed >= notice in the rehearsal drill so zone attribution
+# ("... by zone \"api_global\"") is visible.
+limit_req_log_level warn;
+# Dry-run is per context, not per zone: ON here puts every zone in every
+# location into observe-only mode ($limit_req_status = *_DRY_RUN) and serves
+# the request. Image default on. Rehearsal sets off so the drill sees real
+# 429s. Prod flips to off by env + --force-recreate after the dry-run window
+# (no image rebuild).
+limit_req_dry_run ${FABT_NGINX_LIMIT_REQ_DRY_RUN};
+
+# Access-log format with the limiter outcome. $realip_remote_addr is the
+# original TCP peer (the host), $remote_addr the recovered client.
+log_format fabt '$remote_addr peer=$realip_remote_addr - $remote_user [$time_local] '
+                '"$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" '
+                'lr=$limit_req_status bearer=$fabt_has_bearer proto=$fabt_forwarded_proto';
+
+# ─── DemoGuard traffic source detection ───
+# SSH-tunnel traffic (operator, port 8081 on the host loopback) arrives with
+# NO X-Forwarded-For; public traffic always carries the single-address XFF
+# that host nginx sets. proxy_set_header REPLACES client-sent values, so a
+# public client cannot forge "tunnel". This is independent of the firewall:
+# the origin lockdown (ufw to Cloudflare ranges + Authenticated Origin Pulls)
+# is a separate layer applied by the runbook, not something this file enforces.
+# A peer inside the trusted CIDR (the host, or any container on the network)
+# could assert X-Real-IP; that is an accepted, documented property.
+map $http_x_forwarded_for $fabt_traffic_source {
+    default  "public";
+    ""       "tunnel";
+}

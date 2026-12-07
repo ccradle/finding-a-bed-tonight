@@ -79,7 +79,7 @@ cleanup() {
         log "ntfy stub stopped (PID $NTFY_STUB_PID)"
     fi
     # Stop rehearsal containers
-    rehearsal_compose down --volumes --remove-orphans 2>>"$LOG" || true
+    rehearsal_compose --profile alerting --profile observability down --volumes --remove-orphans 2>>"$LOG" || true   # profiles: otherwise alertmanager/mailpit (alerting) and prometheus (observability) survive and hold the network
     log "Rehearsal artifacts preserved at: $ARTIFACT_DIR"
     log "  rehearsal.log     — full narrative"
     log "  smoke/            — Playwright trace + log (if smoke ran)"
@@ -412,6 +412,41 @@ else
                 "Vars in rehearsal compose env block but absent from backend container: $MISSING_VARS — fix rehearsal compose mapping AND prod compose chain (v0.57.0 abort cause #2)"
         else
             ok "All FABT_* env vars from rehearsal compose reach the container"
+        fi
+    fi
+fi
+
+# Step 8.2 (cont.): the frontend service carries FABT_NGINX_* too
+# (edge-identity-and-rate-limits). Same drift check against the frontend
+# container: a key declared in the overlay must reach the running container.
+FRONTEND_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-frontend" --format '{{.Names}}' | head -1)"
+if [[ -z "$FRONTEND_CONTAINER" ]]; then
+    fail "ENV_PASSTHROUGH_NO_FRONTEND" "Could not find rehearsal frontend container"
+else
+    REHEARSAL_FRONTEND_KEYS=$(awk '
+        /^  frontend:/ {in_fe=1; next}
+        in_fe && /^  [a-z]/ {in_fe=0; in_env=0}
+        in_fe && /^    environment:/ {in_env=1; next}
+        in_fe && in_env && /^    [a-z]/ {in_env=0}
+        in_env && /^      FABT_[A-Z_]+:/ {match($0, /FABT_[A-Z_]+/); print substr($0, RSTART, RLENGTH)}
+    ' "$REPO_ROOT/deploy/rehearsal-prod-overlay.yml" | sort -u)
+    if [[ -z "$REHEARSAL_FRONTEND_KEYS" ]]; then
+        fail "ENV_PASSTHROUGH_PARSE_FRONTEND" "Could not extract FABT_* keys from rehearsal-prod-overlay.yml frontend env block"
+    else
+        log "  Asserting $(echo "$REHEARSAL_FRONTEND_KEYS" | wc -l | tr -d ' ') FABT_NGINX_* vars reach the frontend container..."
+        FRONTEND_ENV=$(docker exec "$FRONTEND_CONTAINER" env 2>>"$LOG" | grep '^FABT_' | sort)
+        echo "$FRONTEND_ENV" > "$ARTIFACT_DIR/frontend-container-env.txt"
+        MISSING_FE=""
+        while IFS= read -r key; do
+            [[ -z "$key" ]] && continue
+            if ! echo "$FRONTEND_ENV" | grep -q "^${key}="; then
+                MISSING_FE="${MISSING_FE}${key} "
+            fi
+        done <<< "$REHEARSAL_FRONTEND_KEYS"
+        if [[ -n "$MISSING_FE" ]]; then
+            fail "ENV_PASSTHROUGH_MISSING_FRONTEND"                 "Vars in rehearsal compose frontend env block but absent from the frontend container: $MISSING_FE"
+        else
+            ok "All FABT_NGINX_* env vars from rehearsal compose reach the frontend container"
         fi
     fi
 fi
@@ -931,6 +966,217 @@ if [[ $FAIL -eq 0 ]]; then
 fi
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 8.12: Edge identity + rate-limit drill (edge-identity-and-rate-limits) ─
+# Proves, against the rehearsal nginx with enforcement ON:
+#   - the laptop's requests arrive from the pinned compose subnet (preflight)
+#   - the rendered templates validate and set_real_ip_from == FABT_NGINX_TRUSTED_PROXY_CIDR
+#   - a forged X-Real-IP from an UNTRUSTED peer (second network) is ignored; from the
+#     trusted peer it is honoured and distinct addresses get independent buckets
+#   - authenticated requests are not counted in api_anon; minted tokens cannot escape api_addr
+#   - api_global actually counts (DELAYED/REJECTED + error-log attribution); it was an empty-key no-op once
+#   - a rejection is JSON 429 with Retry-After + security headers; error log names the zone
+#   - the backend sees the forwarded address (per-IP referral counter) and the forwarded
+#     protocol (Secure session cookie): X-Forwarded-Proto pass-through through the valve
+# A laptop cannot reach production rates, so the frontend is recreated with small drill
+# rates first and restored to .env.rehearsal afterwards (this also exercises the env-flip
+# mechanism prod uses to leave dry-run). All drill traffic uses forged 203.0.113.x
+# addresses so the gateway's own buckets stay clean for Step 10.
+log "=== Step 8.12: Edge identity + rate-limit drill ==="
+[[ "$ENV_FILE" == *.rehearsal ]] || fail "STEP_8.12_GUARD" "Step 8.12 refuses to run against a non-.rehearsal env file"
+NGX="http://localhost:18081"
+FE_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-frontend" --format '{{.Names}}' | head -1)"
+METRICS="http://localhost:19091/actuator/prometheus"
+edge_last_log() { docker logs "$FE_CONTAINER" 2>/dev/null | grep ' lr=' | tail -1; }
+edge_in_cidr() {  # $1 ip $2 cidr -> 0 if inside
+    "${EDGE_PY:-$(command -v python3 || command -v python)}" -c 'import ipaddress,sys; sys.exit(0 if ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2], strict=False) else 1)' "$1" "$2"
+}
+edge_recreate_frontend() {  # $1 label; env overrides exported by caller (shell env beats --env-file in compose)
+    rehearsal_compose up -d --no-deps --force-recreate frontend >>"$LOG" 2>&1 || fail "EDGE_RECREATE" "frontend recreate failed ($1)"
+    for _ in $(seq 1 40); do curl -sf -o /dev/null "$NGX/api/v1/version" 2>/dev/null && return 0; sleep 1; done
+    fail "EDGE_RECREATE_READY" "frontend not serving after recreate ($1)"
+}
+edge_rendered() {  # $1 regex -> matching lines of the rendered rate-limit conf
+    docker exec "$FE_CONTAINER" sh -c "grep -E '$1' /etc/nginx/conf.d/00-rate-limit.conf" 2>/dev/null
+}
+edge_assert_peer() {  # $1 label — the laptop's requests must enter from the trusted (default-network) gateway.
+    # Run after EVERY frontend recreate: a container on two networks gets its published port routed in
+    # via whichever gateway Docker picks (run-2 lesson: 172.29.0.1 after the drill recreate).
+    curl -s -o /dev/null "$NGX/api/v1/version"
+    local peer; peer="$(edge_last_log | grep -oE 'peer=[0-9a-f.:]+' | cut -d= -f2)"
+    if [[ -n "$peer" ]] && edge_in_cidr "$peer" "$FABT_NGINX_TRUSTED_PROXY_CIDR"; then
+        ok "  Peer check ($1): laptop requests arrive from $peer (inside $FABT_NGINX_TRUSTED_PROXY_CIDR)"
+    else
+        fail "EDGE_PREFLIGHT" "($1) laptop requests arrive from '$peer', outside FABT_NGINX_TRUSTED_PROXY_CIDR=$FABT_NGINX_TRUSTED_PROXY_CIDR (frontend on a second network? the overlay must attach ONLY default)"
+    fi
+}
+if [[ -z "$FE_CONTAINER" ]]; then
+    fail "EDGE_NO_FRONTEND" "Could not find rehearsal frontend container"
+else
+    # a. preflight: our own address as the container sees it must be inside the trusted subnet
+    edge_assert_peer "preflight"
+
+    # b. rendered config validates and matches env
+    if docker exec "$FE_CONTAINER" nginx -t >>"$LOG" 2>&1; then ok "  nginx -t passes in the rehearsal frontend"; else fail "EDGE_NGINX_T" "nginx -t failed in the rehearsal frontend"; fi
+    RENDERED_CIDR="$(edge_rendered '^set_real_ip_from' | awk '{print $2}' | tr -d ';')"
+    [[ "$RENDERED_CIDR" == "$FABT_NGINX_TRUSTED_PROXY_CIDR" ]] && ok "  Rendered set_real_ip_from == $RENDERED_CIDR" \
+        || fail "EDGE_RENDER" "Rendered set_real_ip_from '$RENDERED_CIDR' != env '$FABT_NGINX_TRUSTED_PROXY_CIDR'"
+    edge_rendered '^limit_req_dry_run' | grep -q ' off;' \
+        && ok "  Dry-run OFF in rehearsal (real 429s)" || fail "EDGE_DRYRUN" "Rehearsal frontend is not enforcing (FABT_NGINX_LIMIT_REQ_DRY_RUN must be off in .env.rehearsal)"
+
+    # c. untrusted peer: one-shot curl on the second network; the frontend keeps the peer address
+    #    The frontend joins the untrusted network ONLY for this probe (a permanent second network makes
+    #    Docker route the published port in via either gateway, which breaks every forged-header scenario).
+    UNTRUSTED_NET="${COMPOSE_PROJECT}_untrusted"
+    docker network inspect "$UNTRUSTED_NET" >/dev/null 2>&1 || docker network create --subnet 172.29.0.0/24 "$UNTRUSTED_NET" >>"$LOG" 2>&1 \
+        || warn "  could not create $UNTRUSTED_NET (172.29.0.0/24 in use on this laptop?); see log"
+    docker network connect --alias frontend "$UNTRUSTED_NET" "$FE_CONTAINER" >>"$LOG" 2>&1 || warn "  could not attach $UNTRUSTED_NET to the frontend; see log"
+    docker run --rm --network "$UNTRUSTED_NET" curlimages/curl:8.11.1 -s -o /dev/null -H 'X-Real-IP: 203.0.113.7' http://frontend/api/v1/version >>"$LOG" 2>&1 \
+        || warn "  untrusted-peer probe could not run (network $UNTRUSTED_NET / image pull); see log"
+    docker network disconnect "$UNTRUSTED_NET" "$FE_CONTAINER" >>"$LOG" 2>&1 || warn "  could not detach $UNTRUSTED_NET from the frontend; see log"
+    docker network rm "$UNTRUSTED_NET" >>"$LOG" 2>&1 || true
+    UNTRUSTED_CLIENT="$(edge_last_log | awk '{print $1}')"
+    if [[ -n "$UNTRUSTED_CLIENT" && "$UNTRUSTED_CLIENT" != "203.0.113.7" ]] && ! edge_in_cidr "$UNTRUSTED_CLIENT" "$FABT_NGINX_TRUSTED_PROXY_CIDR"; then
+        ok "  Untrusted peer: forged X-Real-IP ignored, logged client=$UNTRUSTED_CLIENT"
+    else
+        fail "EDGE_UNTRUSTED_PEER" "Forged X-Real-IP from an untrusted peer was honoured or probe missing (client='$UNTRUSTED_CLIENT')"
+    fi
+
+    # d. drill rates: recreate the frontend with small limits (restored in l.)
+    export FABT_NGINX_RATE_API_ANON=60r/m  FABT_NGINX_BURST_API_ANON=3
+    export FABT_NGINX_RATE_API_ADDR=60r/m  FABT_NGINX_BURST_API_ADDR=20
+    export FABT_NGINX_RATE_AUTH_IP=60r/m   FABT_NGINX_BURST_AUTH_IP=2
+    # api_global stays far above the per-key zones (100r/s): at a low global rate the DELAY semantic
+    # paces every sequential request to 1/s and the per-key bursts can never be observed (run-1 lesson).
+    export FABT_NGINX_RATE_API_GLOBAL=6000r/m FABT_NGINX_BURST_API_GLOBAL=8
+    export FABT_NGINX_RATE_PUBLIC_API=600r/m FABT_NGINX_BURST_PUBLIC_API=100
+    edge_recreate_frontend "drill rates"
+    FE_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-frontend" --format '{{.Names}}' | head -1)"
+    edge_rendered 'zone=api_anon' | grep -q 'rate=60r/m' \
+        && ok "  Drill rates rendered (api_anon 60r/m)" || fail "EDGE_DRILL_RENDER" "Drill rate not rendered after recreate"
+    edge_assert_peer "after drill recreate"
+    TOKEN="$(jwt_drill_login)"
+    [[ -n "$TOKEN" ]] || fail "EDGE_TOKEN" "could not obtain a bearer token for the drill"
+    edge_get() {  # $1 forged ip, $2 path, rest: extra curl args -> http code
+        curl -s -o /dev/null -w '%{http_code}' -H "X-Real-IP: $1" "${@:3}" "$NGX$2"
+    }
+
+    # e. independent anonymous buckets: .1 and .2 alternate, 3 each (burst 3 at 1/s) -> no 429
+    CODES=""; for _ in 1 2 3; do CODES+="$(edge_get 203.0.113.1 /api/v1/shelters) $(edge_get 203.0.113.2 /api/v1/shelters) "; done
+    [[ "$CODES" != *429* ]] && ok "  Two trusted-peer addresses get independent anonymous buckets ($CODES)" \
+        || fail "EDGE_INDEPENDENT_BUCKETS" "Alternating addresses were rate-limited together: $CODES"
+    RECENT_CLIENTS="$(docker logs "$FE_CONTAINER" 2>/dev/null | grep ' lr=' | tail -6 | awk '{print $1}' | sort -u | tr '\n' ' ')"
+    [[ "$RECENT_CLIENTS" == *203.0.113.1* && "$RECENT_CLIENTS" == *203.0.113.2* ]] \
+        && ok "  Access log shows the forged trusted-peer addresses as the client ($RECENT_CLIENTS)" \
+        || fail "EDGE_FORGED_NOT_HONOURED" "Forged X-Real-IP from the trusted peer was not applied; log clients: $RECENT_CLIENTS"
+
+    sleep 1   # let every bucket drain to its base rate before the next scenario
+    # f. anonymous exhaustion for .3, then a bearer request from .3 passes (api_anon does not count it)
+    ANON=""; for _ in 1 2 3 4 5 6; do ANON+="$(edge_get 203.0.113.3 /api/v1/shelters) "; done
+    [[ "$ANON" == *429* ]] && ok "  Anonymous burst from one address rejected ($ANON)" || fail "EDGE_ANON_LIMIT" "api_anon did not reject an anonymous burst: $ANON"
+    BEARER_CODE="$(edge_get 203.0.113.3 /api/v1/shelters -H "Authorization: Bearer $TOKEN")"
+    [[ "$BEARER_CODE" == "200" ]] && ok "  Bearer request from the exhausted address passes (api_anon skips bearer traffic)" \
+        || fail "EDGE_BEARER_NOT_ANON" "Bearer request from an anon-exhausted address returned $BEARER_CODE"
+    # the rejection shape (the anonymous bucket for .3 is still exhausted): JSON ApiError + headers
+    REJ_HDRS="$(curl -s -D - -o "$ARTIFACT_DIR/edge-429-body.json" -H 'X-Real-IP: 203.0.113.3' "$NGX/api/v1/shelters" | tr -d '\r')"
+    if echo "$REJ_HDRS" | grep -q '^HTTP/1.1 429' && echo "$REJ_HDRS" | grep -qi '^Retry-After:' && echo "$REJ_HDRS" | grep -qi '^Content-Security-Policy:' \
+        && grep -q '"error":"rate_limited"' "$ARTIFACT_DIR/edge-429-body.json"; then
+        ok "  429 contract: JSON rate_limited body, Retry-After, security headers"
+    else
+        fail "EDGE_429_SHAPE" "429 response missing JSON body / Retry-After / security headers (see $ARTIFACT_DIR/edge-429-body.json)"
+    fi
+
+    sleep 1   # let every bucket drain to its base rate before the next scenario
+    # g. minted tokens do not escape api_addr (.4: 25 rapid requests, each a different fake 3-segment token; burst 20)
+    MINT=""; for n in $(seq 1 25); do MINT+="$(edge_get 203.0.113.4 /api/v1/shelters -H "Authorization: Bearer aaa.bbb.minted$n") "; done
+    [[ "$MINT" == *429* ]] && ok "  Minted bearer tokens hit the per-address ceiling (api_addr)" || fail "EDGE_API_ADDR" "25 minted-token requests from one address were never rejected: $MINT"
+    docker logs "$FE_CONTAINER" 2>&1 | grep -q 'by zone "api_addr"' && ok "  error log attributes the rejection to zone api_addr" || warn "  no api_addr attribution line in the error log yet"
+
+    sleep 1   # let every bucket drain to its base rate before the next scenario
+    # h. auth path backstop: 6 bad logins from .5 (burst 2 at 1/s) -> 429 + zone auth_ip in the error log
+    AUTH=""; for _ in 1 2 3 4 5 6; do AUTH+="$(curl -s -o /dev/null -w '%{http_code} ' -H 'X-Real-IP: 203.0.113.5' -H 'Content-Type: application/json' -d '{"tenantSlug":"dev-coc","email":"nobody@dev.fabt.org","password":"wrong"}' "$NGX/api/v1/auth/login")"; done
+    [[ "$AUTH" == *429* ]] && ok "  Login flood from one address rejected before the backend ($AUTH)" || fail "EDGE_AUTH_IP" "auth_ip did not reject a login flood: $AUTH"
+    docker logs "$FE_CONTAINER" 2>&1 | grep -q 'by zone "auth_ip"' && ok "  error log attributes the rejection to zone auth_ip" || fail "EDGE_AUTH_IP_LOG" "no 'by zone \"auth_ip\"' line in the frontend error log"
+
+    sleep 1   # let every bucket drain to its base rate before the next scenario
+    # i. global zone counts: 40 concurrent requests from 8 addresses with one real token (100r/s burst 8, delayed) -> DELAYED/REJECTED + attribution
+    #    One curl process with --parallel: 40 background curl processes spawn too slowly on Windows to
+    #    exceed a 100r/s zone (run-2 lesson). 8 addresses x 5 so api_addr (burst 20) never fires first.
+    EDGE_ARGS=(); for a in $(seq 20 27); do
+        EDGE_ARGS+=(--next -s -o /dev/null -w '%{http_code}\n' -H "X-Real-IP: 203.0.113.$a" -H "Authorization: Bearer $TOKEN")
+        for _ in 1 2 3 4 5; do EDGE_ARGS+=("$NGX/api/v1/shelters"); done
+    done
+    curl --parallel --parallel-immediate --parallel-max 40 "${EDGE_ARGS[@]:1}" > "$ARTIFACT_DIR/edge-global-codes.txt" 2>>"$LOG" || true
+    GLOBAL_429="$(grep -c '^429' "$ARTIFACT_DIR/edge-global-codes.txt" || true)"
+    if [[ "${GLOBAL_429:-0}" -ge 1 ]] && docker logs "$FE_CONTAINER" 2>&1 | grep -qE 'by zone "api_global"'; then
+        ok "  api_global shapes a 40-request concurrent flood ($GLOBAL_429 x 429; error log attributes to api_global)"
+    else
+        fail "EDGE_API_GLOBAL" "a 40-request concurrent flood produced $GLOBAL_429 x 429 / no api_global attribution (empty-key regression?)"
+    fi
+
+    # j. backend sees the forwarded address: a DV referral created via nginx with X-Real-IP 203.0.113.9
+    #    increments fabt_dv_referrals_created_total{source_ip="203.0.113.9"} (ClientIpResolver == getRemoteAddr after the valve)
+    DVO_TOKEN="$(curl -sS -X POST "$NGX/api/v1/auth/login" -H 'X-Real-IP: 203.0.113.9' -H 'Content-Type: application/json' \
+        -d '{"tenantSlug":"dev-coc","email":"dv-outreach@dev.fabt.org","password":"admin123"}' | jq -r '.accessToken // empty')"
+    DV_SHELTER="$(curl -sS -H "Authorization: Bearer $DVO_TOKEN" -H 'X-Real-IP: 203.0.113.9' "$NGX/api/v1/shelters?populationType=DV_SURVIVOR" | jq -r '[.[] | select(.shelter.dvShelter==true)][0].shelter.id // empty')"
+    if [[ -n "$DVO_TOKEN" && -n "$DV_SHELTER" ]]; then
+        REF_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$NGX/api/v1/dv-referrals" -H "Authorization: Bearer $DVO_TOKEN" -H 'X-Real-IP: 203.0.113.9' -H 'Content-Type: application/json' \
+            -d "{\"shelterId\":\"$DV_SHELTER\",\"populationType\":\"DV_SURVIVOR\",\"householdSize\":1,\"urgency\":\"URGENT\",\"callbackNumber\":\"919-555-0812\"}")"
+        curl -s "$METRICS" | grep -E '^fabt_dv_referrals' > "$ARTIFACT_DIR/edge-referral-metrics.txt" || true
+        if [[ "$REF_CODE" == "201" ]] && grep -qE '^fabt_dv_referrals(_created)?_total\{.*source_ip="203.0.113.9"' "$ARTIFACT_DIR/edge-referral-metrics.txt"; then
+            ok "  Backend records the forwarded client address (referral counter source_ip=203.0.113.9)"
+        else
+            fail "EDGE_BACKEND_ADDR" "referral create returned $REF_CODE or counter lacks source_ip=203.0.113.9 (valve not trusting FABT_TRUSTED_PROXY_CIDR?) — see $ARTIFACT_DIR/edge-referral-metrics.txt"
+        fi
+    else
+        fail "EDGE_BACKEND_ADDR_SETUP" "could not log in dv-outreach or find a DV shelter via nginx"
+    fi
+    # j2. audit row carries the forwarded address: UserController.changeStatus records getRemoteAddr on
+    #     USER_DEACTIVATED. Create a throwaway user as the dev-coc admin via nginx with X-Real-IP 203.0.113.10
+    #     and deactivate it; the audit row must carry 203.0.113.10.
+    ADM_TOKEN="$(curl -sS -X POST "$NGX/api/v1/auth/login" -H 'X-Real-IP: 203.0.113.10' -H 'Content-Type: application/json' \
+        -d '{"tenantSlug":"dev-coc","email":"admin@dev.fabt.org","password":"admin123"}' | jq -r '.accessToken // empty')"
+    THROWAWAY_EMAIL="e2e-edge-drill-$(date -u +%H%M%S)@dev.fabt.org"
+    THROWAWAY_ID="$(curl -sS -X POST "$NGX/api/v1/users" -H "Authorization: Bearer $ADM_TOKEN" -H 'X-Real-IP: 203.0.113.10' -H 'Content-Type: application/json' \
+        -d "{\"email\":\"$THROWAWAY_EMAIL\",\"displayName\":\"Edge Drill\",\"password\":\"Drill-Passw0rd-$(date +%s)\",\"roles\":[\"OUTREACH\"]}" | jq -r '.id // empty')"
+    if [[ -n "$ADM_TOKEN" && -n "$THROWAWAY_ID" ]]; then
+        curl -sS -o /dev/null -X PATCH "$NGX/api/v1/users/$THROWAWAY_ID/status" -H "Authorization: Bearer $ADM_TOKEN" -H 'X-Real-IP: 203.0.113.10' -H 'Content-Type: application/json' -d '{"status":"DEACTIVATED"}'
+        AUDIT_IP_ROWS="$(rehearsal_psql "SELECT count(*) FROM audit_events WHERE ip_address = '203.0.113.10';" | tr -d ' ')"
+        [[ "${AUDIT_IP_ROWS:-0}" -ge 1 ]] && ok "  Audit row carries the forwarded client address (ip_address=203.0.113.10, $AUDIT_IP_ROWS row(s))" \
+            || fail "EDGE_AUDIT_IP" "no audit_events row with ip_address=203.0.113.10 after a user deactivation via nginx"
+    else
+        fail "EDGE_AUDIT_IP_SETUP" "could not log in admin@dev.fabt.org or create a throwaway user via nginx (token=${ADM_TOKEN:+set} id='$THROWAWAY_ID')"
+    fi
+    docker logs fabt-rehearsal-backend 2>&1 | grep -q "RemoteIpValve installed=true" && ok "  Backend startup logged RemoteIpValve installed=true" || fail "EDGE_VALVE_LOG" "backend did not log RemoteIpValve installed=true"
+
+    # k. forwarded protocol: Spring Security's HSTS writer emits Strict-Transport-Security only when
+    #    request.isSecure(), which the valve derives from X-Forwarded-Proto; the container nginx does not
+    #    add that header itself. (The OAuth2 authorize path is not routed by nginx and its redirect_uri is
+    #    the unexpanded '{baseUrl}' template — #233 — so it cannot serve as the probe.)
+    HSTS_WITH="$(curl -s -D - -o /dev/null -H 'X-Real-IP: 203.0.113.12' -H 'X-Forwarded-Proto: https' "$NGX/api/v1/version" | grep -ci '^strict-transport-security:' || true)"   # || true: grep -c exits 1 on zero matches and set -e would kill the run (run-4 lesson)
+    HSTS_WITHOUT="$(curl -s -D - -o /dev/null -H 'X-Real-IP: 203.0.113.12' "$NGX/api/v1/version" | grep -ci '^strict-transport-security:' || true)"   # || true: grep -c exits 1 on zero matches and set -e would kill the run (run-4 lesson)
+    if [[ "$HSTS_WITH" -ge 1 && "$HSTS_WITHOUT" -eq 0 ]]; then
+        ok "  X-Forwarded-Proto passes through nginx and the valve (HSTS present only with proto=https)"
+    else
+        fail "EDGE_PROTO" "HSTS with X-Forwarded-Proto=https: $HSTS_WITH, without: $HSTS_WITHOUT (expected 1 / 0; pass-through or valve protocol-header broken)"
+    fi
+    # l. restore the .env.rehearsal rates and re-assert the rendered file
+    unset FABT_NGINX_RATE_API_ANON FABT_NGINX_BURST_API_ANON FABT_NGINX_RATE_API_ADDR FABT_NGINX_BURST_API_ADDR \
+          FABT_NGINX_RATE_AUTH_IP FABT_NGINX_BURST_AUTH_IP FABT_NGINX_RATE_API_GLOBAL FABT_NGINX_BURST_API_GLOBAL \
+          FABT_NGINX_RATE_PUBLIC_API FABT_NGINX_BURST_PUBLIC_API
+    set -a; source "$ENV_FILE"; set +a
+    edge_recreate_frontend "restore"
+    FE_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-frontend" --format '{{.Names}}' | head -1)"
+    if edge_rendered 'zone=api_anon' | grep -q 'rate=60r/m'; then
+        fail "EDGE_RESTORE" "drill rates still rendered after restore"
+    else
+        ok "  Rehearsal rates restored (rendered file re-asserted); fresh container, clean buckets for Step 10"
+    fi
+fi
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.12: Edge identity + rate-limit drill PASSED (realip trust, forged address honoured only from the trusted peer, api_anon/api_addr/auth_ip/api_global, 429 contract, forwarded address + protocol at the backend)"
+fi
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
 # ── Step 9: Synthetic alert routing (catches v0.49 issue #3 — template errors) ─
 log "=== Step 9: Synthetic alert routing ==="
 # amtool is bundled in the alertmanager image — no Windows install needed
@@ -988,7 +1234,7 @@ log "=== Step 10: Playwright smoke ==="
 # Spec lives in ./deploy/, not ./tests/ (testDir=./tests in playwright.config.ts).
 # Rehearsal nginx is on port 18081.
 mkdir -p "$ARTIFACT_DIR/smoke"
-SMOKE_LOG="$ARTIFACT_DIR/smoke/smoke-${TIMESTAMP}.log"
+SMOKE_LOG="$ARTIFACT_DIR/smoke-${TIMESTAMP}.log"   # NOT inside smoke/: Playwright clears its outputDir at start and unlinks the tee target (every earlier run lost this log)
 
 log "  Running post-deploy smoke against http://localhost:18081"
 cd "$REPO_ROOT/e2e/playwright"

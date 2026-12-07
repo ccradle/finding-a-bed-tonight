@@ -1,0 +1,14 @@
+# deploy/systemd/fabt-cloudflare-ranges-failed.service — OnFailure= target for
+# fabt-cloudflare-ranges.service. Posts one ntfy message so a refused or failed
+# refresh is seen the same day; the refresh script itself never installs a bad
+# list, so the risk being surfaced here is STALENESS (a new Cloudflare range
+# blocked at ufw until someone looks).
+# Reads FABT_ALERT_NTFY_URL / FABT_ALERT_NTFY_TOPIC from /etc/fabt/cloudflare-ranges.env
+# (same names the alerting stack uses). No URL or topic is committed.
+[Unit]
+Description=FABT: notify ntfy that the Cloudflare range refresh failed
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/fabt/cloudflare-ranges.env
+ExecStart=/bin/sh -c 'curl -fsS --max-time 10 -H "Title: FABT Cloudflare range refresh FAILED" -H "Priority: high" -d "fabt-cloudflare-ranges.service failed on $(hostname) at $(date -u +%%Y-%%m-%%dT%%H:%%MZ). journalctl -u fabt-cloudflare-ranges -n 50" "$FABT_ALERT_NTFY_URL/$FABT_ALERT_NTFY_TOPIC"'

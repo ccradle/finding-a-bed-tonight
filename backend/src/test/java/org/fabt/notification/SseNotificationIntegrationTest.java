@@ -95,7 +95,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         HttpClient httpClient = HttpClient.newHttpClient();
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port
-                        + "/api/v1/notifications/stream?token=" + token))
+                        + "/api/v1/notifications/stream"))
+                .header("Authorization", "Bearer " + token)
                 .header("Accept", "text/event-stream")
                 .GET()
                 .build();
@@ -181,7 +182,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         HttpClient httpClient = HttpClient.newHttpClient();
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port
-                        + "/api/v1/notifications/stream?token=" + token))
+                        + "/api/v1/notifications/stream"))
+                .header("Authorization", "Bearer " + token)
                 .header("Accept", "text/event-stream")
                 .GET()
                 .build();
@@ -246,7 +248,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         HttpClient httpClient = HttpClient.newHttpClient();
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port
-                        + "/api/v1/notifications/stream?token=" + token))
+                        + "/api/v1/notifications/stream"))
+                .header("Authorization", "Bearer " + token)
                 .header("Accept", "text/event-stream")
                 .GET()
                 .build();
@@ -286,7 +289,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         HttpClient clientA = HttpClient.newHttpClient();
         HttpResponse<Stream<String>> respA = clientA.sendAsync(
                 HttpRequest.newBuilder()
-                        .uri(URI.create("http://localhost:" + port + "/api/v1/notifications/stream?token=" + tokenA))
+                        .uri(URI.create("http://localhost:" + port + "/api/v1/notifications/stream"))
+                        .header("Authorization", "Bearer " + tokenA)
                         .header("Accept", "text/event-stream").GET().build(),
                 HttpResponse.BodyHandlers.ofLines()).get(5, TimeUnit.SECONDS);
 
@@ -295,7 +299,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         var latchB = new java.util.concurrent.CountDownLatch(1);
         HttpResponse<Stream<String>> respB = clientB.sendAsync(
                 HttpRequest.newBuilder()
-                        .uri(URI.create("http://localhost:" + port + "/api/v1/notifications/stream?token=" + tokenB))
+                        .uri(URI.create("http://localhost:" + port + "/api/v1/notifications/stream"))
+                        .header("Authorization", "Bearer " + tokenB)
                         .header("Accept", "text/event-stream").GET().build(),
                 HttpResponse.BodyHandlers.ofLines()).get(5, TimeUnit.SECONDS);
 
@@ -339,7 +344,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         HttpClient httpClient = HttpClient.newHttpClient();
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port
-                        + "/api/v1/notifications/stream?token=" + token))
+                        + "/api/v1/notifications/stream"))
+                .header("Authorization", "Bearer " + token)
                 .header("Accept", "text/event-stream")
                 .GET()
                 .build();
@@ -402,7 +408,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         HttpClient httpClient = HttpClient.newHttpClient();
         HttpResponse<Stream<String>> response = httpClient.sendAsync(
                 HttpRequest.newBuilder()
-                        .uri(URI.create("http://localhost:" + port + "/api/v1/notifications/stream?token=" + token))
+                        .uri(URI.create("http://localhost:" + port + "/api/v1/notifications/stream"))
+                        .header("Authorization", "Bearer " + token)
                         .header("Accept", "text/event-stream").GET().build(),
                 HttpResponse.BodyHandlers.ofLines()).get(5, TimeUnit.SECONDS);
 
@@ -452,7 +459,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         HttpClient httpClient = HttpClient.newHttpClient();
         HttpResponse<Stream<String>> response = httpClient.sendAsync(
                 HttpRequest.newBuilder()
-                        .uri(URI.create("http://localhost:" + port + "/api/v1/notifications/stream?token=" + token))
+                        .uri(URI.create("http://localhost:" + port + "/api/v1/notifications/stream"))
+                        .header("Authorization", "Bearer " + token)
                         .header("Accept", "text/event-stream").GET().build(),
                 HttpResponse.BodyHandlers.ofLines()).get(5, TimeUnit.SECONDS);
 

@@ -109,12 +109,38 @@ class ApiKeyRateLimitTest extends BaseIntegrationTest {
         assertThat(remaining).isLessThan(5); // at least 1 token consumed
     }
 
-    // T-RL-6: Different IPs have independent limits
-    // NOTE: In integration tests, all requests come from localhost (same IP).
-    // True per-IP isolation requires either:
-    //   (a) X-Real-IP header injection (if the filter trusts it from test context), or
-    //   (b) A unit test with mocked HttpServletRequest
-    // This test verifies the Caffeine cache creates separate buckets by key.
+    // T-RL-6: Different client addresses have independent limits.
+    // The test profile trusts loopback as an internal proxy
+    // (server.tomcat.remoteip.internal-proxies in test application-lite.yml), so
+    // X-Forwarded-For from TestRestTemplate is honoured by Tomcat's RemoteIpValve
+    // and getRemoteAddr() becomes the forged address: the filter keys on
+    // ClientIpResolver.resolve() == getRemoteAddr() (edge-identity-and-rate-limits).
+    // The negative case (untrusted peer, header ignored) is TrustedProxyUntrustedPeerTest.
+    @Test
+    @DisplayName("Distinct X-Forwarded-For addresses from a trusted peer get independent buckets")
+    void distinctForwardedAddresses_haveIndependentBuckets() {
+        for (int i = 0; i < 5; i++) {
+            restTemplate.exchange("/api/v1/users", HttpMethod.GET,
+                    new HttpEntity<>(apiKeyHeadersFrom("203.0.113.10")), String.class);
+        }
+        ResponseEntity<String> exhausted = restTemplate.exchange("/api/v1/users", HttpMethod.GET,
+                new HttpEntity<>(apiKeyHeadersFrom("203.0.113.10")), String.class);
+        assertThat(exhausted.getStatusCode()).as("6th request from address A").isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+
+        ResponseEntity<String> other = restTemplate.exchange("/api/v1/users", HttpMethod.GET,
+                new HttpEntity<>(apiKeyHeadersFrom("203.0.113.11")), String.class);
+        assertThat(other.getStatusCode()).as("first request from address B").isEqualTo(HttpStatus.OK);
+        assertThat(other.getHeaders().getFirst("X-RateLimit-Remaining")).isEqualTo("4");
+    }
+
+    private HttpHeaders apiKeyHeadersFrom(String clientAddress) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-API-Key", validApiKey);
+        headers.set("X-Forwarded-For", clientAddress);
+        return headers;
+    }
+
+    // Same-address requests share one bucket regardless of key validity.
     @Test
     @DisplayName("Invalid key requests consume from same bucket as valid")
     void invalidAndValidKeys_shareSameBucket() {

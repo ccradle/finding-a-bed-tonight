@@ -589,6 +589,104 @@ The management port exposes: `/actuator/health`, `/actuator/prometheus`, `/actua
 
 ---
 
+## Edge Identity and Origin Lockdown (host)
+
+Introduced by OpenSpec change `edge-identity-and-rate-limits` (2026-11). Ground truth
+recorded before the change: host nginx forwarded a Cloudflare edge address as `X-Real-IP`
+(no realip configuration); ufw allowed 80/443 from anywhere (the Cloudflare-only iptables
+rules in `/etc/iptables/rules.v4` were loaded but shadowed by ufw's chains, zero packets);
+the container nginx keyed its rate limiter on the Docker bridge address, one bucket for the
+whole site. **ufw is the enforcing firewall layer on this host.**
+
+Tracked sources: `infra/host-nginx/fabt.conf.template` (site file), `scripts/ops/refresh-cloudflare-ranges.sh`
+(+ `deploy/systemd/fabt-cloudflare-ranges.*`), `docs/security/cloudflare-settings.md`,
+`docs/security/ingress-tenant-binding.md` (client address provenance). Every command below
+runs from a **second** SSH session with the first kept open; copy the live files aside first.
+
+### Step 1 (ships with the release): realip + header overwrite, container trust, backend valve
+
+```bash
+# A. host nginx: realip include (first run also creates it) and the site file
+sudo install -m 755 scripts/ops/refresh-cloudflare-ranges.sh /opt/fabt/refresh-cloudflare-ranges.sh
+sudo /opt/fabt/refresh-cloudflare-ranges.sh --no-firewall --dry-run   # fetch + validate only
+sudo /opt/fabt/refresh-cloudflare-ranges.sh --no-firewall             # writes /etc/nginx/conf.d/cloudflare-realip.conf, reloads
+sudo cp /etc/nginx/sites-available/fabt /root/fabt.site.pre-edge.$(date -u +%Y%m%dT%H%MZ)
+# Edit the site file to the template: realip is in conf.d; in BOTH proxy blocks replace
+#   X-Forwarded-For $proxy_add_x_forwarded_for  ->  X-Forwarded-For $remote_addr
+# add  proxy_set_header CF-Connecting-IP $http_cf_connecting_ip;  and the fabt_host log_format.
+# Leave ssl_client_certificate / ssl_verify_client OUT until Step 2.
+sudo nginx -t && sudo systemctl reload nginx
+
+# B. prod env (names only; values in ~/fabt-secrets/.env.prod) + compose mapping
+#   FABT_NGINX_TRUSTED_PROXY_CIDR=<compose subnet from `docker network inspect`>   (frontend service)
+#   FABT_NGINX_LIMIT_REQ_DRY_RUN=on                                                 (frontend service)
+#   FABT_TRUSTED_PROXY_CIDR=<same subnet>                                           (backend service)
+# Map them in ~/fabt-secrets/docker-compose.prod.yml with ${VAR:?} for the two CIDRs.
+# Then the normal release: build both images, compose up --force-recreate frontend backend.
+```
+
+Gates (all four, before Step 2):
+
+```bash
+docker logs fabt-frontend --since 10m | grep ' lr=' | tail -3        # client addr != 172.x bridge; lr=PASSED
+docker logs fabt-backend --since 10m | grep 'Proxy trust:'             # RemoteIpValve installed=true, internal-proxies=<subnet>
+# audit rows for platform-operator actions carry the client address (fabt owner, see feedback_rls_hides_dv_data):
+docker exec -i finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -c "select ip_address, created_at from audit_events where ip_address is not null order by created_at desc limit 3;"
+# platform-operator SSH-tunnel login still works (DemoGuard tunnel path). Forwarded protocol: a request
+# that opens a session (e.g. GET /oauth2/authorization/<slug>-google on a tenant with an enabled provider)
+# returns Set-Cookie: JSESSIONID=...; Secure. The authorize redirect_uri is NOT a usable signal (the
+# controller emits the '{baseUrl}' template unexpanded; pre-existing). Rehearsal Step 8.12 proves both.
+```
+
+Start the dry-run evidence file the same day and append daily (the container log is lost on recreate):
+
+```bash
+mkdir -p ~/fabt-ops/dry-run
+{ date -u; docker logs fabt-frontend --since 24h 2>/dev/null | grep -c 'REJECTED_DRY_RUN';
+  docker logs fabt-frontend --since 24h 2>&1 | grep -oE 'by zone "[a-z_]+"' | sort | uniq -c; } >> ~/fabt-ops/dry-run/$(date -u +%F).txt
+```
+
+### Step 2 (after Step 1 gates): lock the origin to Cloudflare
+
+1. Dashboard: confirm **SSL mode Full (strict)** and **Always Use HTTPS**. Record in `cloudflare-settings.md`.
+2. Authenticated Origin Pulls: generate a private CA and a leaf certificate on the operator
+   laptop (`~/fabt-secrets/aop/`, never printed), upload the leaf to Cloudflare, enable
+   zone-level AOP. Copy only the CA certificate to the VM as `/etc/nginx/certs/fabt-aop-ca.pem`.
+3. Site file: add `ssl_client_certificate /etc/nginx/certs/fabt-aop-ca.pem; ssl_verify_client optional;`
+   `nginx -t && systemctl reload nginx`. Watch `aop=SUCCESS` on proxied requests in
+   `/var/log/nginx/access.log` for a few minutes, then switch to `ssl_verify_client on;` and reload.
+4. Firewall, from the second session, 22 untouched:
+   ```bash
+   sudo /opt/fabt/refresh-cloudflare-ranges.sh --dry-run    # shows the ufw allows it will add
+   sudo /opt/fabt/refresh-cloudflare-ranges.sh              # adds `allow from <cf-range> to any port 80,443 comment cloudflare-ranges`
+   sudo ufw status numbered                                 # then delete the FOUR generic rules: 80/tcp and 443/tcp, v4 and v6
+   sudo ufw delete <n>   # highest number first, re-list between deletes
+   # retire the shadowed Cloudflare lines in /etc/iptables/rules.v4 (one source of truth), keep the
+   # PREROUTING drops for 8080/8081; sudo netfilter-persistent save
+   ```
+5. Timer: install the three `deploy/systemd/fabt-cloudflare-ranges*` units and
+   `/etc/fabt/cloudflare-ranges.env` (ntfy URL/topic), `systemctl enable --now fabt-cloudflare-ranges.timer`.
+
+Gates: from the laptop, `curl -sS --connect-timeout 5 https://<origin-ip>/ -o /dev/null` **times out**
+(firewall), while `curl -sS https://findabed.org/api/v1/version` succeeds; `sudo certbot renew --dry-run`
+passes and `systemctl list-timers certbot.timer` shows a next run; `systemctl list-timers fabt-cloudflare-ranges.timer`.
+
+Rollback: `ssl_verify_client off` + reload; disable AOP in the dashboard; re-add the two
+`ufw allow 80/tcp` / `443/tcp` rules; restore the saved site file.
+
+### Step 3 (after the dry-run exit criterion): enforce the zones
+
+Exit criterion: three business days plus two prod smoke runs with zero `REJECTED_DRY_RUN` lines
+carrying `bearer=1`; anonymous rejections of scanner paths (401/404) are expected; everything
+else is reviewed and either explained or the rate variable adjusted. Then, in `.env.prod`:
+`FABT_NGINX_LIMIT_REQ_DRY_RUN=off` (and any tuned `FABT_NGINX_RATE_*`/`BURST_*`), followed by
+`docker compose ... up -d --force-recreate frontend` (no image rebuild). Rehearsal Step 8.12 must
+be green within 72 h before; two prod smoke runs with the 429 guard green after. Record the date and
+the dry-run file reviewed in the release notes.
+
+Limiter signals until #220 ships an nginx exporter: access log `lr=` field and
+`docker logs fabt-frontend 2>&1 | grep -E 'limiting requests|delaying request'` (zone attribution).
+
 ## Rate Limiting (Authentication Endpoints)
 
 Brute force protection is enforced on `/api/v1/auth/login` and `/api/v1/auth/refresh` using bucket4j with a Caffeine-backed JCache cache. Each client IP is limited to **10 requests per 15-minute window**. Exceeding the limit returns HTTP 429 with a `Retry-After` header.
@@ -838,7 +936,7 @@ These map to `fabt.webhook.connect-timeout-seconds` and `fabt.webhook.read-timeo
 ## SSE Notifications
 
 ### Architecture
-- Endpoint: `GET /api/v1/notifications/stream?token=<jwt>` (Server-Sent Events)
+- Endpoint: `GET /api/v1/notifications/stream` with `Authorization: Bearer <jwt>` (Server-Sent Events; the `?token=` form was removed)
 - One `SseEmitter` per authenticated user, stored in `ConcurrentHashMap<UUID, SseEmitter>`
 - Virtual threads handle long-lived connections — no thread pool sizing concern
 - Keepalive: SSE comment sent every 30 seconds to prevent proxy/LB idle timeout

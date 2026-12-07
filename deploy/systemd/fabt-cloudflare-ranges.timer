@@ -1,0 +1,15 @@
+# deploy/systemd/fabt-cloudflare-ranges.timer — weekly, with a randomised
+# delay so every FABT host does not hit cloudflare.com in the same second.
+# Cloudflare states its ranges "do not change frequently" and lists additions
+# before they enter production, so weekly is sufficient; the operator can run
+# `systemctl start fabt-cloudflare-ranges.service` at any time.
+[Unit]
+Description=FABT: weekly Cloudflare IP range refresh
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00 UTC
+RandomizedDelaySec=1800
+Persistent=true
+
+[Install]
+WantedBy=timers.target

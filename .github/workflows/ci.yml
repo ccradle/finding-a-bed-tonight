@@ -62,6 +62,18 @@ jobs:
           docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint sh prom/prometheus:v2.51.0 \
             -c 'set -e; for f in /rules/tests/*.test.yml; do promtool test rules "$f"; done'
 
+  ops-scripts:
+    name: Ops scripts (refresh-cloudflare-ranges self-test)
+    runs-on: ubuntu-latest
+    # edge-identity-and-rate-limits: the host-side range refresh script is
+    # operational config with no other test. Stubbed curl/nginx/ufw; proves the
+    # refusal paths (empty, unparseable, shrink, nginx -t failure) and that the
+    # live include is never touched before validation.
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run self-test
+        run: bash scripts/ops/refresh-cloudflare-ranges.test.sh
+
   backend:
     name: Backend (Java 25 + Maven)
     runs-on: ubuntu-latest
