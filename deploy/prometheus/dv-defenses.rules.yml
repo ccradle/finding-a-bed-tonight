@@ -38,6 +38,12 @@ groups:
       # rarely file referrals at this rate, and the per-account/per-shelter
       # dedupe at the service layer caps single-shelter spam separately,
       # so a sustained 10/min from one IP is anomalous by construction.
+      # Metric name (#234): Micrometer registers the counter as
+      # fabt.dv.referrals.created, but the Prometheus Java client strips the
+      # reserved OpenMetrics `_created` suffix, so the scrape exposes
+      # fabt_dv_referrals_total. The backend test
+      # DvReferralCounterPrometheusNameTest pins that exported name; change
+      # both together. Unit test: tests/dv-defenses.test.yml.
       - alert: FabtDvReferralBurstFromSingleIp
         # env="prod" filter mirrors phase-g-chain-verify.rules.yml — CI
         # integration tests intentionally drive synthetic creates that
@@ -45,7 +51,7 @@ groups:
         # scraping both CI and prod (Jordan warroom M1).
         expr: |
           sum by (source_ip) (
-            rate(fabt_dv_referrals_created_total{env="prod"}[2m])
+            rate(fabt_dv_referrals_total{env="prod"}[2m])
           ) * 60 > 10
         for: 2m
         labels:

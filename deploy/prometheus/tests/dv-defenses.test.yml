@@ -1,0 +1,82 @@
+# promtool unit tests — FabtDvReferralBurstFromSingleIp (#234).
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/dv-defenses.test.yml
+# The series name is the EXPORTED one (fabt_dv_referrals_total): the counter is registered as
+# fabt.dv.referrals.created but the Prometheus Java client strips the reserved `_created` suffix.
+# Before #234 the rule queried fabt_dv_referrals_created_total, which no scrape ever produced, so
+# this file is the regression guard: a rule pointed at a non-existent series never fires in case 2.
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY (promtool compares all of them).
+rule_files:
+- ../dv-defenses.rules.yml
+evaluation_interval: 1m
+tests:
+# 1. Below threshold: 5 creates/min from one address never fires (threshold 10/min).
+- interval: 1m
+  input_series:
+  - series: fabt_dv_referrals_total{source_ip="203.0.113.5",env="prod"}
+    values: 0+5x20
+  alert_rule_test:
+  - eval_time: 10m
+    alertname: FabtDvReferralBurstFromSingleIp
+    exp_alerts: []
+  - eval_time: 20m
+    alertname: FabtDvReferralBurstFromSingleIp
+    exp_alerts: []
+# 2. Burst: 15 creates/min sustained from one address fires after `for: 2m`, attributed to that address.
+- interval: 1m
+  input_series:
+  - series: fabt_dv_referrals_total{source_ip="203.0.113.9",env="prod"}
+    values: 0+15x20
+  - series: fabt_dv_referrals_total{source_ip="203.0.113.5",env="prod"}
+    values: 0+1x20
+  alert_rule_test:
+  - eval_time: 2m
+    alertname: FabtDvReferralBurstFromSingleIp
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: FabtDvReferralBurstFromSingleIp
+    exp_alerts:
+    - exp_labels:
+        alertname: FabtDvReferralBurstFromSingleIp
+        source_ip: 203.0.113.9
+        severity: warning
+        surface: dv-defenses
+        runbook: docs/security/dv-incident-response.md
+      exp_annotations:
+        summary: "DV referral create burst from 203.0.113.9"
+        description: |
+          Source IP 203.0.113.9 is creating DV referrals at
+          15/min sustained over the last 2 minutes
+          (threshold: 10/min). The bucket4j per-IP 5/hour throttle on
+          `/api/v1/dv-referrals` should normally prevent this — a sustained
+          breach indicates one of:
+            (a) Distributed/rotating IP attack — many distinct source_ip
+                series each below the per-IP threshold but in aggregate
+                high; the per-source_ip rate that triggers this alert
+                identifies the worst offender, not the only one.
+            (b) Compromised legitimate account being driven by an
+                attacker with access to the worker's session.
+            (c) Per-IP throttle misconfigured — confirm bucket4j
+                `rate-limit-dv-referral-create` is loaded by checking
+                `/actuator/configprops` for the bucket4j section.
+
+          Triage per docs/security/dv-incident-response.md:
+          1. Pull last 5 minutes of audit_events where event_type =
+             'DV_REFERRAL_REQUESTED' and details->>'shelter_id' is set;
+             correlate with the firing source_ip via nginx access log.
+          2. If creates target a single shelter, confirm the shelter is
+             not under a known abuse incident already.
+          3. If creates span many shelters, check whether the same
+             worker user_id is the actor across all rows — compromised
+             account vs. distributed attack.
+          4. Apply manual block via nginx if the source_ip resolves to
+             a confirmed abuse host. Document in audit incident log.
+# 3. Same burst on a non-prod env label never fires (CI scrape isolation, Jordan M1).
+- interval: 1m
+  input_series:
+  - series: fabt_dv_referrals_total{source_ip="203.0.113.9",env="ci"}
+    values: 0+15x20
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: FabtDvReferralBurstFromSingleIp
+    exp_alerts: []

@@ -41,7 +41,7 @@ each has a different evidence surface and a different response.
    │ Layer 3 — ReferralTokenService.createToken              │
    │ Creates token; per-account-per-shelter dedupe blocks    │
    │ retries with same shelter_id. Counter                   │
-   │ fabt_dv_referrals_created_total{source_ip} increments.  │
+   │ fabt_dv_referrals_total{source_ip} increments.          │
    │ DV_REFERRAL_REQUESTED audit row inserted.               │
    └─────────────────────────────────────────────────────────┘
         │ sustained burst breaks throttle
@@ -69,9 +69,10 @@ will not fire on a single-spike. Re-check Prometheus to make sure the
 rate is still elevated, not just a stale series:
 
 ```promql
-sum by (source_ip) (rate(fabt_dv_referrals_created_total[2m])) * 60
+sum by (source_ip) (rate(fabt_dv_referrals_total[2m])) * 60
 ```
 
+> The counter is registered in code as `fabt.dv.referrals.created`; the Prometheus client strips the reserved `_created` suffix, so it is scraped as `fabt_dv_referrals_total` (#234).
 If the value has fallen back below 10/min, the burst already ended.
 Continue to evidence collection so the audit trail is captured even
 when the live rate has subsided.
@@ -244,7 +245,7 @@ delivery (T+0).
    listed in the customer-comms registry. Shares the user_id and the
    approximate window of compromised activity.
 6. **T+6m** — Sam (out-of-band) reviews the
-   `fabt_dv_referrals_created_total` graph in Grafana. The rate has
+   `fabt_dv_referrals_total` graph in Grafana. The rate has
    fallen to zero. _Outcome:_ burst contained; no nginx ACL needed.
 7. **T+8m** — Casey appends to the audit incident log: alert name,
    firing time, source IP, classification, action taken, CoC admin

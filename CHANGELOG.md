@@ -7,7 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+
+- **`FabtDvReferralBurstFromSingleIp` could never fire (#234).** The rule and three docs queried `fabt_dv_referrals_created_total`; the counter is registered as `fabt.dv.referrals.created` but the Prometheus Java client strips the reserved OpenMetrics `_created` suffix, so it is scraped as `fabt_dv_referrals_total`. Rule and docs now use the exported name; a backend test pins it (`DvReferralCounterPrometheusNameTest`) and a promtool unit test (`deploy/prometheus/tests/dv-defenses.test.yml`) proves the rule fires on a 15/min burst and stays quiet at 5/min or on non-prod series. Ops-only deploy: Prometheus recreate.
 
 ---
 

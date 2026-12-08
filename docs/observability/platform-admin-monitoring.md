@@ -182,7 +182,7 @@ issue.
 
 ### Panel 7 — DV-defense bridge (cross-reference)
 ```promql
-sum by (source_ip) (rate(fabt_dv_referrals_created_total[5m])) * 60
+sum by (source_ip) (rate(fabt_dv_referrals_total[5m])) * 60
 ```
 Same data as the DV-defense panel in `dv-incident-response.md`,
 pinned next to platform-admin panels because operators triaging
