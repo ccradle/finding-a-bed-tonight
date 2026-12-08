@@ -646,33 +646,60 @@ mkdir -p ~/fabt-ops/dry-run
   docker logs fabt-frontend --since 24h 2>&1 | grep -oE 'by zone "[a-z_]+"' | sort | uniq -c; } >> ~/fabt-ops/dry-run/$(date -u +%F).txt
 ```
 
-### Step 2 (after Step 1 gates): lock the origin to Cloudflare
+### Step 2 (after Step 1 gates): lock the origin to Cloudflare — executed 2026-12-08
 
-1. Dashboard: confirm **SSL mode Full (strict)** and **Always Use HTTPS**. Record in `cloudflare-settings.md`.
-2. Authenticated Origin Pulls: generate a private CA and a leaf certificate on the operator
-   laptop (`~/fabt-secrets/aop/`, never printed), upload the leaf to Cloudflare, enable
-   zone-level AOP. Copy only the CA certificate to the VM as `/etc/nginx/certs/fabt-aop-ca.pem`.
-3. Site file: add `ssl_client_certificate /etc/nginx/certs/fabt-aop-ca.pem; ssl_verify_client optional;`
-   `nginx -t && systemctl reload nginx`. Watch `aop=SUCCESS` on proxied requests in
-   `/var/log/nginx/access.log` for a few minutes, then switch to `ssl_verify_client on;` and reload.
-4. Firewall, from the second session, 22 untouched:
+Authenticated Origin Pulls uses **Cloudflare's shared origin-pull certificate** (operator decision Q3,
+2026-12-07); nothing is uploaded. Dashboard vocabulary trap: Cloudflare calls the custom-certificate
+mode "zone-level" and the shared-certificate mode "global". Enabling "zone-level" without an uploaded
+certificate makes Cloudflare present nothing and the origin logs `aop=NONE` forever (observed 2026-12-08).
+
+1. Dashboard: confirm **SSL/TLS mode Full (strict)** and **Always Use HTTPS** (`curl -sI http://findabed.org/`
+   returns 301 from the edge). Record in `docs/security/cloudflare-settings.md`.
+2. Origin, from SSH session 1 with session 2 idle:
    ```bash
-   sudo /opt/fabt/refresh-cloudflare-ranges.sh --dry-run    # shows the ufw allows it will add
-   sudo /opt/fabt/refresh-cloudflare-ranges.sh              # adds `allow from <cf-range> to any port 80,443 comment cloudflare-ranges`
-   sudo ufw status numbered                                 # then delete the FOUR generic rules: 80/tcp and 443/tcp, v4 and v6
-   sudo ufw delete <n>   # highest number first, re-list between deletes
-   # retire the shadowed Cloudflare lines in /etc/iptables/rules.v4 (one source of truth), keep the
-   # PREROUTING drops for 8080/8081; sudo netfilter-persistent save
+   sudo mkdir -p /etc/nginx/certs
+   curl -fsS https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem -o /tmp/cf.pem
+   openssl x509 -in /tmp/cf.pem -noout -subject -enddate      # CN=origin-pull.cloudflare.net, 2029-11-01
+   sudo install -m 644 /tmp/cf.pem /etc/nginx/certs/cloudflare-origin-pull-ca.pem && rm /tmp/cf.pem
+   # site file: add after the certbot ssl_dhparam line (see infra/host-nginx/fabt.conf.template):
+   #   ssl_client_certificate /etc/nginx/certs/cloudflare-origin-pull-ca.pem;
+   #   ssl_verify_client optional;
+   # Do NOT insert with a multi-line sed over ssh: the escapes collapse into one commented line
+   # and nginx -t still passes. Copy the whole file in (scp) and diff against the backup.
+   sudo nginx -t && sudo systemctl reload nginx
+   echo | openssl s_client -connect 127.0.0.1:443 -servername findabed.org 2>/dev/null | grep -A1 "Acceptable client certificate CA names"   # origin-pull.cloudflare.net
    ```
-5. Timer: install the three `deploy/systemd/fabt-cloudflare-ranges*` units and
-   `/etc/fabt/cloudflare-ranges.env` (ntfy URL/topic), `systemctl enable --now fabt-cloudflare-ranges.timer`.
+3. Dashboard: SSL/TLS → Origin Server → **Authenticated Origin Pulls → On** (global / Cloudflare's certificate).
+   Watch `sudo tail -f /var/log/nginx/access.log | grep -o 'aop=[A-Z]*'` flip from `NONE` to `SUCCESS`
+   (took about a minute). Then `ssl_verify_client on;`, `nginx -t`, reload. Gate: proxied requests still 200
+   with `aop=SUCCESS`; `curl -sk --resolve findabed.org:443:<origin-ip> https://findabed.org/` → 400
+   "No required SSL certificate was sent". Two `aop=NONE` lines within a second of the reload are the old
+   workers draining pre-reload connections.
+4. Firewall, 22/tcp untouched:
+   ```bash
+   sudo /opt/fabt/refresh-cloudflare-ranges.sh --dry-run        # "ufw: 22 to add"
+   sudo /opt/fabt/refresh-cloudflare-ranges.sh                  # adds `allow proto tcp from <range> to any port 80,443 comment cloudflare-ranges`
+   sudo ufw --force delete allow 80/tcp && sudo ufw --force delete allow 443/tcp   # removes v4 AND v6 generic rules
+   sudo ufw status | grep -vc cloudflare-ranges                  # only 22/tcp (v4+v6) and headers remain
+   sudo cp /etc/iptables/rules.v4 /root/rules.v4.pre-step2 && sudo sed -i '/Cloudflare/d' /etc/iptables/rules.v4 && sudo iptables-restore --test /etc/iptables/rules.v4
+   # keep the PREROUTING drops for 8080/8081; the live shadowed rules disappear at the next reboot
+   ```
+5. Timer: `cp deploy/systemd/fabt-cloudflare-ranges.* /etc/systemd/system/`, install
+   `deploy/systemd/fabt-cloudflare-ranges.env.example` as `/etc/fabt/cloudflare-ranges.env` (mode 640) and
+   fill `FABT_ALERT_NTFY_URL`/`FABT_ALERT_NTFY_TOPIC` from `.env.prod` **by name** (grep the two lines into the
+   file; never print them), `systemctl daemon-reload && systemctl enable --now fabt-cloudflare-ranges.timer`,
+   `systemctl start fabt-cloudflare-ranges.service` once, `journalctl -u fabt-cloudflare-ranges -n 3`.
 
-Gates: from the laptop, `curl -sS --connect-timeout 5 https://<origin-ip>/ -o /dev/null` **times out**
-(firewall), while `curl -sS https://findabed.org/api/v1/version` succeeds; `sudo certbot renew --dry-run`
-passes and `systemctl list-timers certbot.timer` shows a next run; `systemctl list-timers fabt-cloudflare-ranges.timer`.
+Gates: from the laptop, `curl -sS --connect-timeout 6 https://<origin-ip>/` **times out** (exit 28) while
+`curl -sS https://findabed.org/api/v1/version` is 200; `sudo certbot renew --dry-run` → "all simulated renewals
+succeeded" (slow, ~3 min; run it in the background); `systemctl list-timers certbot.timer fabt-cloudflare-ranges.timer`;
+0 alerts, 0 backend ERROR lines; smoke 18/18 from the laptop.
 
-Rollback: `ssl_verify_client off` + reload; disable AOP in the dashboard; re-add the two
-`ufw allow 80/tcp` / `443/tcp` rules; restore the saved site file.
+Rollback: `ssl_verify_client off` + reload; disable AOP in the dashboard; `sudo ufw allow 80/tcp && sudo ufw allow 443/tcp`;
+restore `/root/fabt.site.pre-aop`.
+
+Daily dry-run evidence is automated: cron `50 23 * * * ~/fabt-ops/dry-run-snapshot.sh`
+(`scripts/ops/dry-run-snapshot.sh`) appends to `~/fabt-ops/dry-run/<date>.txt`.
 
 ### Step 3 (after the dry-run exit criterion): enforce the zones
 
