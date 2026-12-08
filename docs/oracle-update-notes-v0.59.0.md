@@ -318,6 +318,12 @@ Exit criterion for step 3 (`docs/runbook.md` → Edge Identity, "Step 3"): ≥3 
 
 ---
 
+## Execution record
+
+- **Step 1, 2026-12-07 22:51–23:45Z.** Pre-deploy facts matched the recorded ground truth. `jq` is not on the VM (used grep). `/opt/fabt` did not exist (created). Realip include installed (22 ranges). Site file replaced via scp after a multi-line `sed` over ssh collapsed the insert into one commented line; `log_format` moved to `/etc/nginx/conf.d/fabt-logformat.conf` (http context). Images `f833ab964cc9` / `c214e5e39d4e`; recreate 23:22:14Z → UP 23:22:34Z. Gates 6.1–6.7 green; smoke 18/18; bundle `DXN1LVjb` (contrast fixes). The audit query in §6.6 named `created_at`; the column is `timestamp` (fixed in this record). Platform login writes no audit row by itself. Dry-run evidence automated by cron (`scripts/ops/dry-run-snapshot.sh`).
+- **Step 2, 2026-12-08 22:21–22:45Z.** Per `docs/runbook.md` → Edge Identity → Step 2. AOP with Cloudflare's shared certificate: the dashboard's "zone-level" toggle (custom certificate) was tried first and produced `aop=NONE`; the "global" mode produced `aop=SUCCESS` within about a minute; `ssl_verify_client on` at 22:30:27Z. ufw: 22 Cloudflare ranges added, four generic 80/443 rules deleted. Dead iptables Cloudflare lines removed from `rules.v4`. Timer enabled (Sun 04:33Z). Gates: direct origin connect timeout, site 200, `certbot renew --dry-run` succeeded, smoke 18/18, 0 alerts/errors.
+- **Step 3:** pending the dry-run exit criterion (eligible 2026-12-11; smoke 1 of 2 banked 2026-12-08).
+
 ## Related changes
 
 - OpenSpec `edge-identity-and-rate-limits` (docs repo) — design D1–D10; **#231**; follow-ups #224, #227, #232, #233, #234 (dead DV burst alert: metric name mismatch, found by Step 8.12).
