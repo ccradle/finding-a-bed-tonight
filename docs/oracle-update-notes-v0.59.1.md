@@ -237,6 +237,13 @@ echo "step 3 enforced $(date -u +%FT%TZ) (v0.59.1): limit_req_dry_run off; burst
 
 ---
 
+## Execution record — 2026-12-12 19:11–20:20Z
+
+- Rehearsal `logs/rehearsal-v0.59.1-run1-20261212T1924Z.log` PASS (promtool 4 test files, Step 8.12 green). PR #239 merged 86789ad; the E2E job on main failed once on an empty `backend.log` after 90 s (Maven Central stall, #227 fourth occurrence) and passed on re-run. Tag + release 20:0xZ.
+- §5.1–5.4: checkout, window empty for app paths, promtool 11× SUCCESS with the prod image, prometheus ready after 4 s. §6.1: rule query `fabt_dv_referrals_total`; all 23 rules `health=ok` after the first evaluation (seconds after start they read `unknown`, expected). TSDB history intact.
+- §5.5–5.6 at 20:12:29Z: `.env.prod` flipped by targeted `sed`, frontend serving 2 s after recreate, backend untouched (Up 3 days). §6.2: burst from the laptop → request 25 of 26 = 429 with JSON body, `Retry-After: 1`, `Cache-Control: no-store`, security headers; container log `lr=REJECTED` ×2 attributed to `public_api`. §6.3 smoke 18/18. §6.4/6.5 unchanged as expected; 0 alerts, 0 ERROR.
+- Found: the snapshot script's `REJECTED_REAL` grep was anchored (`lr=REJECTED$`) but `lr=` is not the last field; fixed on the VM and in `scripts/ops/dry-run-snapshot.sh` (this commit). Observed 56 real `DELAYED` on `api_global` during the smoke (millisecond page-load bursts; by design).
+
 ## Related changes
 
 - OpenSpec `edge-identity-and-rate-limits` (docs repo) — steps 1 (v0.59.0, 2026-12-07), 2 (2026-12-08), 3 (this release). #231.
