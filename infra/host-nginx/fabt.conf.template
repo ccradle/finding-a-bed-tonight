@@ -78,3 +78,30 @@ server {
         proxy_set_header Connection '';
     }
 }
+
+# Catch-all (edge-identity follow-up, #243): Authenticated Origin Pulls uses Cloudflare's
+# SHARED origin-pull certificate, which any Cloudflare customer's edge can present. ufw +
+# AOP therefore admit traffic for any zone pointed at this origin; only server_name keeps
+# it off the application. Without default_server, a non-matching name fell through to the
+# first block (the app). 444 closes the connection without a response.
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    server_tokens off;
+    ssl_certificate __CERT_DIR__/fullchain.pem;
+    ssl_certificate_key __CERT_DIR__/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    ssl_client_certificate /etc/nginx/certs/cloudflare-origin-pull-ca.pem;
+    ssl_verify_client on;
+    return 444;
+}
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    server_tokens off;
+    return 444;
+}
