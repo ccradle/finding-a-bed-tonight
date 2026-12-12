@@ -101,6 +101,10 @@ public class LoginThrottleService {
         this.clock = clock;
         this.auditPersister = auditPersister;
         this.meterRegistry = meterRegistry;
+        // Born-at-zero so increase() sees the first event (see RefreshTokenService). The cooldown
+        // counter is tenant-tagged and cannot be pre-registered; its alert needs > 20 events, so
+        // the one lost at series birth is tolerated.
+        counter(METRIC_PASSWORD_AUTH_DISABLED);
         this.startAfter = startAfter;
         this.base = base;
         this.cap = cap;

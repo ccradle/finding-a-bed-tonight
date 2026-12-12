@@ -46,6 +46,10 @@ public class RefreshTokenService {
 
     /** Exported as fabt_auth_refresh_reuse_count_total; queried by FabtRefreshTokenReuse (AuthThrottleCounterPrometheusNameTest pins it). */
     public static final String METRIC_REFRESH_REUSE = "fabt.auth.refresh_reuse.count";
+    public static final String METRIC_REFRESH_ROTATED = "fabt.auth.refresh_rotated.count";
+    public static final String METRIC_REFRESH_UNKNOWN = "fabt.auth.refresh_unknown.count";
+    public static final String METRIC_REFRESH_ENROLLED = "fabt.auth.refresh_enrolled.count";
+    public static final String METRIC_REFRESH_LEEWAY_REISSUE = "fabt.auth.refresh_leeway_reissue.count";
 
     private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
 
@@ -81,6 +85,14 @@ public class RefreshTokenService {
         this.clock = clock;
         this.leeway = leeway;
         this.enrolBefore = enrolBefore;
+        // Register every untagged counter at 0 NOW. A Micrometer counter created on its first
+        // increment is born at 1, and Prometheus increase()/rate() over a series whose samples
+        // are all 1 is 0 — FabtRefreshTokenReuse (increase(...[1h]) > 0) could never fire on
+        // the first reuse after a start. Rehearsal run 2 (2026-12-12) found this in Step 8.16.
+        for (String name : List.of(METRIC_REFRESH_REUSE, METRIC_REFRESH_ROTATED, METRIC_REFRESH_UNKNOWN,
+                METRIC_REFRESH_ENROLLED, METRIC_REFRESH_LEEWAY_REISSUE)) {
+            counter(name);
+        }
     }
 
     // ───────────────────────── issuance ─────────────────────────
@@ -124,7 +136,7 @@ public class RefreshTokenService {
                         + "FROM refresh_token WHERE token_hash = ? AND tenant_id = ?", hash, tenantId);
         if (rows.isEmpty()) {
             if (claims.issuedAt() == null || !claims.issuedAt().isBefore(enrolBefore)) {
-                counter("fabt.auth.refresh_unknown.count").increment();
+                counter(METRIC_REFRESH_UNKNOWN).increment();
                 return RotationResult.rejected("unknown token");
             }
             enrol(claims, hash, now);
@@ -168,7 +180,7 @@ public class RefreshTokenService {
                             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     successorHash, successorJti, familyId, userId, tenantId, generation, kid,
                     Timestamp.from(now), Timestamp.from(exp));
-            counter("fabt.auth.refresh_rotated.count").increment();
+            counter(METRIC_REFRESH_ROTATED).increment();
             return new RotationResult(true, userId, tenantId, successor, null);
         }
 
@@ -199,7 +211,7 @@ public class RefreshTokenService {
                 log.warn("Refresh leeway re-sign did not reproduce the stored successor hash (tenant {})", tenantId);
                 return RotationResult.rejected("re-sign mismatch");
             }
-            counter("fabt.auth.refresh_leeway_reissue.count").increment();
+            counter(METRIC_REFRESH_LEEWAY_REISSUE).increment();
             return new RotationResult(true, userId, tenantId, reissued, null);
         }
 
@@ -284,7 +296,7 @@ public class RefreshTokenService {
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (token_hash) DO NOTHING",
                 hash, jti, family, claims.userId(), claims.tenantId(), generation, kid,
                 Timestamp.from(claims.issuedAt()), Timestamp.from(exp));
-        counter("fabt.auth.refresh_enrolled.count").increment();
+        counter(METRIC_REFRESH_ENROLLED).increment();
     }
 
     private void insertRow(JwtService.IssuedRefreshToken issued, UUID userId, UUID tenantId) {

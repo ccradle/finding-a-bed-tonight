@@ -88,6 +88,18 @@ tests:
     exp_alerts: []
 # 5. One reuse event inside the hour fires with the exact count.
 - interval: 1m
+  # A lazily-created counter is born at 1 (no 0 sample): increase() is 0 and the alert
+  # stays silent. This is WHY the backend registers the counter at 0 on start. Kept as
+  # the documented trap, not a desired behaviour.
+  input_series:
+  - series: fabt_auth_refresh_reuse_count_total{env="prod"}
+    values: _x60 1x30
+  alert_rule_test:
+  - eval_time: 90m
+    alertname: FabtRefreshTokenReuse
+    exp_alerts: []
+
+- interval: 1m
   input_series:
   - series: fabt_auth_refresh_reuse_count_total{env="prod"}
     values: 0x60 1x30

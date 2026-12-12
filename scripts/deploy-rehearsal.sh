@@ -1353,8 +1353,17 @@ else
         if [[ "${n:-0}" -ge 1 ]]; then REUSE_MAIL=1; break; fi
         sleep 2
     done
-    [[ $REUSE_MAIL -eq 1 ]] && ok "  FabtRefreshTokenReuse email reached Mailpit (rule loaded, env=prod label, warning route)" \
-        || fail "ROTATION_ALERT_MAIL" "no Mailpit message with 'FabtRefreshTokenReuse' in its subject within 120 s (rule not loaded / scrape label / route)"
+    if [[ $REUSE_MAIL -eq 1 ]]; then
+        ok "  FabtRefreshTokenReuse email reached Mailpit (rule loaded, env=prod label, warning route)"
+    else
+        # keep the chain of evidence (run-2 lesson: a counter born at 1 gives increase()==0 and nothing ever fires)
+        { echo "--- series"; curl -s 'http://localhost:19090/api/v1/query?query=fabt_auth_refresh_reuse_count_total%5B10m%5D';
+          echo; echo "--- increase"; curl -s 'http://localhost:19090/api/v1/query?query=increase(fabt_auth_refresh_reuse_count_total%7Benv%3D%22prod%22%7D%5B1h%5D)';
+          echo; echo "--- rule"; curl -s http://localhost:19090/api/v1/rules | jq -c '.data.groups[].rules[] | select(.name=="FabtRefreshTokenReuse") | {name,health,state,lastError}';
+          echo "--- prom alerts"; curl -s http://localhost:19090/api/v1/alerts | jq -c '.data.alerts[]? | {alertname:.labels.alertname,state}';
+          echo "--- am alerts"; curl -s http://localhost:19093/api/v2/alerts | jq -c '.[]? | .labels.alertname'; } > "$ARTIFACT_DIR/step-8.16-alert-chain.txt" 2>&1 || true
+        fail "ROTATION_ALERT_MAIL" "no Mailpit message with 'FabtRefreshTokenReuse' in its subject within 120 s — chain in $ARTIFACT_DIR/step-8.16-alert-chain.txt"
+    fi
     # logout: 204, then the token is rejected
     R4="$(auth_login "$NGX" 203.0.113.61 "$THR_EMAIL" "$THR_PASS")"; RT4="$(echo "${R4#*|}" | jq -r '.refreshToken // empty')"
     LO="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$NGX/api/v1/auth/logout" -H 'X-Real-IP: 203.0.113.61' -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$RT4\"}")"

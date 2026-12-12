@@ -69,6 +69,10 @@ groups:
       # again); the row names the jti and family only. Fires BY DESIGN during
       # the deploy gate probe and rehearsal Step 8.16 — resolve those after
       # confirming the audit row matches the probe time.
+      # The counter is registered at 0 on backend start (RefreshTokenService constructor):
+      # a series born at 1 on its first increment has increase() == 0 forever and this
+      # alert could never fire (rehearsal run 2, 2026-12-12). tests/auth-throttle.test.yml
+      # pins both shapes.
       - alert: FabtRefreshTokenReuse
         expr: |
           increase(fabt_auth_refresh_reuse_count_total{env="prod"}[1h]) > 0

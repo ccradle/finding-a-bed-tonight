@@ -30,6 +30,26 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class AuthThrottleCounterPrometheusNameTest {
 
+    @Test
+    @DisplayName("RefreshTokenService exports its counters at 0 from construction (increase() needs a born-at-zero series)")
+    @SuppressWarnings("unchecked")
+    void refreshCounters_registeredAtZeroOnConstruction() {
+        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        org.springframework.beans.factory.ObjectProvider<org.fabt.shared.security.KidRegistryService> noKid =
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        new RefreshTokenService(null, null, noKid, null, registry, java.time.Clock.systemUTC(),
+                java.time.Duration.ofSeconds(10), java.time.Instant.EPOCH);
+
+        String scrape = registry.scrape();
+        assertThat(scrape)
+                .as("a series born at 1 has increase()==0; FabtRefreshTokenReuse relies on the 0 sample")
+                .contains("fabt_auth_refresh_reuse_count_total 0.0")
+                .contains("fabt_auth_refresh_rotated_count_total 0.0")
+                .contains("fabt_auth_refresh_unknown_count_total 0.0")
+                .contains("fabt_auth_refresh_enrolled_count_total 0.0")
+                .contains("fabt_auth_refresh_leeway_reissue_count_total 0.0");
+    }
+
     private static final Path RULES = Path.of("..", "deploy", "prometheus", "auth-throttle.rules.yml");
 
     @Test
