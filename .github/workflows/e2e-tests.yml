@@ -63,7 +63,9 @@ jobs:
           mkdir -p logs
           JAR="$(ls backend/target/finding-a-bed-tonight-*.jar | grep -v "\.original$" | head -1)"
           echo "Starting $JAR"
-          (cd backend && java -jar "../$JAR" > ../logs/backend.log 2>&1 & echo $! > ../logs/backend.pid)
+          cd backend
+          java -jar "../$JAR" > ../logs/backend.log 2>&1 &
+          echo $! > ../logs/backend.pid
         env:
           SPRING_PROFILES_ACTIVE: lite,dev
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fabt
@@ -204,7 +206,9 @@ jobs:
           mkdir -p logs
           JAR="$(ls backend/target/finding-a-bed-tonight-*.jar | grep -v "\.original$" | head -1)"
           echo "Starting $JAR"
-          (cd backend && java -jar "../$JAR" > ../logs/backend.log 2>&1 & echo $! > ../logs/backend.pid)
+          cd backend
+          java -jar "../$JAR" > ../logs/backend.log 2>&1 &
+          echo $! > ../logs/backend.pid
         env:
           SPRING_PROFILES_ACTIVE: lite,dev
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fabt
