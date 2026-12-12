@@ -18,7 +18,27 @@ Feature: Refresh-token rotation and logout (auth-brute-force-and-refresh-rotatio
     When method POST
     Then status 200
     * def firstRefresh = response.refreshToken
-    * def jti = function(t){ return JSON.parse(java.lang.String(java.util.Base64.getUrlDecoder().decode(t.split('.')[1]))).jti }
+    # Pure-JS base64url decode of the JWT payload: Karate 2.0's JS engine cannot construct
+    # java.lang.String from byte[], so Java's Base64 decoder is unusable from here.
+    * def jti =
+    """
+    function(t) {
+      var x = '' + t;
+      var a = x.indexOf('.');
+      var s = x.substring(a + 1, x.indexOf('.', a + 1)).replace(/-/g, '+').replace(/_/g, '/');   // split() here is Java-regex split, so avoid it
+      var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+      var out = '';
+      var buf = 0;
+      var bits = 0;
+      for (var i = 0; i < s.length; i++) {
+        var v = chars.indexOf(s.charAt(i));
+        if (v < 0) continue;
+        buf = ((buf << 6) | v) & 0xffffff; bits += 6;
+        if (bits >= 8) { bits -= 8; out += String.fromCharCode((buf >> bits) & 255); }
+      }
+      return JSON.parse(out).jti;
+    }
+    """
 
   Scenario: refresh rotates (new jti, same family); the replay within the leeway returns the same successor
     Given path '/api/v1/auth/refresh'

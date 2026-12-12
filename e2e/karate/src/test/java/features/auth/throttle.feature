@@ -51,7 +51,7 @@ Feature: Per-account login throttle (auth-brute-force-and-refresh-rotation, #247
     When method POST
     Then status 401
     And match response == { message: 'Invalid credentials' }
-    And match responseHeaders['Retry-After'] == '#notpresent'
+    And match responseHeaders['Retry-After'] == '#null'
 
     Given path '/api/v1/auth/login'
     And request { tenantSlug: '#(tenantSlug)', email: 'nobody-here@dev.fabt.org', password: '#(victimPassword)' }
