@@ -7,13 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+_Nothing yet._
+
+---
+
+## [v0.59.1] — 2026-12-12 — Ops-only: edge step 3 enforcement + DV burst alert fix
+
+### Changed
+
+- **Edge identity step 3: nginx rate limits enforced (#231).** `FABT_NGINX_LIMIT_REQ_DRY_RUN=off` after four business days of dry-run with zero would-have-rejected requests and three green smoke runs; zone numbers stay at the image defaults (design D7). Frontend recreate only; no sign-out. Steps 1 (v0.59.0) and 2 (origin lockdown, 2026-12-08) complete the change.
+
 ### Fixed
 
 - **`FabtDvReferralBurstFromSingleIp` could never fire (#234).** The rule and three docs queried `fabt_dv_referrals_created_total`; the counter is registered as `fabt.dv.referrals.created` but the Prometheus Java client strips the reserved OpenMetrics `_created` suffix, so it is scraped as `fabt_dv_referrals_total`. Rule and docs now use the exported name; a backend test pins it (`DvReferralCounterPrometheusNameTest`) and a promtool unit test (`deploy/prometheus/tests/dv-defenses.test.yml`) proves the rule fires on a 15/min burst and stays quiet at 5/min or on non-prod series. Ops-only deploy: Prometheus recreate.
 
 ---
 
-## [v0.59.0] — planned — Edge identity: real client addresses end to end, identity-keyed nginx limits (dry-run), SSE `?token=` removed
+## [v0.59.0] — 2026-12-07 — Edge identity: real client addresses end to end, identity-keyed nginx limits (dry-run), SSE `?token=` removed
 
 ### CI
 
