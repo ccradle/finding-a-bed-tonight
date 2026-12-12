@@ -1445,6 +1445,9 @@ cd "$REPO_ROOT/e2e/playwright"
 set +e
 FABT_BASE_URL=http://localhost:18081 \
     BASE_URL=http://localhost:18081 \
+    # A @playwright/test bump changes the browser build it wants; install is idempotent and fast when present
+    # (v0.60.0 run 3: 15/18 smoke failures were 'Executable doesn't exist ...chromium_headless_shell-1259', not a product bug).
+    npx playwright install chromium > "$ARTIFACT_DIR/playwright-install.log" 2>&1 || warn "  npx playwright install chromium failed — see $ARTIFACT_DIR/playwright-install.log"
     npx playwright test --config=deploy/playwright.config.ts \
     post-deploy-smoke \
     --project chromium \
