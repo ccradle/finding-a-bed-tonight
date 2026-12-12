@@ -23,7 +23,7 @@ _Nothing yet._
 
 ---
 
-## [v0.59.0] — planned — Edge identity: real client addresses end to end, identity-keyed nginx limits (dry-run), SSE `?token=` removed
+## [v0.59.0] — 2026-12-07 — Edge identity: real client addresses end to end, identity-keyed nginx limits (dry-run), SSE `?token=` removed
 
 ### CI
 
