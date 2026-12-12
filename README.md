@@ -75,7 +75,7 @@ Full setup guide: [For Developers](docs/FOR-DEVELOPERS.md#prerequisites)
 - HMIS bridge: automated push to Clarity, WellSky, ClientTrack with DV aggregation
 - CoC analytics: utilization trends, demand signals, HIC/PIT export (HUD Inventory.csv FY2024+ format)
 - WCAG 2.1 AA: self-assessed ACR, axe-core CI gate, session timeout warning, virtual screen reader tests
-- OAuth2 SSO: Google, Microsoft, Keycloak with per-tenant provider management
+- OAuth2 SSO: Google, Microsoft, Keycloak with per-tenant provider management — **not usable end to end as of v0.60.0** (issue #233: the authorize redirect sends an unexpanded `redirect_uri` template and the container nginx does not route `/oauth2/*`); every seeded provider is disabled and should stay so until #233 is fixed
 - Security hardening: JWT validation, rate limiting, security headers, OWASP ZAP baseline
 - Design token system: typography + color tokens as CSS custom properties, automatic dark mode (prefers-color-scheme), WCAG AA verified in both modes
 - Persistent notifications: DB-backed bell badge, coordinator referral banner, CRITICAL banner, DV referral escalation (1h/2h/3.5h/4h), surge alerts, reservation expiry

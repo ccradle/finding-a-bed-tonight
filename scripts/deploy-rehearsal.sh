@@ -1103,14 +1103,17 @@ else
     #    exceed a 100r/s zone (run-2 lesson). 8 addresses x 5 so api_addr (burst 20) never fires first.
     EDGE_ARGS=(); for a in $(seq 20 27); do
         EDGE_ARGS+=(--next -s -o /dev/null -w '%{http_code}\n' -H "X-Real-IP: 203.0.113.$a" -H "Authorization: Bearer $TOKEN")
-        for _ in 1 2 3 4 5; do EDGE_ARGS+=("$NGX/api/v1/shelters"); done
+        for _ in 1 2 3 4 5; do EDGE_ARGS+=(-o /dev/null "$NGX/api/v1/shelters"); done   # -o binds per URL: without it URLs 2-5 of each group dump bodies into the codes file
     done
     curl --parallel --parallel-immediate --parallel-max 40 "${EDGE_ARGS[@]:1}" > "$ARTIFACT_DIR/edge-global-codes.txt" 2>>"$LOG" || true
     GLOBAL_429="$(grep -c '^429' "$ARTIFACT_DIR/edge-global-codes.txt" || true)"
     if [[ "${GLOBAL_429:-0}" -ge 1 ]] && docker logs "$FE_CONTAINER" 2>&1 | grep -qE 'by zone "api_global"'; then
         ok "  api_global shapes a 40-request concurrent flood ($GLOBAL_429 x 429; error log attributes to api_global)"
     else
-        fail "EDGE_API_GLOBAL" "a 40-request concurrent flood produced $GLOBAL_429 x 429 / no api_global attribution (empty-key regression?)"
+        # keep the evidence: which zone answered, and how the flood was paced (run-1 v0.60.0 lesson: the stack is gone by the time anyone reads the log)
+        docker logs "$FE_CONTAINER" 2>&1 | grep -E 'limiting requests|delaying request' | tail -40 > "$ARTIFACT_DIR/edge-global-zone-lines.txt" || true
+        docker logs "$FE_CONTAINER" 2>/dev/null | grep ' lr=' | tail -45 | awk '{print $1, $NF}' | sort | uniq -c > "$ARTIFACT_DIR/edge-global-access-tail.txt" || true
+        fail "EDGE_API_GLOBAL" "a 40-request concurrent flood produced $GLOBAL_429 x 429 / no api_global attribution (empty-key regression?) — zone lines in $ARTIFACT_DIR/edge-global-zone-lines.txt, lr= tail in edge-global-access-tail.txt"
     fi
 
     # j. backend sees the forwarded address: a DV referral created via nginx with X-Real-IP 203.0.113.9

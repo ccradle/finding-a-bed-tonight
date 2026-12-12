@@ -26,6 +26,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 **Docs**
 - `docs/security/authentication-controls.md` (new), triage runbook entries, FOR-DEVELOPERS auth table, `phase-b-audited-write-sites.md`, DBML and policy snapshot.
+- OAuth2 login documented as not usable end to end (#233: unexpanded `redirect_uri` template; `/oauth2/*` not routed by the container nginx) in README and FOR-DEVELOPERS until the fix ships.
+
+**Dependencies (#204)**
+- Frontend: `react-router-dom` 7.18.7 (clears the last runtime high), `vite` 7.3.8, `npm audit fix` for the dev-only advisories (`cross-spawn` critical and the rest); `npm audit --omit=dev` reports 0. Playwright `@playwright/test` 1.66; the E2E workflow returns to `ubuntu-latest` (the 24.04 pin from #191 is no longer needed).
 
 
 _Nothing yet._

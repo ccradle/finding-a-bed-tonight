@@ -16,7 +16,7 @@ jobs:
   # -------------------------------------------------------------------------
   dv-canary:
     name: DV Access Control Canary
-    runs-on: ubuntu-24.04  # pinned 2026-11-28: ubuntu-latest moved to 26.04; Playwright 1.58 has no chromium build for it ("Playwright does not support chromium on ubuntu26.04-x64")
+    runs-on: ubuntu-latest  # un-pinned 2026-12-12 (#204): Playwright 1.66 ships chromium for ubuntu 26.04; the 24.04 pin from #191 is no longer needed
 
     services:
       postgres:
@@ -154,7 +154,7 @@ jobs:
   e2e-tests:
     name: E2E (Playwright + Karate)
     needs: [dv-canary]
-    runs-on: ubuntu-24.04  # pinned 2026-11-28: ubuntu-latest moved to 26.04; Playwright 1.58 has no chromium build for it ("Playwright does not support chromium on ubuntu26.04-x64")
+    runs-on: ubuntu-latest  # un-pinned 2026-12-12 (#204): Playwright 1.66 ships chromium for ubuntu 26.04; the 24.04 pin from #191 is no longer needed
 
     services:
       postgres:
@@ -342,7 +342,7 @@ jobs:
   performance-tests:
     name: Performance (Gatling)
     needs: [dv-canary]
-    runs-on: ubuntu-24.04  # pinned 2026-11-28: ubuntu-latest moved to 26.04; Playwright 1.58 has no chromium build for it ("Playwright does not support chromium on ubuntu26.04-x64")
+    runs-on: ubuntu-latest  # un-pinned 2026-12-12 (#204): Playwright 1.66 ships chromium for ubuntu 26.04; the 24.04 pin from #191 is no longer needed
     if: github.ref == 'refs/heads/main'
 
     services:
