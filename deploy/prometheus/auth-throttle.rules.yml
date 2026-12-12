@@ -1,0 +1,103 @@
+# auth-throttle.rules.yml — per-account login throttle + refresh-token rotation
+# (OpenSpec auth-brute-force-and-refresh-rotation, design D5; #247 / #248).
+#
+# Signals (Micrometer counters from LoginThrottleService / AuthController /
+# RefreshTokenService; Prometheus appends _total; env="prod" attached at scrape):
+#   fabt_auth_login_attempts_count_total{tenant,outcome}   every login attempt (the denominator)
+#   fabt_auth_login_cooldown_count_total{tenant}           a failure that landed in cooldown range (>= 5th)
+#   fabt_auth_password_auth_disabled_count_total           account hit the 100-failure ceiling
+#   fabt_auth_refresh_reuse_count_total                    a consumed refresh token replayed beyond the leeway
+#
+# Both rules use increase() over the window and select env="prod" so CI's
+# synthetic floods (Karate, the backend tests, rehearsal Step 8.14-8.16) never
+# false-fire on a Prometheus that scrapes both. The spike rule carries the
+# attempts-counter floor per feedback_demotier_alert_traffic_floor: a cooldown
+# count alone would fire on one attacker hammering one account at the cap
+# (4 evaluated failures/hour), which the per-account throttle already contains.
+# Unit tests: tests/auth-throttle.test.yml. Triage: docs/security/alertmanager-triage-runbook.md.
+groups:
+  - name: fabt_auth_throttle
+    rules:
+
+      # ---- WARN — many accounts entering cooldown on one tenant ----
+      # > 20 cooldown events in 15 min while the tenant saw > 50 attempts in
+      # the same window: a credential-stuffing or spraying run across many
+      # accounts (one account caps at ~4 evaluated failures/hour once in
+      # cooldown, so 20 events in 15 min means several accounts).
+      - alert: FabtLoginCooldownSpike
+        expr: |
+          (
+            sum by (tenant) (increase(fabt_auth_login_cooldown_count_total{env="prod"}[15m])) > 20
+          )
+          and
+          (
+            sum by (tenant) (increase(fabt_auth_login_attempts_count_total{env="prod"}[15m])) > 50
+          )
+        for: 0m
+        labels:
+          severity: warning
+          surface: auth-throttle
+          runbook: docs/security/alertmanager-triage-runbook.md
+        annotations:
+          summary: "Login cooldown spike on tenant {{ $labels.tenant }}"
+          description: |
+            Tenant {{ $labels.tenant }} recorded {{ $value | humanize }} login
+            cooldown events in the last 15 minutes with more than 50 login
+            attempts in the same window. One account in cooldown contributes at
+            most a handful of evaluated failures per hour, so this volume means a
+            password-spraying or credential-stuffing run across many accounts.
+            The per-account throttle is already refusing those accounts; this
+            alert is for visibility and for deciding whether to add an edge
+            rule for the source addresses.
+
+            Triage (docs/security/alertmanager-triage-runbook.md):
+            1. As the database owner (RLS hides rows from fabt_app), list
+               LOGIN_COOLDOWN_STARTED rows for the window with their ip_address
+               and count distinct addresses and distinct target_user_id.
+            2. Many accounts from few addresses -> block the addresses at the
+               Cloudflare rate-limiting rule or ufw; the container nginx auth_ip
+               zone already bounds per-address volume.
+            3. Many accounts from many addresses -> a distributed run; confirm
+               no LOGIN_SUCCESS_AFTER_FAILURES rows show a success following a
+               streak (that is the compromise signal), notify the CoC admin.
+            4. The alert resolves on its own when the window passes; no
+               operator action resets it.
+
+      # ---- WARN — a refresh token was replayed after the leeway ----
+      # Any increase: a consumed refresh token presented again more than 10 s
+      # after it was used. The family is already revoked (the user signs in
+      # again); the row names the jti and family only. Fires BY DESIGN during
+      # the deploy gate probe and rehearsal Step 8.16 — resolve those after
+      # confirming the audit row matches the probe time.
+      - alert: FabtRefreshTokenReuse
+        expr: |
+          increase(fabt_auth_refresh_reuse_count_total{env="prod"}[1h]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          surface: auth-throttle
+          runbook: docs/security/alertmanager-triage-runbook.md
+        annotations:
+          summary: "Refresh-token reuse detected ({{ $value | humanize }} in the last hour)"
+          description: |
+            A refresh token that had already been consumed was presented again
+            more than 10 seconds after its use. The whole token family was
+            revoked and the user will have to sign in again. Two causes:
+              (a) a stolen refresh token replayed by an attacker after the
+                  legitimate client rotated it (or the other way round) — the
+                  audit row REFRESH_TOKEN_REUSE_DETECTED carries the client
+                  address of the replay;
+              (b) a benign race beyond the 10 s leeway, typically a laptop
+                  resuming from sleep with two tabs, or a stale Playwright
+                  auth cache in a non-prod environment.
+
+            Triage (docs/security/alertmanager-triage-runbook.md):
+            1. As the database owner: SELECT ip_address, details, timestamp FROM
+               audit_events WHERE action IN ('REFRESH_TOKEN_REUSE_DETECTED',
+               'REFRESH_TOKEN_FAMILY_REVOKED') ORDER BY timestamp DESC.
+            2. Compare the replay address with the user's recent login
+               addresses (LOGIN_* rows, nginx access log). Different network ->
+               treat as theft: ask the CoC admin to reset the user's password,
+               which revokes every remaining family.
+            3. Same device/network -> benign race; no action. Expected during
+               the v0.60.0 deploy gate probe and rehearsal Step 8.16.

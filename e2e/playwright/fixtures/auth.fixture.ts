@@ -24,6 +24,37 @@ type Role = keyof typeof USERS;
  * Portfolio Lesson 42: Cached tokens expire (15-min lifespan for FABT).
  * If token is expired or will expire within 60 seconds, force re-login.
  */
+/**
+ * Refresh tokens ROTATE since v0.60 (auth-brute-force-and-refresh-rotation D7): every
+ * refresh consumes the presented token and issues a successor, and replaying a consumed
+ * token more than 10 s later revokes the whole family. A cached storage state that still
+ * holds a rotated-out refresh token would therefore revoke the family mid-suite. Two
+ * guards: (1) each fixture writes the context's CURRENT tokens back into the state file
+ * after the test (see saveStateBack), and (2) a cached refresh token older than
+ * PLAYWRIGHT_MAX_REFRESH_AGE_MIN (default 30) forces a fresh login.
+ */
+const MAX_REFRESH_AGE_MIN = Number(process.env.PLAYWRIGHT_MAX_REFRESH_AGE_MIN || 30);
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  let payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+  while (payload.length % 4) payload += '=';
+  try {
+    return JSON.parse(Buffer.from(payload, 'base64').toString());
+  } catch {
+    return null;
+  }
+}
+
+async function saveStateBack(context: import('@playwright/test').BrowserContext, stateFile: string): Promise<void> {
+  try {
+    await context.storageState({ path: stateFile });
+  } catch {
+    // Context already closed or page gone: the next fixture use re-validates and re-logs-in if needed.
+  }
+}
+
 function isAuthStateValid(stateFile: string): boolean {
   if (!fs.existsSync(stateFile)) return false;
   try {
@@ -38,21 +69,26 @@ function isAuthStateValid(stateFile: string): boolean {
       return false;
     }
 
+    let accessOk = false;
+    let refreshOk = true;
+    const nowSec = Math.floor(Date.now() / 1000);
     for (const origin of origins) {
       for (const item of origin.localStorage || []) {
         if (item.name === 'fabt_access_token' && item.value) {
-          // Decode JWT payload (base64url)
-          const parts = item.value.split('.');
-          if (parts.length !== 3) return false;
-          let payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-          while (payload.length % 4) payload += '=';
-          const decoded = JSON.parse(Buffer.from(payload, 'base64').toString());
-          const nowSec = Math.floor(Date.now() / 1000);
+          const decoded = decodeJwtPayload(item.value);
+          if (!decoded) return false;
           // Valid if more than 60 seconds until expiry
-          return decoded.exp > nowSec + 60;
+          accessOk = Number(decoded.exp) > nowSec + 60;
+        }
+        if (item.name === 'fabt_refresh_token' && item.value) {
+          const decoded = decodeJwtPayload(item.value);
+          if (!decoded) return false;
+          // A stale cached refresh token may already be rotated out: re-login rather than risk a family revocation.
+          refreshOk = Number(decoded.iat) > nowSec - MAX_REFRESH_AGE_MIN * 60;
         }
       }
     }
+    return accessOk && refreshOk;
   } catch {
     return false;
   }
@@ -115,6 +151,7 @@ export const test = base.extend<{
     const context = await browser.newContext({ storageState: stateFile });
     const page = await context.newPage();
     await use(page);
+    await saveStateBack(context, stateFile);
     await context.close();
   },
   coordinatorPage: async ({ browser }, use) => {
@@ -128,6 +165,7 @@ export const test = base.extend<{
     const context = await browser.newContext({ storageState: stateFile });
     const page = await context.newPage();
     await use(page);
+    await saveStateBack(context, stateFile);
     await context.close();
   },
   adminPage: async ({ browser }, use) => {
@@ -141,6 +179,7 @@ export const test = base.extend<{
     const context = await browser.newContext({ storageState: stateFile });
     const page = await context.newPage();
     await use(page);
+    await saveStateBack(context, stateFile);
     await context.close();
   },
   dvOutreachPage: async ({ browser }, use) => {
@@ -154,6 +193,7 @@ export const test = base.extend<{
     const context = await browser.newContext({ storageState: stateFile });
     const page = await context.newPage();
     await use(page);
+    await saveStateBack(context, stateFile);
     await context.close();
   },
   // The REAL coordinator — dv-coordinator@dev.fabt.org, COORDINATOR role,
@@ -173,6 +213,7 @@ export const test = base.extend<{
     const context = await browser.newContext({ storageState: stateFile });
     const page = await context.newPage();
     await use(page);
+    await saveStateBack(context, stateFile);
     await context.close();
   },
 });

@@ -3,13 +3,16 @@
 
 spring: {}
 
-# Rate limiting disabled in lite profile — Karate e2e tests login 72+ times per
-# suite run (24 features × 3 roles), and consecutive runs within the 15-minute
-# bucket window exhaust any reasonable capacity. Production/demo deployments
-# MUST NOT use the lite profile, or MUST override with bucket4j.enabled=true.
-# See docs/runbook.md for deployment guidance.
+# Rate-limit backstop (bucket4j). The lite profile is what dev, CI (Karate runs
+# 24 features x 3 roles of logins) and prod all run, so the filter is OFF by
+# default and prod turns it on explicitly with FABT_BUCKET4J_ENABLED=true in
+# .env.prod — only after edge-identity migration step 1 has made getRemoteAddr()
+# the true client address (otherwise the whole site shares one bucket). The
+# per-account login throttle (LoginThrottleService) is active regardless of this
+# flag. The placeholder reads the OS variable directly (relaxed binding would map
+# it to fabt.bucket4j.enabled, which nothing reads). Design D6 (#247).
 bucket4j:
-  enabled: false
+  enabled: ${FABT_BUCKET4J_ENABLED:false}
 
 fabt:
   deployment-tier: lite

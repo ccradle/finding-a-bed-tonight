@@ -31,13 +31,19 @@ public class PasswordController {
     private final UserRepository userRepository;
     private final PasswordService passwordService;
     private final MeterRegistry meterRegistry;
+    private final org.fabt.auth.service.LoginThrottleService loginThrottleService;
+    private final org.fabt.auth.service.RefreshTokenService refreshTokenService;
 
     public PasswordController(UserRepository userRepository,
                               PasswordService passwordService,
-                              MeterRegistry meterRegistry) {
+                              MeterRegistry meterRegistry,
+                              org.fabt.auth.service.LoginThrottleService loginThrottleService,
+                              org.fabt.auth.service.RefreshTokenService refreshTokenService) {
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.meterRegistry = meterRegistry;
+        this.loginThrottleService = loginThrottleService;
+        this.refreshTokenService = refreshTokenService;
     }
 
     @Operation(
@@ -127,6 +133,10 @@ public class PasswordController {
         user.setPasswordChangedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
+        // auth-brute-force-and-refresh-rotation D4: admin reset clears the throttle
+        // state and revokes every refresh family of the user (plain statements).
+        loginThrottleService.clear(user.getId(), tenantId);
+        refreshTokenService.revokeAllFamilies(user.getId(), tenantId);
 
         counter("fabt.auth.password_reset.count", "admin_role", adminRole).increment();
         counter("fabt.auth.token_invalidated.count", "reason", "admin_reset").increment();

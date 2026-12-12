@@ -210,6 +210,10 @@ public class JwtService {
         }
     }
 
+    public long getRefreshTokenExpiryDays() {
+        return refreshTokenExpiryDays;
+    }
+
     public long getAccessTokenExpirySeconds() {
         return accessTokenExpiryMinutes * 60;
     }
@@ -308,22 +312,83 @@ public class JwtService {
         return buildTokenForUser(user, payload);
     }
 
+    /**
+     * Legacy entry point kept for callers that only need a refresh JWT string.
+     * Every production issuance path goes through
+     * {@code RefreshTokenService.issueFamily}, which calls
+     * {@link #issueRefreshToken(User, UUID, UUID)} and records the row
+     * (auth-brute-force-and-refresh-rotation D7). A token minted here carries
+     * {@code jti}/{@code fam} but no row, so the refresh endpoint rejects it
+     * unless its {@code iat} predates the enrolment cutover.
+     */
     public String generateRefreshToken(User user) {
+        return issueRefreshToken(user, UUID.randomUUID(), UUID.randomUUID()).token();
+    }
+
+    /**
+     * Everything {@code RefreshTokenService} must record for a freshly issued
+     * refresh token, plus the token itself. {@code signatureHash} is the
+     * SHA-256 hex of the signature segment — the {@code refresh_token} primary
+     * key and the claims-cache key. {@code kid}/{@code generation} are what the
+     * token was signed with so the leeway path can re-sign it byte-identically
+     * (design D8); both are {@code null}/0 on the legacy no-kid path.
+     */
+    public record IssuedRefreshToken(String token, UUID jti, UUID familyId, UUID kid, int generation,
+                                     Instant issuedAt, Instant expiresAt, String signatureHash) {}
+
+    /** Issues a refresh JWT with {@code jti} and {@code fam} claims (design D7). */
+    public IssuedRefreshToken issueRefreshToken(User user, UUID jti, UUID familyId) {
         Instant now = Instant.now();
         Instant exp = now.plusSeconds(refreshTokenExpiryDays * 86400);
+        UUID kid = null;
+        int generation = 0;
+        if (keyDerivationService != null && kidRegistryService != null) {
+            KidRegistryService.ActiveKid active =
+                    kidRegistryService.findOrCreateActiveKidWithGeneration(user.getTenantId());
+            kid = active.kid();
+            generation = active.generation();
+        }
+        String token = signRefreshToken(user.getId(), user.getTenantId(), jti, familyId, now, exp, kid, generation);
+        return new IssuedRefreshToken(token, jti, familyId, kid, generation, now, exp, signatureHash(token));
+    }
 
+    /**
+     * Deterministic re-sign of a recorded refresh token's identity (design D8):
+     * the same claims in the same order under the same kid and key generation
+     * produce a byte-identical JWT, so its signature hash equals the stored
+     * {@code refresh_token.token_hash}. Used only inside the concurrency leeway.
+     */
+    public String resignRefreshToken(UUID userId, UUID tenantId, UUID jti, UUID familyId,
+                                     Instant issuedAt, Instant expiresAt, UUID kid, int generation) {
+        return signRefreshToken(userId, tenantId, jti, familyId, issuedAt, expiresAt, kid, generation);
+    }
+
+    private String signRefreshToken(UUID userId, UUID tenantId, UUID jti, UUID familyId,
+                                    Instant iat, Instant exp, UUID kid, int generation) {
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("sub", user.getId().toString());
-        // Phase A4: refresh tokens now carry tenantId so the validate-side
-        // cross-check (D25) can verify kid-resolved-tenant == claim.tenantId.
-        // Pre-A4 refresh tokens (no tenantId, no kid header) continue to
-        // validate via the legacy path during the 7-day cutover window (D28).
-        payload.put("tenantId", user.getTenantId().toString());
+        payload.put("sub", userId.toString());
+        // Phase A4: refresh tokens carry tenantId so the validate-side cross-check
+        // (D25) can verify kid-resolved-tenant == claim.tenantId.
+        payload.put("tenantId", tenantId.toString());
         payload.put("type", "refresh");
-        payload.put("iat", now.getEpochSecond());
+        payload.put("iat", iat.getEpochSecond());
         payload.put("exp", exp.getEpochSecond());
+        payload.put("jti", jti.toString());
+        payload.put("fam", familyId.toString());
+        if (kid == null || keyDerivationService == null) {
+            return buildToken(payload);
+        }
+        javax.crypto.SecretKey signingKey = keyDerivationService.deriveJwtSigningKey(tenantId, generation);
+        return buildTokenWithKidAndKey(payload, kid, signingKey);
+    }
 
-        return buildTokenForUser(user, payload);
+    /** SHA-256 hex of a JWT's signature segment: the refresh_token primary key and the claims-cache key. */
+    public static String signatureHash(String token) {
+        String[] parts = token.split("\\.");
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Invalid JWT format");
+        }
+        return sha256Hex(parts[2]);
     }
 
     /**
@@ -543,7 +608,7 @@ public class JwtService {
         }
 
         // Common claims-build-and-cache path (legacy + new both end here)
-        return buildClaimsFromPayloadAndCache(payload, cacheKey);
+        return buildClaimsFromPayloadAndCache(payload, cacheKey, kid);
     }
 
     /**
@@ -554,6 +619,10 @@ public class JwtService {
      * check, it skips the parse here).
      */
     private JwtClaims parseClaimsAndCache(String[] parts, String cacheKey) {
+        return parseClaimsAndCache(parts, cacheKey, null);
+    }
+
+    private JwtClaims parseClaimsAndCache(String[] parts, String cacheKey, UUID kid) {
         Map<String, Object> payload;
         try {
             byte[] payloadBytes = Base64.getUrlDecoder().decode(parts[1]);
@@ -561,10 +630,10 @@ public class JwtService {
         } catch (Exception e) {
             throw new IllegalArgumentException("Invalid JWT payload", e);
         }
-        return buildClaimsFromPayloadAndCache(payload, cacheKey);
+        return buildClaimsFromPayloadAndCache(payload, cacheKey, kid);
     }
 
-    private JwtClaims buildClaimsFromPayloadAndCache(Map<String, Object> payload, String cacheKey) {
+    private JwtClaims buildClaimsFromPayloadAndCache(Map<String, Object> payload, String cacheKey, UUID kid) {
         long exp = ((Number) payload.get("exp")).longValue();
         Instant expInstant = Instant.ofEpochSecond(exp);
         if (Instant.now().isAfter(expInstant)) {
@@ -609,8 +678,10 @@ public class JwtService {
         String jti = payload.containsKey("jti") ? String.valueOf(payload.get("jti")) : null;
         boolean mustChangePassword = payload.containsKey("mustChangePassword")
                 && Boolean.TRUE.equals(payload.get("mustChangePassword"));
+        String fam = payload.containsKey("fam") ? String.valueOf(payload.get("fam")) : null;
         JwtClaims claims = new JwtClaims(userId, tenantId, roles, dvAccess, type,
-                issuedAt, tokenVersion, remainingNanos, jti, mustChangePassword, reentryMode);
+                issuedAt, tokenVersion, remainingNanos, jti, mustChangePassword, reentryMode,
+                expInstant, fam, cacheKey, kid);
 
         if (ttlSeconds > 0) {
             claimsCache.put(cacheKey, claims);
@@ -731,6 +802,7 @@ public class JwtService {
 
     public record JwtClaims(UUID userId, UUID tenantId, String[] roles, boolean dvAccess, String type,
                             Instant issuedAt, int tokenVersion, long remainingNanos, String jti,
-                            boolean mustChangePassword, boolean reentryMode) {
+                            boolean mustChangePassword, boolean reentryMode,
+                            Instant expiresAt, String fam, String signatureHash, UUID kid) {
     }
 }

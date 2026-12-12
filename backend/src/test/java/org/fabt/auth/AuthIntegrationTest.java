@@ -185,7 +185,12 @@ class AuthIntegrationTest extends BaseIntegrationTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().accessToken()).isNotBlank();
         // Refresh token is echoed back
-        assertThat(response.getBody().refreshToken()).isEqualTo(refreshToken);
+        // auth-brute-force-and-refresh-rotation D7: refresh ROTATES — a new token in the same
+        // family comes back and the presented one is marked used. The pre-v0.60 contract
+        // ("paired with the same refresh token") is gone; RefreshTokenRotationIntegrationTest
+        // covers replay, leeway and revocation.
+        assertThat(response.getBody().refreshToken()).isNotBlank();
+        assertThat(response.getBody().refreshToken()).isNotEqualTo(refreshToken);
     }
 
     @Test

@@ -43,6 +43,8 @@ public class PasswordResetService {
     private final EmailService emailService; // null when SMTP not configured
     private final JdbcTemplate jdbcTemplate;
     private final PasswordResetTokenPersister tokenPersister;
+    private final LoginThrottleService loginThrottleService;
+    private final RefreshTokenService refreshTokenService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public PasswordResetService(UserRepository userRepository,
@@ -50,13 +52,17 @@ public class PasswordResetService {
                                 PasswordService passwordService,
                                 @org.springframework.lang.Nullable EmailService emailService,
                                 JdbcTemplate jdbcTemplate,
-                                PasswordResetTokenPersister tokenPersister) {
+                                PasswordResetTokenPersister tokenPersister,
+                                LoginThrottleService loginThrottleService,
+                                RefreshTokenService refreshTokenService) {
         this.userRepository = userRepository;
         this.tenantService = tenantService;
         this.passwordService = passwordService;
         this.emailService = emailService;
         this.jdbcTemplate = jdbcTemplate;
         this.tokenPersister = tokenPersister;
+        this.loginThrottleService = loginThrottleService;
+        this.refreshTokenService = refreshTokenService;
     }
 
     /**
@@ -179,6 +185,11 @@ public class PasswordResetService {
         user.setPasswordChangedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
+        // auth-brute-force-and-refresh-rotation D4: a completed reset clears the
+        // per-account throttle and revokes every refresh family (plain statements;
+        // no TenantContext.callWithContext here — ArchUnit B11).
+        loginThrottleService.clear(user.getId(), user.getTenantId());
+        refreshTokenService.revokeAllFamilies(user.getId(), user.getTenantId());
 
         log.info("Password reset completed for user {} via email token (tokenVersion now {})",
                 userId, user.getTokenVersion());

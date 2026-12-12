@@ -147,7 +147,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/regenerate-recovery-codes").authenticated()
                         // TOTP admin operations require COC_ADMIN+
                         // Public auth endpoints covered by auth/** wildcard below:
-                        // POST /auth/login, /auth/refresh, /auth/access-code, /auth/verify-totp,
+                        // POST /auth/login, /auth/refresh, /auth/logout (204 for any token), /auth/access-code, /auth/verify-totp,
                         // POST /auth/forgot-password, /auth/reset-password, GET /auth/capabilities
                         // TOTP admin operations require COC_ADMIN+
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/auth/totp/*").hasRole("COC_ADMIN")

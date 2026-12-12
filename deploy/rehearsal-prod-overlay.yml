@@ -64,6 +64,11 @@ services:
       # (the compose subnet the frontend container forwards from). Never empty: an
       # empty value means "trust all proxies" in Spring Boot.
       FABT_TRUSTED_PROXY_CIDR: ${FABT_TRUSTED_PROXY_CIDR:?set FABT_TRUSTED_PROXY_CIDR in .env.rehearsal}
+      # auth-brute-force-and-refresh-rotation (v0.60): bucket4j volumetric backstop
+      # (20/min + 100/h failed login|refresh per address) and the refresh-token
+      # enrolment cutover. Prod compose mirrors both; Step 8.7 asserts passthrough.
+      FABT_BUCKET4J_ENABLED: ${FABT_BUCKET4J_ENABLED:?set FABT_BUCKET4J_ENABLED in .env.rehearsal}
+      FABT_AUTH_REFRESH_ENROL_BEFORE: ${FABT_AUTH_REFRESH_ENROL_BEFORE:?set FABT_AUTH_REFRESH_ENROL_BEFORE in .env.rehearsal}
     depends_on:
       postgres:
         condition: service_healthy

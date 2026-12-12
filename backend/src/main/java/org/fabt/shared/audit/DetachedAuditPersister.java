@@ -42,6 +42,9 @@ import tools.jackson.databind.ObjectMapper;
  * survive caller rollback. Today's call sites:
  * <ul>
  *   <li>{@code TenantScopedCacheService.get} → {@code CROSS_TENANT_CACHE_READ}</li>
+ *   <li>{@code JwtService.auditKidPastGrace} → {@code JWT_KID_PAST_GRACE}</li>
+ *   <li>{@code LoginThrottleService.recordFailure} → {@code LOGIN_COOLDOWN_STARTED}, {@code LOGIN_PASSWORD_AUTH_DISABLED} (#247)</li>
+ *   <li>{@code RefreshTokenService.rotate} → {@code REFRESH_TOKEN_REUSE_DETECTED}, {@code REFRESH_TOKEN_FAMILY_REVOKED} (#248)</li>
  * </ul>
  *
  * <p>New call sites MUST be reviewed at the PR gate — adopt this path ONLY when

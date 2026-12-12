@@ -745,6 +745,53 @@ public enum AuditEventType {
      */
     RESERVATION_PII_PURGED,
 
+    // ─── Login throttle + refresh rotation (auth-brute-force-and-refresh-rotation, #247/#248) ───
+
+    /**
+     * Emitted by {@code LoginThrottleService.recordFailure} when an account's
+     * consecutive EVALUATED failed-login count first reaches the cooldown
+     * threshold (default 5) — one row per streak, not per cooldown step.
+     * Written through {@code DetachedAuditPersister} because the response is
+     * a 401 and the row is the security evidence of the attack pattern.
+     *
+     * <p>Detail blob: {@code {userId, streak, cooldownUntil}}. Actor: {@code null}
+     * (unauthenticated). Target: the account. IP: the true client address after
+     * the remote-ip valve. NEVER the presented email or password length.
+     */
+    LOGIN_COOLDOWN_STARTED,
+
+    /**
+     * Emitted when the consecutive failure count reaches the ceiling (default
+     * 100) and password authentication is disabled for the disable window
+     * (default 24 h). Detail blob: {@code {userId, streak, disabledUntil}}.
+     * Actor {@code null}; target the account; IP the client address.
+     */
+    LOGIN_PASSWORD_AUTH_DISABLED,
+
+    /**
+     * Emitted on a SUCCESSFUL password login for an account whose prior
+     * consecutive failure count was 3 or more (OWASP ASVS 6.3.5: notify on
+     * success after failures). Event-bus path (the request succeeds).
+     * Detail blob: {@code {priorStreak}}. Actor = target = the user.
+     */
+    LOGIN_SUCCESS_AFTER_FAILURES,
+
+    /**
+     * Emitted by {@code RefreshTokenService.rotate} when a refresh token whose
+     * {@code used_at} is older than the concurrency leeway (default 10 s) is
+     * presented again — the signature of a stolen token being replayed.
+     * Detached path (response is 401). Detail blob: {@code {jti, familyId,
+     * usedAt}} — ids only, never a token string or hash.
+     */
+    REFRESH_TOKEN_REUSE_DETECTED,
+
+    /**
+     * Emitted alongside {@link #REFRESH_TOKEN_REUSE_DETECTED} when the whole
+     * family is revoked (every row with that {@code family_id} gets
+     * {@code revoked_at}). Detail blob: {@code {familyId, rowsRevoked}}.
+     */
+    REFRESH_TOKEN_FAMILY_REVOKED,
+
     // ─── Test-infrastructure sentinel (do not use in production code) ───
 
     /**

@@ -1,4 +1,5 @@
 import { createContext, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { revokeRefreshTokenOnServer } from '../services/api';
 
 export interface DecodedUser {
   userId: string;
@@ -102,6 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    // Revoke the refresh family server-side first (fire-and-forget, <= 1 s), then clear locally.
+    void revokeRefreshTokenOnServer(localStorage.getItem('fabt_refresh_token'));
     localStorage.removeItem('fabt_access_token');
     localStorage.removeItem('fabt_refresh_token');
     setToken(null);

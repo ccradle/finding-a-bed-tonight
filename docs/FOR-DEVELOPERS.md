@@ -723,6 +723,8 @@ npx playwright test --project=nginx       # Run E2E through nginx proxy
 | Variable | Image default | Meaning |
 |---|---|---|
 | `FABT_NGINX_TRUSTED_PROXY_CIDR` | `127.0.0.1` (trust no proxy) | Peers allowed to set the client address via `X-Real-IP`. `dev-start.sh --nginx` reads the live compose subnet; rehearsal pins `172.28.0.0/24`; prod uses its compose subnet. |
+| `FABT_BUCKET4J_ENABLED` | `false` | Backend bucket4j volumetric backstop on `/api/v1/auth/(login\|refresh)`: 20 failures/min and 100/h per client address, consumed only on 4xx/5xx responses. Prod `true`; dev `false` (Playwright exceeds the budget). Startup log line `Rate-limit backstop` states the live value. |
+| `FABT_AUTH_REFRESH_ENROL_BEFORE` | `1970-01-01T00:00:00Z` | Refresh tokens issued before this instant with no `refresh_token` row are enrolled on first use (one-time migration of sessions issued before rotation shipped); later rowless tokens are rejected. Prod: the v0.60.0 deploy timestamp. |
 | `FABT_NGINX_LIMIT_REQ_DRY_RUN` | `on` | `on` = every zone observes only and logs `lr=*_DRY_RUN`; `off` = real 429s. Dev defaults on, rehearsal off. |
 | `FABT_NGINX_RATE_*` / `FABT_NGINX_BURST_*` | design D7 numbers | Per zone: `API_USER` (per bearer session), `API_ANON` (per address, unauthenticated), `API_ADDR` (per address, all traffic), `AUTH_IP` (login/refresh/forgot-password), `PUBLIC_API` (version, contact-info), `API_GLOBAL` (whole site). Dev compose raises them so Playwright bursts pass. |
 
@@ -1067,8 +1069,9 @@ All endpoints are under `/api/v1`. Authentication is via JWT Bearer token (from 
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/login` | None | Authenticate with email/password/tenantSlug, returns JWT |
-| `POST` | `/api/v1/auth/refresh` | None | Refresh an access token using a refresh token |
+| `POST` | `/api/v1/auth/login` | None | Authenticate with email/password/tenantSlug, returns JWT. Every refusal (unknown tenant, unknown email, wrong password, cooldown, disabled) is the same `401 {"message":"Invalid credentials"}` after one password-hash comparison; a deactivated account keeps its own message. From the 5th consecutive failure the account enters a cooldown of `min(5s · 2^(n−5), 15 min)`; at 100 the password path is disabled for 24 h. Any success or password reset clears the streak. |
+| `POST` | `/api/v1/auth/refresh` | None | **Rotates**: the presented refresh token is consumed and a successor (new `jti`, same `fam`) is returned. Replaying a consumed token within 10 s returns the same successor; later than that revokes the whole family (`REFRESH_TOKEN_REUSE_DETECTED`). Clients must store the returned token every time. |
+| `POST` | `/api/v1/auth/logout` | None | Revokes the refresh-token family of the presented token. Always `204`, even for unknown or malformed tokens. The SPA calls it with `keepalive` on sign-out. |
 | `PUT` | `/api/v1/auth/password` | Bearer | Change own password (current + new, min 12 chars). Invalidates all tokens. 409 for SSO-only users |
 | `POST` | `/api/v1/users/{id}/reset-password` | Admin | Admin resets user password. Same-tenant only. Invalidates user's tokens |
 | `POST` | `/api/v1/auth/forgot-password` | None | Request email password reset. Body: `{email, tenantSlug}`. Always 200 (no enumeration). DV users silently blocked. Rate limited: 3/hour |

@@ -32,6 +32,7 @@ These tables rely exclusively on service-layer `findByIdAndTenantId` patterns (D
 | `audit_events` | `AuditEventService` (tenant_id filter, V57) | `AuditEventTenantIsolationTest` |
 | `one_time_access_code` | FK-scoped via `app_user` (user looked up by tenant first) | `TotpAndAccessCodeIntegrationTest.tc_generateAccessCode_crossTenant` |
 | `password_reset_token` | FK-scoped via `app_user` + SHA-256 token uniqueness | `EmailPasswordResetIntegrationTest.tc_resetPassword_emailCollides` |
+| `refresh_token` | V101 RLS (`rt_*`, password_reset_token shape, FORCE) + lookup by SHA-256 signature hash; writes bound by `RefreshTokenService` | `RefreshTokenRotationIntegrationTest` (write without binding → 0 rows; cross-tenant write → 0 rows) |
 | `hmis_outbox` | `HmisOutboxRepository` (tenant-scoped queries) | `HmisBridgeIntegrationTest` |
 | `hmis_audit_log` | `HmisAuditRepository` (tenant-scoped queries) | Indirect |
 | `import_log` | `ShelterImportService` (tenant from TenantContext) | Indirect |

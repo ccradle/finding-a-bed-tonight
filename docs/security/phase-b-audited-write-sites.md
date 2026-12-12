@@ -73,6 +73,22 @@ against main; diff against this file.
 |------|-----------|-----------|-------|
 | `KidRegistryService.findOrCreateActiveKid` → `findOrCreateKid` (INSERT kid_to_tenant_key) | `backend/src/main/java/org/fabt/shared/security/KidRegistryService.java:88-107, 171-196` (set_config at :100-101; INSERT at :184-188) | **B** | Same `@Transactional` + `set_config` prologue as the `tenant_key_material` site above; the INSERT at `:184` runs inside the bound tx after `findOrCreateKid` is invoked from `findOrCreateActiveKid` at :104. |
 
+## Table: `app_user` (login-throttle columns, v0.60)
+
+| Site | File:line | Mechanism | Notes |
+|------|-----------|-----------|-------|
+| `LoginThrottleService.recordFailure` (UPDATE `failed_login_count`, `login_cooldown_until`, `password_auth_disabled_until` … RETURNING) | `backend/src/main/java/org/fabt/auth/service/LoginThrottleService.java` | **B** | `@Transactional`; `bindTenant(tenantId)` is the first statement; the single UPDATE carries `WHERE id = ? AND tenant_id = ?`. Runs on a 401 path, so the audit rows (`LOGIN_COOLDOWN_STARTED`, `LOGIN_PASSWORD_AUTH_DISABLED`) go through `DetachedAuditPersister.persistDetached`. |
+| `LoginThrottleService.recordSuccess` / `clear` (UPDATE reset) | same file | **B** | Same binding and predicate. `clear` is called from `PasswordController.resetPassword` and `PasswordResetService` after a successful reset. |
+
+## Table: `refresh_token` (v0.60)
+
+| Site | File:line | Mechanism | Notes |
+|------|-----------|-----------|-------|
+| `RefreshTokenService.issueFamily` (INSERT) | `backend/src/main/java/org/fabt/auth/service/RefreshTokenService.java` | **B** | `@Transactional`; `bindTenant` first; every statement carries `tenant_id`. Called from all five issuance paths (password, access code, TOTP, OAuth2 link, OAuth2 login). |
+| `RefreshTokenService.rotate` (SELECT, compare-and-set UPDATE `used_at`/`replaced_by_hash`, INSERT successor, enrolment INSERT … ON CONFLICT DO NOTHING, family UPDATE `revoked_at`) | same file | **B** | Reuse beyond the leeway writes `REFRESH_TOKEN_REUSE_DETECTED` + `REFRESH_TOKEN_FAMILY_REVOKED` via `DetachedAuditPersister` (401 path). `details` holds `jti` and `familyId` only. |
+| `RefreshTokenService.logout` / `revokeAllFamilies` (UPDATE `revoked_at`) | same file | **B** | `revokeAllFamilies` runs from both password-reset paths. |
+| `RefreshTokenService.pruneExpired` (DELETE per tenant) | same file | **B** | One transaction; iterates `tenant` (not tenant-owned) and re-binds per tenant before each DELETE. Daily from `JwtRevocationPruneScheduler`. |
+
 ## Gaps found — resolved 2026-04-17
 
 1. **`AccessCodeService.validateCode` UPDATE on `one_time_access_code`** — `backend/src/main/java/org/fabt/auth/service/AccessCodeService.java:110`.
@@ -97,3 +113,4 @@ against main; diff against this file.
 |------------|-----------------------------------------------------------|------------------------------|
 | 2026-04-17 | Initial audit from warroom W-SYS-1.                       | Phase B review findings.     |
 | 2026-04-17 | Two gaps (AccessCodeService.validateCode, HmisPushService.createOutboxEntriesForTenant) patched via Mechanism B — both now bind `app.tenant_id` via `set_config` inside their existing `@Transactional` method. | Same-day fix after audit surfaced them. |
+- 2026-12-12 (v0.60.0): added `app_user` throttle columns and the new `refresh_token` table (auth-brute-force-and-refresh-rotation D15 review).
