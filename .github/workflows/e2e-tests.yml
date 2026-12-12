@@ -56,12 +56,16 @@ jobs:
 
       - name: Build backend
         working-directory: backend
-        run: mvn spring-boot:build-info compile -q --batch-mode --no-transfer-progress
+        run: mvn spring-boot:build-info package -DskipTests -q --batch-mode --no-transfer-progress
 
       - name: Start backend
         run: |
           mkdir -p logs
-          cd backend && mvn spring-boot:run -q > ../logs/backend.log 2>&1 &
+          JAR="$(ls backend/target/finding-a-bed-tonight-*.jar | grep -v "\.original$" | head -1)"
+          echo "Starting $JAR"
+          cd backend
+          java -jar "../$JAR" > ../logs/backend.log 2>&1 &
+          echo $! > ../logs/backend.pid
         env:
           SPRING_PROFILES_ACTIVE: lite,dev
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fabt
@@ -94,15 +98,20 @@ jobs:
       - name: Wait for backend readiness
         run: |
           echo "Waiting for backend health..."
-          for i in {1..45}; do
+          for i in {1..150}; do
             if curl -sf http://localhost:8080/actuator/health/liveness; then
-              echo "Backend is ready after ${i} attempts"
+              echo "Backend is ready after ${i} attempts ($((i*2))s)"
               exit 0
             fi
-            echo "Attempt ${i}/45 — waiting 2s..."
+            if [ -f logs/backend.pid ] && ! kill -0 "$(cat logs/backend.pid)" 2>/dev/null; then
+              echo "Backend process exited before becoming ready"
+              tail -100 logs/backend.log || true
+              exit 1
+            fi
+            echo "Attempt ${i}/150 — waiting 2s..."
             sleep 2
           done
-          echo "Backend failed to start within 90 seconds"
+          echo "Backend failed to start within 300 seconds"
           curl -v http://localhost:8080/actuator/health/liveness || true
           cat logs/backend.log | tail -100 || true
           exit 1
@@ -190,12 +199,16 @@ jobs:
 
       - name: Build backend
         working-directory: backend
-        run: mvn spring-boot:build-info compile -q --batch-mode --no-transfer-progress
+        run: mvn spring-boot:build-info package -DskipTests -q --batch-mode --no-transfer-progress
 
       - name: Start backend
         run: |
           mkdir -p logs
-          cd backend && mvn spring-boot:run -q > ../logs/backend.log 2>&1 &
+          JAR="$(ls backend/target/finding-a-bed-tonight-*.jar | grep -v "\.original$" | head -1)"
+          echo "Starting $JAR"
+          cd backend
+          java -jar "../$JAR" > ../logs/backend.log 2>&1 &
+          echo $! > ../logs/backend.pid
         env:
           SPRING_PROFILES_ACTIVE: lite,dev
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fabt
@@ -222,15 +235,20 @@ jobs:
       - name: Wait for backend readiness
         run: |
           echo "Waiting for backend health..."
-          for i in {1..45}; do
+          for i in {1..150}; do
             if curl -sf http://localhost:8080/actuator/health/liveness; then
-              echo "Backend is ready after ${i} attempts"
+              echo "Backend is ready after ${i} attempts ($((i*2))s)"
               exit 0
             fi
-            echo "Attempt ${i}/45 — waiting 2s..."
+            if [ -f logs/backend.pid ] && ! kill -0 "$(cat logs/backend.pid)" 2>/dev/null; then
+              echo "Backend process exited before becoming ready"
+              tail -100 logs/backend.log || true
+              exit 1
+            fi
+            echo "Attempt ${i}/150 — waiting 2s..."
             sleep 2
           done
-          echo "Backend failed to start within 90 seconds"
+          echo "Backend failed to start within 300 seconds"
           curl -v http://localhost:8080/actuator/health/liveness || true
           cat logs/backend.log | tail -100 || true
           exit 1
@@ -366,8 +384,10 @@ jobs:
       - name: Build and start backend
         run: |
           mkdir -p logs
-          cd backend && mvn spring-boot:build-info compile -q --batch-mode --no-transfer-progress
-          mvn spring-boot:run -q > ../logs/backend.log 2>&1 &
+          cd backend && mvn spring-boot:build-info package -DskipTests -q --batch-mode --no-transfer-progress
+          JAR="$(ls target/finding-a-bed-tonight-*.jar | grep -v "\.original$" | head -1)"
+          echo "Starting $JAR"
+          java -jar "$JAR" > ../logs/backend.log 2>&1 & echo $! > ../logs/backend.pid
         env:
           SPRING_PROFILES_ACTIVE: lite,dev
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/fabt
@@ -395,10 +415,12 @@ jobs:
 
       - name: Wait for backend readiness
         run: |
-          for i in {1..45}; do
-            if curl -sf http://localhost:8080/actuator/health/liveness; then exit 0; fi
+          for i in {1..150}; do
+            if curl -sf http://localhost:8080/actuator/health/liveness; then echo "ready after $((i*2))s"; exit 0; fi
+            if [ -f logs/backend.pid ] && ! kill -0 "$(cat logs/backend.pid)" 2>/dev/null; then echo "Backend process exited"; break; fi
             sleep 2
           done
+          echo "Backend not ready (300 s ceiling or process exit)"
           cat logs/backend.log | tail -100 || true
           exit 1
 
