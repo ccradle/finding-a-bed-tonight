@@ -137,6 +137,23 @@
       "next_due": "2027-02-26T22:40:00Z",
       "grandfathered": null,
       "notes": "Run #1 of rotate-jwt-env-secret.md via ~/fabt-ops/rotate-env-secret.sh (sha256 1f5b9692be552bfd = main@a177dd4). Legacy no-kid JWT path only: pre-flight showed 0 legacy-validate series in 30 d and kid headers on access + refresh tokens. Script: current len=88 -> new len=64 [A-Za-z0-9], 1 line changed, lint ok. Recreate 22:39:43Z with 0 exported vars; backend UP 22:40:01Z (18 s); 0 startup errors; PRE-rotation token 200 after recreate; new login 200; refresh 200; legacy counter absent; version 0.57.5. Backup shredded 22:40:32Z (30 s after smoke-clean). Closes the 2026-05-05 exposure for every value that has a rotation path today; FABT_ENCRYPTION_KEY remains (#200/#210)."
+    },
+    {
+      "secret_id": "FABT_ENCRYPTION_KEY",
+      "tier": 3,
+      "rotated_at": "2026-12-12T21:09:11Z",
+      "operator": "sole_operator",
+      "runbook": "docs/operations/runbooks/rotate-master-kek.md@81fb9e408915457175ba827bfbf871e1491f623c",
+      "rehearsal_run_id": "deploy-rehearsal-20261212-142418",
+      "rehearsal_script_sha": "42615733ba365ae531db818a69d70b3291695df0",
+      "bypass": false,
+      "bypass_reason": null,
+      "backup_path": ".env.prod.pre-master-kek-20261212-210500Z (+ -210854Z at close)",
+      "backup_destroyed_at": "2026-12-12T21:12:00Z",
+      "snapshot_path": "~/fabt-backups/pre-kek-rotation-20261212-210402Z.dump.gpg",
+      "next_due": "2027-12-12T21:09:00Z",
+      "grandfathered": null,
+      "notes": "Run #1 of rotate-master-kek.md via ~/fabt-ops/rotate-master-kek-env.sh (sha256 51a56313871294a6 = main). Generation 1 -> 2. Inventory 2 tenant_dek rows (dev-coc OAUTH2_CLIENT_SECRET, WEBHOOK_SECRET). --open 21:05:00Z, backend UP 21:05:18Z, MASTER_KEK_REWRAP rowsRewrapped=2 rowsPending=0, audit row present, previous_unwrap_count_total=2 and flat; login/read/refresh 200; plaintext proof = webhook test delivery (decrypts+signs before URL check) via the operator path. --close 21:08:54Z, UP 21:09:11Z; gauges generation=2 previous_configured=0 rows_pending=0; 0 key-name/IllegalState lines; proof 200 under the new key alone; 0 alerts/errors; smoke 18/18 (smoke_clean_at 21:12Z). Env backups shredded 21:12Z. 24 h notice waived by the operator (demo tenants). Snapshot (AES256 symmetric, passphrase in operator's password manager) to be destroyed by 2026-12-15T21:12Z -> set backup_destroyed_at for the snapshot in a follow-up edit (ledger field snapshot_destroyed is recorded in notes). Closes secret-rotation-plan item 16: last 2026-05-05 exposure value with a rotation path; DEK rotation remains #216."
     }
   ],
   "related": {
