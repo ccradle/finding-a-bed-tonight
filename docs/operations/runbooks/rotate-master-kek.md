@@ -43,9 +43,12 @@
 ## §2 Snapshot (MC-C1 — mandatory; this is the only rollback after §4.2)
 
 ```bash
-mkdir -p ~/fabt-backups && TS=$(date -u +%Y%m%d-%H%M%SZ)
+mkdir -p ~/fabt-backups && export GPG_TTY=$(tty) && TS=$(date -u +%Y%m%d-%H%M%SZ)
 docker exec finding-a-bed-tonight-postgres-1 pg_dump -U fabt -d fabt -Fc \
-  | gpg --symmetric --cipher-algo AES256 -o ~/fabt-backups/pre-kek-rotation-$TS.dump.gpg
+  | gpg --symmetric --cipher-algo AES256 --pinentry-mode loopback -o ~/fabt-backups/pre-kek-rotation-$TS.dump.gpg
+# GPG_TTY + loopback are required: stdin is the pg_dump pipe, so without them gpg fails with
+# "problem with the agent: Inappropriate ioctl for device" and writes nothing (run #1, 2026-12-12).
+# Run this block in an interactive SSH session: the passphrase is typed twice and never scripted.
 ls -la ~/fabt-backups/pre-kek-rotation-$TS.dump.gpg          # record snapshot_path; passphrase stays in the operator's head/password manager
 echo "=== $TS pre-rotation ==="; stat -c '%n %U:%G %a %y' ~/fabt-secrets/.env.prod
 docker inspect fabt-backend --format '{{.Id}} {{.State.StartedAt}}' | cut -c1-12,65-
@@ -85,7 +88,7 @@ Readiness waits for the startup re-wrap (`KekRewrapStartupRunner` runs before `A
 - [ ] `docker logs --since 5m fabt-backend 2>&1 | grep -E 'MASTER_KEK_REWRAP|KEK re-wrap'` → one line with `rowsRewrapped` equal to the §1 inventory total and `rowsPending=0`; **no** `Startup KEK re-wrap failed`.
 - [ ] `psql ... "SELECT kek_generation, count(*) FROM tenant_dek GROUP BY 1;"` → every row at N+1.
 - [ ] Audit: `psql ... "SELECT action, details->>'rowsRewrapped' FROM audit_events WHERE action='MASTER_KEK_REWRAP' ORDER BY timestamp DESC LIMIT 1;"` (as the owner role under a system tenant context if RLS hides it) → matches.
-- [ ] **Plaintext proof:** TOTP login of the §1 test account succeeds (the code from the authenticator verifies → the pre-rotation ciphertext decrypted under the re-wrapped DEK).
+- [ ] **Plaintext proof:** decrypt a pre-rotation ciphertext under the re-wrapped DEK. Pick by the §1 inventory's `purpose` column: `TOTP` → TOTP login of the test account; `WEBHOOK_SECRET` (prod, run #1) → `POST /api/v1/subscriptions/<active-id>/test` as the tenant's COC_ADMIN — the delivery service decrypts the secret and signs the payload **before** the outbound-URL check, so a 200 result (even "URL rejected") is the proof; DemoGuard returns 403 for this endpoint on the public path, so call it through the operator path (see `feedback_platform_login_via_ssh_tunnel`). Confirm `fabt_security_kek_previous_unwrap_count_total` does not increase during the proof (the read used the current key).
 - [ ] New login works; a fresh refresh works (`POST /api/v1/auth/refresh` → 200).
 - [ ] `fabt_security_kek_previous_unwrap_count_total` ≥ 1 (the re-wrap used the previous key) and stops increasing after this point.
 - [ ] No alert firing (`FabtKekRewrapIncomplete` would fire after 1 h of pending > 0; it must not).
@@ -133,4 +136,4 @@ Ledger entry (`secret_id` `FABT_ENCRYPTION_KEY`, tier 3, `snapshot_path` set, `n
 
 - Code-verified 2026-11-28/29 (OpenSpec `master-kek-dual-key-accept` design §Context): KEK consumers are the `tenant_dek` wrapping key (re-wrapped here), per-tenant JWT keys (invalidated → forced re-login), the v0 / legacy-HKDF decrypt fallbacks (0 prod rows; dual-key aware), and `platform_key_material.key_bytes` (stored at bootstrap; unaffected). Prod inventory at authoring: 3 tenants, 2 `tenant_dek` rows, 6 v1 envelopes all resolving to `tenant_dek`.
 - Rehearsal Step 8.13 exercises: open → startup re-wrap → fail-closed tamper (down and up) → endpoint re-wrap → close → env byte-identical restore, with TOTP plaintext proof at each stage.
-- **No prod run yet.** Run #1 is scheduled by the operator after v0.58.0 is live (OpenSpec task 8.6); record it here.
+- **Run #1 — 2026-12-12 21:02–21:10Z, generation 1 → 2.** Pre-flight clean (script sha `51a56313…` = main; compose maps 3 vars; 0 exports; 0 alerts; rehearsal `deploy-rehearsal-20261212-142418` Step 8.13 PASSED). Inventory: 2 `tenant_dek` rows (dev-coc `OAUTH2_CLIENT_SECRET`, `WEBHOOK_SECRET`), both gen 1. Snapshot `pre-kek-rotation-20261212-210402Z.dump.gpg` (3.3 MB; first attempt failed on the gpg TTY issue fixed in §2). `--open` 21:05:00Z, recreate, UP 21:05:18Z, `MASTER_KEK_REWRAP 1 -> 2 rowsRewrapped=2 rowsPending=0`, audit row present, `previous_unwrap_count_total` 2 and flat afterwards; login/read/refresh 200; plaintext proof via webhook test delivery (§4.1 note). `--close` 21:08:54Z, recreate, UP 21:09:11Z; gauges 2 / 0 / 0; 0 key-name or IllegalState log lines; proof 200 under the new key alone; 0 alerts/errors; post-rotation smoke 18/18. Env backups shredded. 24 h notice **waived** by the operator (demo tenants). Snapshot destruction due 2026-12-15. Closes plan item 16 (the last unrotated value from the 2026-05-05 exposure); DEK rotation stays #216.
