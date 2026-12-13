@@ -29,6 +29,9 @@ log() { echo "[restore-drill] $(date -u +%H:%M:%SZ) $*"; }
 for b in rclone age docker jq sha256sum; do command -v $b >/dev/null || { echo "$b required" >&2; exit 2; }; done
 [[ -r "$IDENTITY" ]] || { echo "age identity not readable: $IDENTITY" >&2; exit 2; }
 START=$(date +%s); WORK=$(mktemp -d); chmod 700 "$WORK"; CONTAINER="fabt-restore-drill-$$"; BK=""
+# Git Bash: rclone/age/jq are native Windows binaries and see MSYS /tmp paths differently from bash (the first
+# laptop drill wrote m.json where jq could not find it). Hand every native tool the mixed-form path instead.
+command -v cygpath >/dev/null 2>&1 && WORK=$(cygpath -m "$WORK")
 RESULT="FAIL"; ASSERTS=""
 cleanup() { [[ $KEEP -eq 1 ]] || { docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; [[ -n "$BK" ]] && docker rm -f "$BK" >/dev/null 2>&1 || true; rm -rf "$WORK"; }; }
 trap cleanup EXIT
@@ -38,13 +41,14 @@ a() { ASSERTS="$ASSERTS $1=$2"; [[ "$2" == ok ]] || { log "ASSERT FAIL: $1 ($3)"
 if [[ "$FROM" == latest ]]; then
   OBJ=$(rclone lsf "$REMOTE:$BUCKET/$PREFIX" --recursive --files-only | grep '\.manifest\.json$' | sort | tail -1)
   [[ -n "$OBJ" ]] || { echo "no manifests under $PREFIX" >&2; exit 3; }
-  NAME=$(basename "$OBJ" .manifest.json); DIR=$(dirname "$OBJ")
+  # lsf output is relative to the listed prefix: re-attach it, or copyto silently transfers nothing (first laptop drill).
+  NAME=$(basename "$OBJ" .manifest.json); DIR="${PREFIX%/}/$(dirname "$OBJ")"; DIR="${DIR#/}"
 else
   NAME=$(basename "$FROM" | sed -E 's/\.(manifest\.json|dump\.age)$//'); DIR=$(dirname "$FROM"); [[ "$DIR" == "." ]] && DIR="$PREFIX$(echo "$NAME" | sed -E 's/^fabt-([0-9]{4})([0-9]{2}).*/\1\/\2/')"
 fi
 log "object: $DIR/$NAME"
-rclone copyto "$REMOTE:$BUCKET/$DIR/$NAME.manifest.json" "$WORK/m.json"
-rclone copyto "$REMOTE:$BUCKET/$DIR/$NAME.dump.age" "$WORK/d.age"
+rclone copyto "$REMOTE:$BUCKET/$DIR/$NAME.manifest.json" "$WORK/m.json" && [[ -s "$WORK/m.json" ]] || { echo "manifest not found at $DIR/$NAME.manifest.json" >&2; exit 3; }
+rclone copyto "$REMOTE:$BUCKET/$DIR/$NAME.dump.age" "$WORK/d.age" && [[ -s "$WORK/d.age" ]] || { echo "dump not found at $DIR/$NAME.dump.age" >&2; exit 3; }
 M="$WORK/m.json"; jq -e .sha256_cipher "$M" >/dev/null || { echo "manifest unreadable" >&2; exit 3; }
 
 # 2. verify + decrypt
@@ -57,7 +61,10 @@ docker run -d --name "$CONTAINER" -e POSTGRES_USER=fabt -e POSTGRES_PASSWORD=dri
 for i in $(seq 1 30); do docker exec "$CONTAINER" pg_isready -q -U fabt -d fabt && break; sleep 2; done
 docker exec "$CONTAINER" psql -q -U fabt -d fabt -c "CREATE ROLE fabt_app LOGIN PASSWORD 'drill';" >/dev/null 2>&1 || true
 # stream over stdin: no docker cp and no in-container path arguments (Git Bash rewrites those)
-docker exec -i "$CONTAINER" sh -c 'cat > /tmp/d.dump && pg_restore -U fabt -d fabt --no-owner --no-privileges --exit-on-error /tmp/d.dump; rc=$?; rm -f /tmp/d.dump; exit $rc' < "$WORK/d.dump"
+# Prod dumps carry `CREATE EXTENSION pgaudit` (v0.44). A stock postgres image cannot restore that entry, so the
+# TOC is filtered (-L) when the extension is not installed in the drill image; data assertions are unaffected.
+# A real restore into the prod pgaudit image (restore-from-offsite-backup.md §3) needs no filtering.
+docker exec -i "$CONTAINER" sh -c 'cat > /tmp/d.dump && pg_restore -l /tmp/d.dump > /tmp/toc && { ls /usr/share/postgresql/*/extension/pgaudit.control >/dev/null 2>&1 || grep -vE "EXTENSION (- )?pgaudit|COMMENT - EXTENSION pgaudit" /tmp/toc > /tmp/toc2 && mv /tmp/toc2 /tmp/toc; } && pg_restore -U fabt -d fabt --no-owner --no-privileges --exit-on-error -L /tmp/toc /tmp/d.dump; rc=$?; rm -f /tmp/d.dump /tmp/toc; exit $rc' < "$WORK/d.dump"
 q() { docker exec "$CONTAINER" psql -U fabt -d fabt -tAq -c "$1" | tr -d '[:space:]'; }
 
 # 4. assertions
