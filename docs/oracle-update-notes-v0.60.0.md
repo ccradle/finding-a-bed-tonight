@@ -217,7 +217,7 @@ curl -s http://localhost:9090/api/v1/rules | jq -r '.data.groups[].rules[] | sel
 ```bash
 docker exec fabt-backend sh -c 'env | grep -E "^FABT_(BUCKET4J_ENABLED|AUTH_REFRESH_ENROL_BEFORE)="'   # 2 lines
 docker logs fabt-backend 2>&1 | grep -m1 'Rate-limit backstop'                                         # ... bucket4j ACTIVE (login|refresh 20/min + 100/h per client address, ...)
-curl -s http://localhost:9091/actuator/prometheus | grep -c '^fabt_auth_refresh_reuse_count_total 0.0'      # 1 — the counter exists at 0 before anyone reuses a token
+curl -s http://localhost:9091/actuator/prometheus | grep -cE '^fabt_auth_refresh_reuse_count_total(\{[^}]*\})? 0.0'      # 1 — the counter exists at 0 before anyone reuses a token (prod adds an `application` label)
 ```
 
 ### 6.2. Version, Flyway, bundle, alerts, errors
@@ -318,7 +318,17 @@ docker logs fabt-backend --since 1h 2>&1 | grep -c '"level":"ERROR"'   # 0
 
 ## Execution record
 
-_(fill in at deploy time: UTC window, enrol-before value, gate outputs with addresses masked, the expected FabtRefreshTokenReuse fire and its resolution)_
+**Executed 2026-12-13 01:52–02:35Z** (tag `v0.60.0` = merge commit `d1e9788`; release published 02:14Z after main CI green — the E2E workflow's first attempt failed on a Maven Central stall in the DV canary job and passed on re-run).
+
+- §4: Flyway at 99; `.env.prod` + compose backed up as `*.pre-v0.60.0`; `FABT_BUCKET4J_ENABLED=true`; compose mappings at lines 22–23 under backend; dry-render showed both; pg_dump `fabt-pre-v0.60.0-20261213-015648.dump` (3.5 MB); before-bundle `index-DXN1LVjb.js`; last-good tags `v0.59.1-lastgood` (backend `f833ab964cc9`).
+- §5 **deviation**: both images were built right after `git checkout` while waiting for CI, skipping the `mvn package` line of §5.4. `Dockerfile.backend` COPYs `backend/target/*.jar`, so the new backend image (`77ffd3669b9a`) wrapped the 0.59.0 JAR left from 2026-12-07. After the 02:15:56Z recreate: actuator `0.59.0`, Flyway "validated 88 migrations", no bucket4j line, no new counters. Fixed by running §5.4 literally — JAR `finding-a-bed-tonight-0.60.0.jar`, backend image `46f40676ad4e`, `ENROL_BEFORE` moved to `2026-12-13T02:21:00Z`, backend recreated again 02:19:39Z (UP 02:19:59Z). **Two forced re-logins four minutes apart.** The `ls backend/target/*.jar` assertion is the gate that would have caught it; `actuator/info` version is now part of §6.2 for the same reason. Frontend image `bc3855415645`, bundle `index-B3DHgY6s.js`.
+- §5.6: Flyway `100 app user login throttle`, `101 refresh token`, "Successfully applied 2 migrations". §5.7: Prometheus recreated 02:17Z, 25 rules healthy, both new alert names present.
+- §6.1: env 2/2; "Rate-limit backstop: bucket4j ACTIVE"; five refresh counters at `0.0` (prod adds `application=` label — grep fixed above). §6.2: version `0.60.0`, 0 ERROR lines, 0 alerts before probes. §6.4: smoke 18/18 at 02:23Z (an earlier 18/18 at 02:18Z ran against the half-deployed state and does not count).
+- §6.5 **public path blocked by DemoGuard** (user create / reset-password / status → 403; see #254 — `POST /auth/logout` is also blocked publicly, filed as a bug). Re-run from the VM over `http://localhost:8081` (operator path): probe user created; five wrong → `401 ×5`; correct password inside the cooldown → `401 {"message":"Invalid credentials"}`; admin reset `200`; login `200`. Audit: one `LOGIN_COOLDOWN_STARTED`, details `{streak:5, userId, cooldownUntil:02:28:15Z}`, address = VM bridge (operator path). Counter `fabt_auth_login_cooldown_count_total{tenant=…}=1`.
+- §6.6: 21 paced failures (1 r/s) → `401 ×21`, no 429 — expected: the 20/min bandwidth refills greedily (1 token / 3 s), so 1 r/s never exhausts it and nginx `auth_ip` (30 logins/min) would answer first at the 31st. Backstop proven instead with a **burst from inside the container network** straight at `backend:8080`: `401 ×20` then `429 ×6`; `bucket4j_summary_rejected_total{name="rate-limit-login"}=6`. Runbook §6.6 should use the burst form.
+- §6.7 (operator path): rotated = yes; replay of R0 after 11 s → `401 {"message":"Invalid refresh token"}`; successor R1 → `401` (family revoked); `POST /auth/logout` with garbage → `204`; probe user `DEACTIVATED` (200). Audit `REFRESH_TOKEN_REUSE_DETECTED {jti, usedAt 02:30:47Z, familyId}`. Counters: reuse 1, rotated 1, unknown 0, enrolled 0, disabled 0. **`FabtRefreshTokenReuse` fired 02:31:09Z** (warning, email) as designed; resolves after the 1 h window.
+- §6.8: 0 ERROR lines through 02:44Z. `FabtPhaseBTenantContextEmpty` (`rate(fabt_rls_tenant_context_empty_count_total[15m]) > 1` for 15 m) showed *pending* at 02:28–02:40Z with value 1.14/s. Cause: the probe traffic itself (≈120 pre-auth login/refresh calls in 12 minutes; pre-auth endpoints borrow a connection before the tenant is bound, by design). Pre-deploy baseline 0.28/s; at 02:44Z after a quiet window the 5 m rate was back to 0.26/s and the alert inactive. No action; noted so the next operator does not chase it after probes.
+- Housekeeping: `deploy/prod-state.json` → 101, CHANGELOG `[v0.60.0] — 2026-12-13`, this record, and the §6.1 grep fix ship in the post-deploy PR. #247 #248 #249 closed with evidence; #254 opened.
 
 ## Related changes
 
