@@ -1,0 +1,11 @@
+# deploy/systemd/fabt-db-backup-failed.service — OnFailure= target for
+# fabt-db-backup.service. One ntfy message with unit name, host, time and a hint;
+# never any key material, OCID, path or database detail (spec: no secrets in logs).
+# Reads FABT_ALERT_NTFY_URL / FABT_ALERT_NTFY_TOPIC from /etc/fabt/backup.env.
+[Unit]
+Description=FABT: notify ntfy that the nightly database backup failed
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/fabt/backup.env
+ExecStart=/bin/sh -c 'curl -fsS --max-time 10 -H "Title: FABT nightly DB backup FAILED" -H "Priority: high" -d "fabt-db-backup.service failed on $(hostname) at $(date -u +%%Y-%%m-%%dT%%H:%%MZ). journalctl -u fabt-db-backup -n 50; FabtBackupStale will page in 36 h if not fixed." "$FABT_ALERT_NTFY_URL/$FABT_ALERT_NTFY_TOPIC"'

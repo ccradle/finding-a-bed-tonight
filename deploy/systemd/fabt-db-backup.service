@@ -1,0 +1,45 @@
+# deploy/systemd/fabt-db-backup.service
+#
+# Oneshot that runs scripts/ops/db-backup.sh: pg_dump -Fc of the fabt database,
+# encrypted on this host with `age` to AGE_RECIPIENT (the identity never exists
+# here), paired with a JSON manifest (Flyway HWM, KEK generation, checksums, row
+# counts), uploaded to the private OCI bucket with a bucket-scoped service
+# principal that cannot delete, then a textfile metric for Prometheus.
+# Triggered nightly by fabt-db-backup.timer; OnFailure= posts to ntfy.
+# OpenSpec: db-backup-offsite-restore-drill (#244), design D1-D5, D9.
+#
+# Install (as root) — see docs/oracle-update-notes-v0.62.0.md:
+#   scripts/ops/install-backup-tooling.sh            # age, rclone, node_exporter (pinned, sha256-checked)
+#   install -m 755 scripts/ops/db-backup.sh /opt/fabt/db-backup.sh
+#   cp deploy/systemd/fabt-db-backup.service deploy/systemd/fabt-db-backup.timer \
+#      deploy/systemd/fabt-db-backup-failed.service deploy/systemd/node_exporter.service /etc/systemd/system/
+#   install -m 600 -o root -g root deploy/systemd/fabt-db-backup.env.example /etc/fabt/backup.env     # then edit
+#   install -m 600 -o root -g root deploy/systemd/rclone.conf.example /etc/fabt/rclone.conf          # then edit
+#   mkdir -p /var/lib/fabt/metrics && systemctl daemon-reload
+#   systemctl enable --now node_exporter.service fabt-db-backup.timer
+#   systemctl start fabt-db-backup.service        # first run now; journalctl -u fabt-db-backup -n 40
+#
+# Verify:
+#   systemctl list-timers fabt-db-backup.timer
+#   cat /var/lib/fabt/metrics/backup.prom
+#   rclone --config /etc/fabt/rclone.conf lsf fabt:fabt-db-backups/prod/ --recursive | tail -2
+
+[Unit]
+Description=FABT: nightly encrypted off-VM database backup
+Documentation=file:/opt/fabt/docs/operations/runbooks/restore-from-offsite-backup.md
+After=network-online.target docker.service
+Wants=network-online.target
+OnFailure=fabt-db-backup-failed.service
+
+[Service]
+Type=oneshot
+# Root: docker exec into the postgres container, write /var/lib/fabt/metrics,
+# read /etc/fabt/backup.env + /etc/fabt/rclone.conf (0600).
+User=root
+EnvironmentFile=/etc/fabt/backup.env
+ExecStart=/opt/fabt/db-backup.sh
+StandardOutput=journal
+StandardError=journal
+PrivateTmp=yes
+NoNewPrivileges=yes
+# ProtectHome must stay off: the OCI key_file lives under /home/ubuntu/fabt-secrets/oci/.

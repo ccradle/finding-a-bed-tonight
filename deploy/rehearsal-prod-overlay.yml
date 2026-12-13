@@ -140,6 +140,11 @@ services:
 
   # ── Prometheus override ─────────────────────────────────────────────────────
   # Override to use rehearsal port and scrape the rehearsal backend.
+  node-exporter:
+    container_name: fabt-rehearsal-node-exporter
+    volumes:
+      - ${FABT_HOST_METRICS_DIR:-./logs/rehearsal-metrics}:/textfile:ro
+
   prometheus:
     container_name: fabt-rehearsal-prometheus
     ports:

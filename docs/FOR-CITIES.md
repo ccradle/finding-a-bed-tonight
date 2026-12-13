@@ -50,6 +50,7 @@ The platform implements defense-in-depth security practices:
 - **JWT authentication** -- stateless authentication with configurable secret strength
 - **Multi-factor authentication (TOTP)** -- NIST 800-63B AAL2 designed: time-based one-time passwords via authenticator apps (Google Authenticator, Authy). TOTP secrets encrypted at rest with AES-256-GCM. 8 single-use backup codes. Admin-generated one-time access codes for field worker recovery. Designed to support CJIS Security Policy MFA requirements (effective Oct 2024 for organizational users).
 - **Multi-tenant isolation** -- each CoC's data is isolated by tenant at every layer
+- **Encrypted off-site backups** -- the database is dumped nightly, encrypted on the server to a key held only by the operator, and copied to a separate object-storage bucket under a write-only identity; a restore drill is run against those backups on a recorded schedule (v0.62)
 
 **What this means:** The project follows industry-standard security practices and maintains automated security gates in its build pipeline. It has not undergone a formal third-party penetration test. The security posture is designed to support municipal security requirements, not certified against a specific compliance framework. The MFA implementation is designed to support CJIS AAL2 requirements — it has not been independently certified as CJIS compliant.
 
@@ -83,6 +84,7 @@ Your data remains yours. The platform supports data export in HSDS 3.0 (Human Se
 If you stop using the platform:
 - Your existing data exports are in a standard, portable format
 - Your server continues to run until you shut it down
+- Your nightly encrypted database backups stay in your own storage bucket for their retention window (14 days by default), and the restore procedure is documented, so the data can be brought up elsewhere
 - There is no contract to terminate, no cancellation fee, no data hostage scenario
 
 ---

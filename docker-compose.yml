@@ -105,6 +105,23 @@ services:
     profiles:
       - observability
 
+  # --- node-exporter (textfile collector ONLY) — db-backup-offsite-restore-drill (#244) ---
+  # Carries host-side ops gauges written by scripts/ops/db-backup.sh (fabt_backup_*) into
+  # Prometheus without opening a host listener: every other collector is disabled, no
+  # ports are published, Prometheus scrapes it by service name (job `fabt-host`).
+  # The textfile directory is a read-only bind mount; FABT_HOST_METRICS_DIR defaults to
+  # the prod path and may point at ./logs/metrics on a dev laptop.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    command:
+      - '--collector.disable-defaults'
+      - '--collector.textfile'
+      - '--collector.textfile.directory=/textfile'
+    volumes:
+      - ${FABT_HOST_METRICS_DIR:-/var/lib/fabt/metrics}:/textfile:ro
+    profiles:
+      - observability
+
   # --- Alertmanager (wired in v0.49, task #155) ---
   # Receives fired alerts from Prometheus (see prometheus.yml `alerting:`
   # block) and delivers to two receivers in parallel: email (Gmail SMTP)

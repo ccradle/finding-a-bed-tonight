@@ -13,6 +13,18 @@ procedures).
   responsibility for a running FABT deployment). Covers first-time
   setup, daily login, lost-phone recovery, operator-2 onboarding,
   and the escalate-vs-self-serve decision tree.
+- [`runbooks/restore-from-offsite-backup.md`](./runbooks/restore-from-offsite-backup.md)
+  — #244 v0.62 — how to restore the database from the nightly
+  encrypted off-VM backup: the laptop drill path and the
+  full-VM-loss path, what you need from the password manager
+  (age identity, master-KEK generation), and what a restore does
+  not recover.
+- [`backup-restore-ledger.md`](./backup-restore-ledger.md) — one row
+  per restore drill or real restore; appended by
+  `scripts/ops/restore-drill.sh`. Quarterly cadence plus one drill
+  after every master-KEK rotation.
+- [`runbooks/`](./runbooks) — secret-rotation runbooks
+  (`rotate-*.md`) and the kernel-reboot runbook.
 - [`screenshots/`](./screenshots) — annotated screenshots used by
   the user guide. Captured via
   `e2e/playwright/tests/capture-platform-operator-screenshots.spec.ts`

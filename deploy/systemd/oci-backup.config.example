@@ -1,0 +1,8 @@
+# /etc/fabt/oci-backup.config — OCI SDK config consumed by rclone (mode 600, root:root).
+# Values come from the operator's local record for fabt-db-backup-svc. Never commit a populated copy.
+[Default]
+user=ocid1.user.oc1..REPLACE
+fingerprint=aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99
+tenancy=ocid1.tenancy.oc1..REPLACE
+region=us-ashburn-1
+key_file=/home/ubuntu/fabt-secrets/oci/db-backup.pem
