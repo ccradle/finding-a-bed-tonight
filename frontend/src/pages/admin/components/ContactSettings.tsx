@@ -1,6 +1,7 @@
 import { useState, useEffect, useContext } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { api, ApiError } from '../../../services/api';
+import { useTenantConfig } from '../../../tenant/TenantConfigContext';
 import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
 
@@ -82,36 +83,24 @@ export function ContactSettings() {
 
     const [email, setEmail] = useState('');
     const [dvPolicyEnabled, setDvPolicyEnabled] = useState(false);
-    const [loaded, setLoaded] = useState(false);
-    const [loadFailed, setLoadFailed] = useState(false);
+    // The config document is fetched once per admin page by TenantConfigProvider (#224).
+    const { config, loaded, loadFailed, applyLocalUpdate } = useTenantConfig();
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     useEffect(() => {
-        if (!tenantId) return;
-        (async () => {
-            try {
-                const config = await api.get<Record<string, unknown>>(`/api/v1/tenants/${tenantId}/config`);
-                if (config && typeof config === 'object') {
-                    // contact.email lives at config.contact.email (nested
-                    // object); same shape returned by the backend
-                    // TenantService.getConfig path.
-                    const contact = config.contact;
-                    if (contact && typeof contact === 'object' && 'email' in contact) {
-                        const value = (contact as Record<string, unknown>).email;
-                        setEmail(typeof value === 'string' ? value : '');
-                    }
-                    if ('dv_policy_enabled' in config) {
-                        setDvPolicyEnabled(Boolean(config.dv_policy_enabled));
-                    }
-                }
-                setLoaded(true);
-            } catch {
-                setLoadFailed(true);
-                setLoaded(true);
-            }
-        })();
-    }, [tenantId]);
+        if (!config) return;
+        // contact.email lives at config.contact.email (nested object); same
+        // shape returned by the backend TenantService.getConfig path.
+        const contact = config.contact;
+        if (contact && typeof contact === 'object' && 'email' in contact) {
+            const value = (contact as Record<string, unknown>).email;
+            setEmail(typeof value === 'string' ? value : '');
+        }
+        if ('dv_policy_enabled' in config) {
+            setDvPolicyEnabled(Boolean(config.dv_policy_enabled));
+        }
+    }, [config]);
 
     // Auto-dismiss success messages so the panel doesn't accumulate stale
     // state. Errors stay visible until the next save attempt — same posture
@@ -133,6 +122,7 @@ export function ContactSettings() {
         setMessage(null);
         try {
             await api.patch(`/api/v1/admin/tenants/${tenantId}/contact-email`, { email });
+            applyLocalUpdate({ contact: { ...((config?.contact as Record<string, unknown> | undefined) ?? {}), email } });
             const cleared = email.trim().length === 0;
             setMessage({
                 type: 'success',

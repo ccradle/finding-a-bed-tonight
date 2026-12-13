@@ -71,7 +71,7 @@ function UsersTab() {
       setUsers(data || []);
     } catch (err: unknown) {
       const apiErr = err as { message?: string };
-      setError(apiErr.message || intl.formatMessage({ id: 'coord.error' }));
+      setError(apiErr.message || intl.formatMessage({ id: 'admin.users.loadFailed' }));
     } finally {
       setLoading(false);
     }
@@ -115,7 +115,7 @@ function UsersTab() {
 
   return (
     <div>
-      {error && <ErrorBox message={error} />}
+      {error && <ErrorBox message={error} onRetry={fetchUsers} testId="admin-users-error" />}
 
       <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
         <button onClick={() => setShowForm(!showForm)} style={primaryBtnStyle}>
@@ -196,7 +196,7 @@ function UsersTab() {
       )}
 
       {/* Users table */}
-      {users.length === 0 ? <NoData /> : (
+      {users.length === 0 ? (error ? null : <NoData />) : (
         <div style={{ overflowX: 'auto' }}>
           <table style={tableStyle}>
             <thead>

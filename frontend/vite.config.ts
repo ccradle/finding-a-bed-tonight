@@ -30,7 +30,11 @@ export default defineConfig({
   ],
   server: {
     proxy: {
-      '/api': 'http://localhost:8080'
+      '/api': 'http://localhost:8080',
+      // OAuth2 browser endpoints live at the site root (Spring convention); the container
+      // nginx proxies them to the backend in prod (#233) — mirror that in dev/CI so the SPA
+      // fallback never swallows /oauth2/authorization/* or /oauth2/callback/*.
+      '/oauth2': 'http://localhost:8080'
     }
   },
   // Phase 4 diagnostic — enable sourcemaps so the minified stack trace

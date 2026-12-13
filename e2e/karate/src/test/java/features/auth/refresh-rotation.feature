@@ -65,6 +65,8 @@ Feature: Refresh-token rotation and logout (auth-brute-force-and-refresh-rotatio
     Then status 200
     * assert response.refreshToken != second
 
+  # The demo-profile DemoGuardFilter is not active in the Karate CI run; its public-path
+  # allowlisting of POST /auth/logout (#254) is pinned by DemoGuardIntegrationTest instead.
   Scenario: logout returns 204 for a known token and the token is then rejected; unknown and garbage tokens also 204
     Given path '/api/v1/auth/logout'
     And request { refreshToken: '#(firstRefresh)' }

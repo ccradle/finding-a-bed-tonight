@@ -58,6 +58,14 @@ fail() {
     echo "$msg" >> "$LOG"
     FAIL=1
     FAIL_GATE="${FAIL_GATE}${1} "
+    # Keep the container logs with the evidence: the stack is torn down before anyone can read them
+    # (v0.61.0 run 3: BACKSTOP_LOG failed and the backend log was gone).
+    if [[ -n "${ARTIFACT_DIR:-}" && -d "$ARTIFACT_DIR" ]]; then
+        local c
+        for c in $(docker ps --filter "name=fabt-rehearsal-" --format '{{.Names}}' 2>/dev/null); do
+            docker logs "$c" > "$ARTIFACT_DIR/container-log-at-fail-${1}-${c}.log" 2>&1 || true
+        done
+    fi
 }
 
 # ── Compose helper ─────────────────────────────────────────────────────────────
@@ -1107,7 +1115,12 @@ else
     done
     curl --parallel --parallel-immediate --parallel-max 40 "${EDGE_ARGS[@]:1}" > "$ARTIFACT_DIR/edge-global-codes.txt" 2>>"$LOG" || true
     GLOBAL_429="$(grep -c '^429' "$ARTIFACT_DIR/edge-global-codes.txt" || true)"
-    if [[ "${GLOBAL_429:-0}" -ge 1 ]] && docker logs "$FE_CONTAINER" 2>&1 | grep -qE 'by zone "api_global"'; then
+    # nginx flushes error-log lines a beat after the responses are sent; v0.61.0 run 2 saw 29 x 429 with the
+    # attribution lines landing between this grep and the evidence capture below. Poll briefly before failing.
+    GLOBAL_ATTR=0; for _ in 1 2 3 4 5 6; do
+        docker logs "$FE_CONTAINER" 2>&1 | grep -qE 'by zone "api_global"' && { GLOBAL_ATTR=1; break; }; sleep 0.5
+    done
+    if [[ "${GLOBAL_429:-0}" -ge 1 && "$GLOBAL_ATTR" == 1 ]]; then
         ok "  api_global shapes a 40-request concurrent flood ($GLOBAL_429 x 429; error log attributes to api_global)"
     else
         # keep the evidence: which zone answered, and how the flood was paced (run-1 v0.60.0 lesson: the stack is gone by the time anyone reads the log)
@@ -1275,8 +1288,13 @@ if [[ -z "$BE_CONTAINER" || -z "$THR_ID" ]]; then
 else
     docker exec "$BE_CONTAINER" env 2>/dev/null | grep -q '^FABT_BUCKET4J_ENABLED=true$' && ok "  FABT_BUCKET4J_ENABLED=true reached the backend container" \
         || fail "BACKSTOP_ENV" "FABT_BUCKET4J_ENABLED is not 'true' inside the backend container (.env.rehearsal must set it; prod sets it in .env.prod + compose)"
-    docker logs "$BE_CONTAINER" 2>&1 | grep -q 'Rate-limit backstop: bucket4j ACTIVE' && ok "  Startup log states the backstop is ACTIVE" \
-        || fail "BACKSTOP_LOG" "backend did not log 'Rate-limit backstop: bucket4j ACTIVE'"
+    # `docker logs` is retried: v0.61.0 run 3 reported the line missing on a container whose RemoteIpValve
+    # startup line had matched seconds earlier; the fail() capture above now keeps the log for diagnosis.
+    BACKSTOP_LINE=0; for _ in 1 2 3 4 5 6; do
+        docker logs "$BE_CONTAINER" 2>&1 | grep -q 'Rate-limit backstop: bucket4j ACTIVE' && { BACKSTOP_LINE=1; break; }; sleep 0.5
+    done
+    [[ "$BACKSTOP_LINE" == 1 ]] && ok "  Startup log states the backstop is ACTIVE" \
+        || fail "BACKSTOP_LOG" "backend did not log 'Rate-limit backstop: bucket4j ACTIVE' (container $BE_CONTAINER; log captured in $ARTIFACT_DIR)"
     # a. 25 successes from one address: nothing consumed
     OKS=0; for _ in $(seq 1 25); do R="$(auth_login "$BE" 203.0.113.51 "$THR_EMAIL" "$THR_PASS")"; [[ "${R%%|*}" == "200" ]] && OKS=$((OKS + 1)); done
     [[ $OKS -eq 25 ]] && ok "  25 successful logins from one address were not limited (failures-only consumption)" \

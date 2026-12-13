@@ -1,5 +1,6 @@
 import { useState, useEffect, useContext } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
+import { useTenantConfig } from '../../../tenant/TenantConfigContext';
 import { api } from '../../../services/api';
 import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
@@ -55,26 +56,16 @@ export function ReservationSettings() {
   // value. The prior PUT-config-blob path failed transitively when the
   // GET failed; the new PATCH-only-duration path doesn't, so we gate Save
   // explicitly on a successful read.
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  // The config document is fetched once per admin page by TenantConfigProvider (#224).
+  const { config, loaded, loadFailed, applyLocalUpdate } = useTenantConfig();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    if (!tenantId) return;
-    (async () => {
-      try {
-        const config = await api.get<Record<string, unknown>>(`/api/v1/tenants/${tenantId}/config`);
-        if (config && typeof config === 'object' && 'hold_duration_minutes' in config) {
-          setHoldDuration(Number(config.hold_duration_minutes) || HOLD_DURATION_DEFAULT);
-        }
-        setLoaded(true);
-      } catch {
-        setLoadFailed(true);
-        setLoaded(true);
-      }
-    })();
-  }, [tenantId]);
+    if (config && 'hold_duration_minutes' in config) {
+      setHoldDuration(Number(config.hold_duration_minutes) || HOLD_DURATION_DEFAULT);
+    }
+  }, [config]);
 
   // Auto-dismiss the success/error message so the panel doesn't accumulate
   // stale state if the operator saves repeatedly. Errors stay until the
@@ -108,6 +99,7 @@ export function ReservationSettings() {
       await api.patch(`/api/v1/admin/tenants/${tenantId}/hold-duration`, {
         holdDurationMinutes: holdDuration,
       });
+      applyLocalUpdate({ hold_duration_minutes: holdDuration });
       // §12.3 — confirmation includes the new duration so the operator
       // sees what was saved (vs. a generic "Saved" that doesn't confirm
       // the value actually landed).

@@ -45,6 +45,10 @@ public class DemoGuardFilter extends OncePerRequestFilter {
             // Authentication
             new AllowedMutation("POST", "/api/v1/auth/login"),
             new AllowedMutation("POST", "/api/v1/auth/refresh"),
+            // Logout revokes only the caller's own refresh-token family and always
+            // answers 204 (v0.60.0 refresh rotation). Without this entry a public-path
+            // sign-out on the demo returned 403 and the family stayed valid (#254).
+            new AllowedMutation("POST", "/api/v1/auth/logout"),
             new AllowedMutation("POST", "/api/v1/auth/verify-totp"),
             // TOTP enroll + confirm-enrollment intentionally NOT allowlisted —
             // confirm-totp-enrollment sets totp_enabled=true AND increments

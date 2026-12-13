@@ -51,7 +51,26 @@ function clearTokens(): void {
   localStorage.removeItem('fabt_refresh_token');
 }
 
-async function attemptTokenRefresh(): Promise<boolean> {
+/**
+ * Single-flight token refresh (#224). A page load fans out several API calls; when
+ * the access token has expired they all get 401 within milliseconds. Before this,
+ * each one POSTed /auth/refresh on its own — under refresh-token rotation (v0.60.0)
+ * the second POST replays an already-consumed token, which is exactly the reuse
+ * signal that revokes the family. Now the first caller performs the refresh and the
+ * others await the same promise.
+ */
+let refreshInFlight: Promise<boolean> | null = null;
+
+function attemptTokenRefresh(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = doTokenRefresh().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function doTokenRefresh(): Promise<boolean> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return false;
 
@@ -107,6 +126,18 @@ export async function revokeRefreshTokenOnServer(
   }
 }
 
+/**
+ * Parallel 401 handlers all reach the "session is gone" branch; only the first
+ * navigation should fire (the second aborted the first in Playwright traces and
+ * double-counted against the edge limiter).
+ */
+let loginRedirectIssued = false;
+function redirectToLoginOnce(): void {
+  if (loginRedirectIssued) return;
+  loginRedirectIssued = true;
+  window.location.href = '/login';
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -152,7 +183,7 @@ async function request<T>(
       response = await fetch(url, { ...fetchOptions, headers });
     } else {
       clearTokens();
-      window.location.href = '/login';
+      redirectToLoginOnce();
       throw new ApiError({
         status: 401,
         error: 'Unauthorized',

@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { color } from '../../theme/colors';
 import { text, weight } from '../../theme/typography';
 import { ContactSettings, DvPolicySettings, ReservationSettings, Spinner, TabErrorBoundary } from './components';
+import { TenantConfigProvider } from '../../tenant/TenantConfigContext';
 import type { TabKey } from './types';
 
 // Lazy-load all tabs — each becomes a separate Vite chunk.
@@ -105,14 +106,18 @@ export function AdminPanel() {
         </p>
       </div>
 
-      {/* Reservation Settings (tenant-wide, always visible) */}
-      <ReservationSettings />
+      {/* Tenant-wide settings share ONE config fetch (#224): the three panels below
+          read the same GET /tenants/{id}/config document through TenantConfigProvider. */}
+      <TenantConfigProvider>
+        {/* Reservation Settings (tenant-wide, always visible) */}
+        <ReservationSettings />
 
-      {/* DV Policy Settings (tenant-wide, always visible — dv-policy-tenant-flag 2026-05-02) */}
-      <DvPolicySettings />
+        {/* DV Policy Settings (tenant-wide, always visible — dv-policy-tenant-flag 2026-05-02) */}
+        <DvPolicySettings />
 
-      {/* Contact Email Settings (tenant-wide, always visible — info-email-contact §5.7) */}
-      <ContactSettings />
+        {/* Contact Email Settings (tenant-wide, always visible — info-email-contact §5.7) */}
+        <ContactSettings />
+      </TenantConfigProvider>
 
       {/* Tab bar — W3C APG Tabs pattern (WCAG 2.1.1) */}
       <div

@@ -55,6 +55,18 @@ class DemoGuardFilterTest {
         verify(chain).doFilter(request, response);
     }
 
+    @Test
+    void post_auth_logout_allowed() throws ServletException, IOException {
+        // #254: sign-out must reach the backend so the refresh-token family is revoked
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/auth/logout");
+
+        filter.doFilterInternal(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     // --- Destructive operations blocked ---
 
     @Test

@@ -1,6 +1,7 @@
 import { useState, useEffect, useContext, useRef } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { api, ApiError } from '../../../services/api';
+import { useTenantConfig } from '../../../tenant/TenantConfigContext';
 import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
 
@@ -68,8 +69,8 @@ export function DvPolicySettings() {
   const tenantId = user?.tenantId;
 
   const [enabled, setEnabled] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
+  // The config document is fetched once per admin page by TenantConfigProvider (#224).
+  const { config, loaded, loadFailed, applyLocalUpdate } = useTenantConfig();
   const [showConfirm, setShowConfirm] = useState<'enable' | 'disable' | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; remainingDvShelters?: number } | null>(null);
@@ -84,20 +85,10 @@ export function DvPolicySettings() {
   }, [showConfirm]);
 
   useEffect(() => {
-    if (!tenantId) return;
-    (async () => {
-      try {
-        const config = await api.get<Record<string, unknown>>(`/api/v1/tenants/${tenantId}/config`);
-        if (config && typeof config === 'object' && 'dv_policy_enabled' in config) {
-          setEnabled(Boolean(config.dv_policy_enabled));
-        }
-        setLoaded(true);
-      } catch {
-        setLoadFailed(true);
-        setLoaded(true);
-      }
-    })();
-  }, [tenantId]);
+    if (config && 'dv_policy_enabled' in config) {
+      setEnabled(Boolean(config.dv_policy_enabled));
+    }
+  }, [config]);
 
   const requestFlip = (newValue: boolean) => {
     setError(null);
@@ -119,6 +110,7 @@ export function DvPolicySettings() {
       });
       // Only flip after the server confirms (no-optimistic-update).
       setEnabled(newValue);
+      applyLocalUpdate({ dv_policy_enabled: newValue });   // ContactSettings reads this too
       setShowConfirm(null);
     } catch (err) {
       // Disable-rejection: backend returns 400 with context.errorCode
