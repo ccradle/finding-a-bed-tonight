@@ -5,6 +5,7 @@ import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
 
 import { AuthContext } from '../../../auth/AuthContext';
+import { loadTenantConfig } from '../tenantConfig';
 
 /**
  * transitional-reentry-support slice 4 §12 — admin panel section that lets a
@@ -64,7 +65,7 @@ export function ReservationSettings() {
     if (!tenantId) return;
     (async () => {
       try {
-        const config = await api.get<Record<string, unknown>>(`/api/v1/tenants/${tenantId}/config`);
+        const config = await loadTenantConfig(tenantId);
         if (config && typeof config === 'object' && 'hold_duration_minutes' in config) {
           setHoldDuration(Number(config.hold_duration_minutes) || HOLD_DURATION_DEFAULT);
         }

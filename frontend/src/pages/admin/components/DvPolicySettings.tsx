@@ -5,6 +5,7 @@ import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
 
 import { AuthContext } from '../../../auth/AuthContext';
+import { loadTenantConfig } from '../tenantConfig';
 
 /**
  * Pure helper extracted for Vitest coverage (codebase convention: no
@@ -87,7 +88,7 @@ export function DvPolicySettings() {
     if (!tenantId) return;
     (async () => {
       try {
-        const config = await api.get<Record<string, unknown>>(`/api/v1/tenants/${tenantId}/config`);
+        const config = await loadTenantConfig(tenantId);
         if (config && typeof config === 'object' && 'dv_policy_enabled' in config) {
           setEnabled(Boolean(config.dv_policy_enabled));
         }
