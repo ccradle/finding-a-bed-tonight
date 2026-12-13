@@ -7,6 +7,11 @@ import * as path from 'path';
  */
 
 export const BASE = process.env.FABT_BASE_URL ?? process.env.BASE_URL ?? 'https://findabed.org';
+// Guard (deploy-rehearsal.sh sets FABT_SMOKE_REQUIRE_HOST=localhost): refuse to run against any other
+// host. v0.60.0–v0.62.0 rehearsals silently smoked production because the env prefix was lost.
+if (process.env.FABT_SMOKE_REQUIRE_HOST && !new URL(BASE).hostname.includes(process.env.FABT_SMOKE_REQUIRE_HOST)) {
+  throw new Error(`smoke target ${BASE} does not match FABT_SMOKE_REQUIRE_HOST=${process.env.FABT_SMOKE_REQUIRE_HOST}; refusing to run`);
+}
 export const AUTH_DIR = path.join(__dirname, '.auth');
 
 export const SMOKE_ROLES = {

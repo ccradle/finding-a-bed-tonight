@@ -1461,11 +1461,15 @@ cd "$REPO_ROOT/e2e/playwright"
 # Temporarily disable set -e so a Playwright exit-1 doesn't trigger bash's
 # early-exit before PIPESTATUS is captured and the gate message is printed.
 set +e
-FABT_BASE_URL=http://localhost:18081 \
-    BASE_URL=http://localhost:18081 \
-    # A @playwright/test bump changes the browser build it wants; install is idempotent and fast when present
-    # (v0.60.0 run 3: 15/18 smoke failures were 'Executable doesn't exist ...chromium_headless_shell-1259', not a product bug).
-    npx playwright install chromium > "$ARTIFACT_DIR/playwright-install.log" 2>&1 || warn "  npx playwright install chromium failed — see $ARTIFACT_DIR/playwright-install.log"
+# EXPORT the target, do not prefix it: the v0.60.0 run-3 edit put comment lines between the
+# `VAR=… \` prefix and the npx command, which turned the prefix into a plain (unexported) shell
+# assignment — every rehearsal smoke from v0.60.0 to v0.62.0 run 5 silently ran against
+# https://findabed.org (the spec's default). FABT_SMOKE_REQUIRE_HOST makes smoke.auth.ts refuse
+# any other host before the first request, so this class of bug fails loud at Step 10.
+export FABT_BASE_URL=http://localhost:18081 BASE_URL=http://localhost:18081 FABT_SMOKE_REQUIRE_HOST=localhost
+# A @playwright/test bump changes the browser build it wants; install is idempotent and fast when present
+# (v0.60.0 run 3: 15/18 smoke failures were 'Executable doesn't exist ...chromium_headless_shell-1259', not a product bug).
+npx playwright install chromium > "$ARTIFACT_DIR/playwright-install.log" 2>&1 || warn "  npx playwright install chromium failed — see $ARTIFACT_DIR/playwright-install.log"
     npx playwright test --config=deploy/playwright.config.ts \
     post-deploy-smoke \
     --project chromium \
@@ -1474,6 +1478,7 @@ FABT_BASE_URL=http://localhost:18081 \
     --output "$ARTIFACT_DIR/smoke" \
     2>&1 | tee "$SMOKE_LOG"
 SMOKE_EXIT=${PIPESTATUS[0]}
+unset FABT_BASE_URL BASE_URL FABT_SMOKE_REQUIRE_HOST
 set -e
 cd "$REPO_ROOT"
 
