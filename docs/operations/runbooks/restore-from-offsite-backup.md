@@ -87,3 +87,8 @@ Expected: every `assert … ok` line, `PASS <object> in <n>s`, and a new row in 
 ## §6 Provenance
 
 - 2026-12-13 — written with the first implementation (v0.62.0). First laptop drill: see the ledger.
+
+> **pgaudit note (first drill, 2026-12-13).** Prod dumps contain `CREATE EXTENSION pgaudit` (v0.44). Restoring into the prod
+> pgaudit image needs nothing extra. Restoring into a stock `postgres:16` (the laptop drill default) fails under
+> `--exit-on-error` on that entry; `restore-drill.sh` filters it from the TOC (`pg_restore -l` → `-L`) when the
+> extension is absent. Data assertions are unaffected.

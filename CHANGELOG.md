@@ -11,7 +11,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Maven dependencies are now seeded once per pom hash by a `maven-deps` job (`scripts/ci/mvn-seed-cache.sh`: go-offline + resolve-plugins for backend incl. `pgaudit-tests`, packaging + build-info, surefire provider, and `e2e/gatling -Pperf`), saved only on success, and every Maven job restores that exact key with `fail-on-cache-miss` — no job asks Maven Central in the hot path (#227). Replaces setup-java's shared `cache: maven`, whose key was seeded by whichever job finished first (a `mvn test` job that never fetched `maven-jar-plugin`), leaving every packaging job to hit Central and its HTTP 429 consumption limit — the cause of eight CI failures 2026-11-29 → 2026-12-13.
 - `mvn-retry.sh` backs off 60 s → 120 s (Central asks consumers not to retry harder) and drops the resolver's cached-failure markers between attempts.
 
-## [v0.62.0] — planned — Nightly encrypted off-VM database backups + restore drill (#244) + DV toggle first-paint fix
+
+## [v0.62.0] — 2026-12-13 — Nightly encrypted off-VM database backups + restore drill (#244) + DV toggle first-paint fix
 
 **Added**
 - Nightly `pg_dump -Fc` of the production database, encrypted on the host with `age` to an operator-held recipient (the identity never exists on the VM), paired with a JSON manifest (Flyway high-water mark, master-KEK generation, image ids, sizes, sha256 of plaintext and ciphertext, per-table row counts) and uploaded to a private OCI Object Storage bucket by a bucket-scoped service user that can create and read but not delete; 14-day lifecycle rule. `systemd` timer 03:17 UTC with `Persistent=true` and an `OnFailure=` ntfy notification (`scripts/ops/db-backup.sh`, `deploy/systemd/fabt-db-backup.*`).
