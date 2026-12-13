@@ -103,8 +103,11 @@ test.describe('Mobile Header — Positive Tests', () => {
     await adminPage.waitForTimeout(300);
     await expect(adminPage.getByTestId('header-overflow-dropdown')).toBeVisible();
 
-    // Click outside the menu (on the main content area)
-    await adminPage.locator('main').click({ position: { x: 200, y: 300 } });
+    // Click outside the menu, bottom-left of the main landmark. The dropdown is anchored
+    // top-right under the header (measured 2026-12-12 at 412x915: x 190-392, y 126-441),
+    // so main-relative (200, 300) = page (208, 436) landed INSIDE it and the click waited
+    // 30 s for the menu to stop intercepting pointer events.
+    await adminPage.getByTestId('main-content').click({ position: { x: 20, y: 700 } });
     await adminPage.waitForTimeout(300);
 
     await expect(adminPage.getByTestId('header-overflow-dropdown')).not.toBeVisible();
