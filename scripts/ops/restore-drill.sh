@@ -63,7 +63,7 @@ q() { docker exec "$CONTAINER" psql -U fabt -d fabt -tAq -c "$1" | tr -d '[:spac
 # 4. assertions
 HWM=$(q "select version from flyway_schema_history where success order by installed_rank desc limit 1")
 [[ "$HWM" == "$(jq -r .flyway_hwm "$M")" ]] && a flyway_hwm ok || a flyway_hwm FAIL "restored $HWM vs manifest $(jq -r .flyway_hwm "$M")"
-for t in $(jq -r '.row_counts | keys[]' "$M"); do
+for t in $(jq -r '.row_counts | keys[]' "$M" | tr -d '\r'); do   # Windows jq emits CRLF
   exp=$(jq -r ".row_counts[\"$t\"]" "$M"); got=$(q "select count(*) from $t" 2>/dev/null || echo -1)
   [[ "$exp" == "$got" ]] && a "rows_$t" ok || a "rows_$t" FAIL "$got vs $exp"
 done

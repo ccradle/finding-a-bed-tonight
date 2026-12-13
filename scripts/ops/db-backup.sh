@@ -130,7 +130,7 @@ KEK_GEN=$( { curl -sf --max-time 5 "${FABT_BACKEND_METRICS_URL:-http://localhost
 [[ -n "$KEK_GEN" ]] || KEK_GEN="$DEK_MAX_GEN"
 PG_VERSION=$(psql1 "show server_version")
 row_count() { psql1 "select count(*) from $1" 2>/dev/null || echo -1; }
-ROWS=$(for t in tenant app_user shelter bed_availability reservation referral_token audit_event tenant_dek; do printf '"%s":%s,' "$t" "$(row_count "$t")"; done | sed 's/,$//')
+ROWS=$(for t in tenant app_user shelter bed_availability reservation referral_token audit_events tenant_dek; do printf '"%s":%s,' "$t" "$(row_count "$t")"; done | sed 's/,$//')
 image_id() { local id; id=$(docker inspect --format '{{.Image}}' "$1" 2>/dev/null) || { echo unknown; return 0; }; echo "${id:7:12}"; }
 IMG_BACKEND=$(image_id fabt-backend)
 IMG_FRONTEND=$(image_id fabt-frontend)

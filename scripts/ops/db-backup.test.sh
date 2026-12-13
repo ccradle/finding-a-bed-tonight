@@ -22,7 +22,7 @@ create table tenant_dek(id serial, kek_generation int not null default 1);
 insert into tenant_dek(kek_generation) values (2),(2);
 create table tenant(id int); insert into tenant values (1),(2),(3);
 create table app_user(id int); create table shelter(id int); insert into shelter values (1);
-create table bed_availability(id int); create table reservation(id int); create table referral_token(id int); create table audit_event(id int);
+create table bed_availability(id int); create table reservation(id int); create table referral_token(id int); create table audit_events(id int);
 SQL
 age-keygen -o "$T/id.txt" 2>/dev/null; REC=$(age-keygen -y "$T/id.txt")
 echo "== run 1: dry-upload"

@@ -1534,8 +1534,10 @@ if [[ $FAIL -eq 0 ]]; then
     bk_q() { docker exec "$BK_C" psql -U fabt -d fabt -tAq -c "$1" | tr -d '[:space:]'; }
     [[ "$(bk_q "select version from flyway_schema_history where success order by installed_rank desc limit 1")" == "$BK_HWM" ]] \
         && ok "  restored flyway_hwm=$BK_HWM" || fail "STEP_8.17_RESTORED_HWM" "restored HWM differs"
-    bk_bad=0; for t in $(jq -r '.row_counts | keys[]' "$BK_M"); do
-        [[ "$(jq -r ".row_counts[\"$t\"]" "$BK_M")" == "$(bk_q "select count(*) from $t")" ]] || { bk_bad=$((bk_bad+1)); echo "    row count differs: $t" >>"$BK_DIR/restore.log"; }
+    bk_bad=0; for t in $(jq -r '.row_counts | keys[]' "$BK_M" | tr -d '\r'); do   # Windows jq emits CRLF (run 3 lesson)
+        bk_exp="$(jq -r ".row_counts[\"$t\"]" "$BK_M" | tr -d '\r')"; bk_got="$(bk_q "select count(*) from $t" 2>/dev/null)"
+        echo "    $t manifest=$bk_exp restored=$bk_got" >>"$BK_DIR/restore.log"
+        [[ "$bk_exp" == "$bk_got" ]] || bk_bad=$((bk_bad+1))
     done
     [[ $bk_bad -eq 0 ]] && ok "  all $(jq '.row_counts | length' "$BK_M") manifest row counts match the restored DB" || fail "STEP_8.17_ROWS" "$bk_bad table(s) differ — see $BK_DIR/restore.log"
     [[ "$(bk_q "select count(*) from tenant_dek where kek_generation > 1")" == "0" ]] && ok "  restored tenant_dek rows: none above generation 1 ($(bk_q "select count(*) from tenant_dek") rows; seed may have 0)" \
