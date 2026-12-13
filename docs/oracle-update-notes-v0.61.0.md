@@ -1,9 +1,3 @@
-> [!WARNING]
-> **This draft is generated** by `/opsx-runbook-draft`. Refine every citation
-> and every gate before committing. Remove this warning callout once the
-> runbook is reviewer-ready. The CI check `ci-runbook-consulted-check` will
-> refuse to merge a runbook that still contains this warning.
-
 # Deploy Runbook — v0.61.0 (OAuth2 redirect fix, admin fan-out, DemoGuard logout, CI retry)
 
 **Release class:** Full — backend JAR rebuild (`OAuth2RedirectController`, `DemoGuardFilter`) **and** frontend image rebuild (SPA: shared tenant-config fetch, single-flight refresh, admin error banners; **container nginx template gains `location /oauth2/`**). No Flyway migrations, no new env vars, no Prometheus/Alertmanager/Postgres/host-nginx change.
@@ -118,7 +112,8 @@ env | grep -cE '^(FABT_|POSTGRES_|SPRING_)'                                     
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.61.0-run*.log`.
+- [ ] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.61.0-run1-*.log`, `-run2-*.log` (names recorded in the PR description).
+- [ ] **Local test matrix green before the PR** — backend 1616/1616 (`logs/backend-test-v0.61.0.log`); vitest 252/252; Playwright via nginx 451 passed, 1 failed = the pre-existing `reentry-story-a11y` contrast case (#229, docs repo, not this release).
 - [ ] **PR merged; CI green on main** incl. `Backend` (`OAuth2RedirectControllerTest`, `DemoGuardFilterTest`, `DemoGuardIntegrationTest`), `E2E` (Playwright `oauth2-login.spec.ts` routing cases via nginx; Karate auth features), `Release gate pins`.
 - [ ] **pom is 0.61.0**; **CHANGELOG `[v0.61.0]`** heading flipped with the ship date.
 - [ ] **Re-login notice** — the backend recreate is one forced tenant re-login (per-tenant JWT keys derive on start). Tell the community channel the time.
