@@ -78,6 +78,24 @@ public class KidRegistryService {
             .expireAfterWrite(Duration.ofHours(1))
             .build();
 
+    /**
+     * Short-lived negative cache for {@link #resolveKid} (#232). A forged
+     * bearer token with a well-formed but unknown kid used to cost one
+     * kid_to_tenant_key SELECT per request before the signature check
+     * failed. Repeats of the same unknown kid now stop here.
+     *
+     * <p>TTL is kept to seconds so a kid that gets registered after a miss
+     * is honoured quickly. In practice that shouldn't happen (kids are
+     * random UUIDs nobody can present before they exist), but the short TTL
+     * plus the eviction in {@link #findOrCreateActiveKidWithGeneration} and
+     * {@link #invalidateKidResolution} keep it safe if it ever does.
+     */
+    @TenantUnscopedCache("key is an unregistered kid (globally-unique opaque UUID) and the value is only a marker that it was not found; nothing tenant-specific is stored; read on the JWT validate path before TenantContext is bound")
+    private final Cache<UUID, Boolean> unknownKidCache = Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterWrite(Duration.ofSeconds(10))
+            .build();
+
     public KidRegistryService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
@@ -116,6 +134,7 @@ public class KidRegistryService {
         UUID kid = findOrCreateKid(tenantId, activeGeneration);
         ActiveKid active = new ActiveKid(kid, activeGeneration);
         tenantToActiveKidCache.put(tenantId, active);
+        unknownKidCache.invalidate(kid);
         return active;
     }
 
@@ -129,6 +148,9 @@ public class KidRegistryService {
         KidResolution cached = kidToResolutionCache.getIfPresent(kid);
         if (cached != null) {
             return cached;
+        }
+        if (unknownKidCache.getIfPresent(kid) != null) {
+            throw new NoSuchElementException("kid not registered: " + kid);
         }
         KidResolution resolved;
         try {
@@ -153,9 +175,10 @@ public class KidRegistryService {
                     },
                     kid);
         } catch (EmptyResultDataAccessException notFound) {
-            // Not cached — caller (decryptForTenant) translates to
+            // Caller (decryptForTenant) translates to
             // CrossTenantCiphertextException with sentinel actualTenantId
-            // per C-A3-1.
+            // per C-A3-1. Remember the miss briefly so repeats skip the DB (#232).
+            unknownKidCache.put(kid, Boolean.TRUE);
             throw new NoSuchElementException("kid not registered: " + kid);
         }
         kidToResolutionCache.put(kid, resolved);
@@ -246,10 +269,14 @@ public class KidRegistryService {
      * attempts see the deletion immediately rather than serving stale
      * cached resolutions for up to 1 hour.
      *
+     * <p>Also clears any cached "unknown kid" entry, so a kid registered by
+     * hand (tests, recovery) resolves on the next call.
+     *
      * <p>Idempotent.
      */
     public void invalidateKidResolution(UUID kid) {
         kidToResolutionCache.invalidate(kid);
+        unknownKidCache.invalidate(kid);
     }
 
     /** Active kid + generation for a tenant (signer input). */
