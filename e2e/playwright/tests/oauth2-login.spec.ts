@@ -55,3 +55,23 @@ test.describe('OAuth2 Login Page', () => {
     await expect(errorBanner).toContainText(/no account found|contact.*administrator/i);
   });
 });
+
+/**
+ * #233 — the OAuth2 browser endpoints live at the site root. Through nginx they
+ * must reach the backend (302 from the controller), not the SPA catch-all (200
+ * index.html, which is what the IdP callback used to hit). Run via nginx:
+ * BASE_URL=http://localhost:8081.
+ */
+test.describe('OAuth2 routing through nginx (#233)', () => {
+  test('authorize endpoint for an unknown provider is answered by the backend with a 302 to /login', async ({ request, baseURL }) => {
+    const res = await request.get(`${baseURL}/oauth2/authorization/no-such-provider`, { maxRedirects: 0 });
+    expect(res.status(), 'nginx must proxy /oauth2/ to the backend, not serve index.html').toBe(302);
+    expect(res.headers()['location']).toBe('/login?error=provider_not_found');
+  });
+
+  test('callback endpoint is routed to the backend (state mismatch → /login redirect, never index.html)', async ({ request, baseURL }) => {
+    const res = await request.get(`${baseURL}/oauth2/callback/no-such-provider?code=x&state=y`, { maxRedirects: 0 });
+    expect(res.status()).toBe(302);
+    expect(res.headers()['location']).toMatch(/^\/login\?error=/);
+  });
+});

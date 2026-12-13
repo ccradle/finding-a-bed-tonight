@@ -7,7 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-_(nothing yet)_
+### v0.61.0 — planned — OAuth2 redirect fix, admin fan-out, DemoGuard logout, CI retry (#233 / #224 / #254 / #227)
+
+**Fixed**
+- OAuth2 authorize redirect now expands `{baseUrl}` from the public origin of the request and URL-encodes every parameter; the same `redirect_uri` is sent at token exchange. Container nginx proxies `/oauth2/` to the backend (the IdP callback previously landed on the SPA). #233
+- DemoGuard allowlists `POST /api/v1/auth/logout`, so a public-path sign-out on the demo revokes the refresh-token family (v0.60.0 regression). #254
+
+**Changed**
+- Admin page fetches the tenant config once (`TenantConfigProvider`) instead of three times; a saved value is published to the sibling panels. #224
+- API client refreshes the access token single-flight and redirects to `/login` at most once when the session is gone (under rotation, parallel refreshes replayed a consumed token). #224
+- Admin Users and Shelters tables show an announced "could not load" banner with a Retry button on non-2xx (`admin-users-error`, `admin-shelters-error`) instead of an empty table. #224
+- Outreach search guards the mount-time beds query against StrictMode's dev-only double run. #224
+
+**CI**
+- Every `mvn` step runs through `scripts/ci/mvn-retry.sh`, which retries only on repository transfer failures (five Maven Central stalls between 2026-11-29 and 2026-12-13). #227
+
+**Docs**
+- README and FOR-DEVELOPERS: the "OAuth2 known broken" caveats are replaced by the routing note.
 
 ## [v0.60.0] — 2026-12-13 — Login throttling and refresh-token rotation (`auth-brute-force-and-refresh-rotation`, #247 / #248 / #249)
 

@@ -1,6 +1,8 @@
 package org.fabt.auth.api;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -27,11 +29,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 /**
@@ -67,7 +73,8 @@ public class OAuth2RedirectController {
     @Operation(summary = "Initiate OAuth2 login redirect",
             description = "Redirects the browser to the IdP's authorization endpoint with PKCE challenge.")
     @GetMapping("/oauth2/authorization/{registrationId}")
-    public ResponseEntity<Void> authorize(@PathVariable String registrationId, HttpSession session) {
+    public ResponseEntity<Void> authorize(@PathVariable String registrationId, HttpSession session,
+                                          HttpServletRequest request) {
         ClientRegistration registration = clientRegistrationRepo.findByRegistrationId(registrationId);
         if (registration == null) {
             log.warn("OAuth2 provider not found or disabled: {}", registrationId);
@@ -86,18 +93,29 @@ public class OAuth2RedirectController {
         session.setAttribute("oauth2_state", state);
         session.setAttribute("oauth2_registration_id", registrationId);
 
-        // Build authorization URL
-        String authUrl = registration.getProviderDetails().getAuthorizationUri()
-                + "?response_type=code"
-                + "&client_id=" + registration.getClientId()
-                + "&redirect_uri=" + registration.getRedirectUri()
-                + "&scope=" + String.join("+", registration.getScopes())
-                + "&state=" + state
-                + "&code_challenge=" + codeChallenge
-                + "&code_challenge_method=S256";
+        // Build the authorization URL. The redirect URI is the registration's
+        // "{baseUrl}/oauth2/callback/{id}" template expanded against THIS request
+        // (scheme/host as seen through the trusted proxies) and every parameter is
+        // URL-encoded — the former string concatenation sent the literal template
+        // and an unencoded redirect_uri, so every IdP answered redirect_uri_mismatch (#233).
+        // Each value is strictly percent-encoded (UriUtils.encode, as Spring's own
+        // OAuth2AuthorizationRequest does) so ':' and '/' inside redirect_uri and the
+        // spaces between scopes are encoded; UriComponents.encode() alone would leave
+        // ':' and '/' bare because they are legal in a query component.
+        String redirectUri = resolveRedirectUri(registration, request);
+        URI authUrl = UriComponentsBuilder.fromUriString(registration.getProviderDetails().getAuthorizationUri())
+                .queryParam("response_type", "code")
+                .queryParam("client_id", UriUtils.encode(registration.getClientId(), StandardCharsets.UTF_8))
+                .queryParam("redirect_uri", UriUtils.encode(redirectUri, StandardCharsets.UTF_8))
+                .queryParam("scope", UriUtils.encode(String.join(" ", registration.getScopes()), StandardCharsets.UTF_8))
+                .queryParam("state", state)
+                .queryParam("code_challenge", codeChallenge)
+                .queryParam("code_challenge_method", "S256")
+                .build(true)
+                .toUri();
 
         return ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(authUrl))
+                .location(authUrl)
                 .build();
     }
 
@@ -108,7 +126,8 @@ public class OAuth2RedirectController {
     public ResponseEntity<Void> callback(@PathVariable String registrationId,
                                           @RequestParam String code,
                                           @RequestParam String state,
-                                          HttpSession session) {
+                                          HttpSession session,
+                                          HttpServletRequest request) {
         // Verify state
         String expectedState = (String) session.getAttribute("oauth2_state");
         if (expectedState == null || !expectedState.equals(state)) {
@@ -128,7 +147,8 @@ public class OAuth2RedirectController {
 
         // Exchange code for tokens
         try {
-            JsonNode tokenResponse = exchangeCodeForTokens(registration, code, codeVerifier);
+            JsonNode tokenResponse = exchangeCodeForTokens(registration, code, codeVerifier,
+                    resolveRedirectUri(registration, request));
             String idToken = tokenResponse.has("id_token") ? tokenResponse.get("id_token").asText() : null;
             String accessToken = tokenResponse.has("access_token") ? tokenResponse.get("access_token").asText() : null;
 
@@ -191,7 +211,8 @@ public class OAuth2RedirectController {
         }
     }
 
-    private JsonNode exchangeCodeForTokens(ClientRegistration registration, String code, String codeVerifier) {
+    private JsonNode exchangeCodeForTokens(ClientRegistration registration, String code, String codeVerifier,
+                                           String redirectUri) {
         RestTemplate restTemplate = new RestTemplate();
 
         HttpHeaders headers = new HttpHeaders();
@@ -201,7 +222,7 @@ public class OAuth2RedirectController {
         MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("grant_type", "authorization_code");
         params.add("code", code);
-        params.add("redirect_uri", registration.getRedirectUri());
+        params.add("redirect_uri", redirectUri);   // must equal the value sent at /authorization (RFC 6749 §4.1.3)
         params.add("code_verifier", codeVerifier);
 
         HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(params, headers);
@@ -245,6 +266,21 @@ public class OAuth2RedirectController {
             log.warn("Failed to decode JWT payload: {}", e.getMessage());
             return objectMapper.createObjectNode();
         }
+    }
+
+    /**
+     * Expands Spring's {@code {baseUrl}} redirect-URI template the way
+     * {@code DefaultOAuth2AuthorizationRequestResolver} does: scheme, host, port and
+     * context path of the current request. Behind nginx the scheme/host come from the
+     * X-Forwarded-* headers that Tomcat's RemoteIpValve has already applied, so the
+     * value is the public https origin, never the container's http://backend:8080.
+     * Package-private for the unit test.
+     */
+    static String resolveRedirectUri(ClientRegistration registration, HttpServletRequest request) {
+        String baseUrl = ServletUriComponentsBuilder.fromContextPath(request).build().toUriString();
+        return UriComponentsBuilder.fromUriString(registration.getRedirectUri())
+                .buildAndExpand(Map.of("baseUrl", baseUrl))
+                .toUriString();
     }
 
     private ResponseEntity<Void> redirectToLogin(String error) {

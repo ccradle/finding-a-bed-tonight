@@ -1037,8 +1037,7 @@ All dashboards read from the Prometheus data source scraping `:9091/actuator/pro
 
 ## OAuth2 Single Sign-On
 
-> **Known broken as of v0.60.0 (#233).** The authorize redirect sends `redirect_uri` as the literal `{baseUrl}/oauth2/callback/...` template, so any IdP answers `redirect_uri_mismatch`, and the container nginx has never proxied `/oauth2/authorization/*` or `/oauth2/callback/*` to the backend. All seeded providers are `enabled = false`; do not enable one on a live tenant until #233 is fixed. The description below is the intended design and the code paths the integration tests cover directly against the backend.
-
+> **Routing note.** The browser-facing endpoints `/oauth2/authorization/{id}` and `/oauth2/callback/{id}` live at the site root (Spring convention), so the container nginx proxies `/oauth2/` to the backend alongside `/api/`. The `redirect_uri` is expanded from the public origin of the request at authorize time and sent identically at token exchange (fixed in v0.61.0, #233).
 The platform supports OAuth2 login via Google, Microsoft, and Keycloak (or any OIDC-compliant IdP). Providers are configured per-tenant and loaded dynamically from the database. Password login and SSO login are architecturally independent — an IdP outage does not affect password-authenticated users. See [docs/runbook.md](runbook.md) for degradation behavior.
 
 ### Setup

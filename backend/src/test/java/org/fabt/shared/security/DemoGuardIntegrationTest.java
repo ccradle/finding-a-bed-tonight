@@ -90,6 +90,22 @@ class DemoGuardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void auth_logout_allowed_for_public_traffic() {
+        // #254: sign-out must reach the backend from the public path so the
+        // refresh-token family is revoked; the endpoint answers 204 for any body.
+        HttpHeaders headers = publicAdminHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/auth/logout",
+                HttpMethod.POST,
+                new HttpEntity<>("{\"refreshToken\":\"not.a.token\"}", headers),
+                String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
     void get_endpoint_returns_200_for_public_traffic() {
         HttpHeaders headers = publicAdminHeaders();
 

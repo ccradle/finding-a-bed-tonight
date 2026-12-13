@@ -278,7 +278,13 @@ export function OutreachSearch() {
     }
   }, [populationType, petsAllowed, wheelchairAccessible, shelterTypes, county, acceptsFelonies, intl]);
 
-  useEffect(() => { fetchBeds(); }, [fetchBeds]);
+  // Guard against StrictMode's dev-only mount/unmount/remount, which otherwise fires the
+  // beds query twice on every outreach page load (#224). Prod mounts once.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => { if (!cancelled) void fetchBeds(); }, 0);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [fetchBeds]);
 
   const fetchReservations = useCallback(async () => {
     try {

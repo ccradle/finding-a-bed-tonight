@@ -44,7 +44,7 @@ function SheltersTab() {
       setShelters(data || []);
     } catch (err: unknown) {
       const apiErr = err as { message?: string };
-      setError(apiErr.message || intl.formatMessage({ id: 'coord.error' }));
+      setError(apiErr.message || intl.formatMessage({ id: 'admin.shelters.loadFailed' }));
     } finally {
       setLoading(false);
     }
@@ -117,7 +117,7 @@ function SheltersTab() {
 
   return (
     <div>
-      {error && <ErrorBox message={error} />}
+      {error && <ErrorBox message={error} onRetry={fetchShelters} testId="admin-shelters-error" />}
 
       <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
         <a href="/coordinator/shelters/new" style={{
@@ -128,7 +128,7 @@ function SheltersTab() {
         </a>
       </div>
 
-      {shelters.length === 0 ? <NoData /> : (
+      {shelters.length === 0 ? (error ? null : <NoData />) : (
         <div style={{ overflowX: 'auto' }}>
           <table style={tableStyle}>
             <thead>

@@ -131,6 +131,27 @@ server {
     # per-address ceiling nobody escapes by minting tokens; api_global shapes
     # the single backend's intake. Per-account login protection is the
     # backend's job, not this file's.
+    # OAuth2 browser redirects (#233). Spring's conventional paths live at the
+    # root, not under /api/: /oauth2/authorization/{id} starts the IdP redirect
+    # and /oauth2/callback/{id} is where the IdP sends the browser back. Without
+    # this block both fell through to the SPA catch-all and the IdP's callback
+    # rendered index.html. Same proxy headers and zones as /api/.
+    location /oauth2/ {
+        limit_req zone=api_user   burst=${FABT_NGINX_BURST_API_USER} nodelay;
+        limit_req zone=api_anon   burst=${FABT_NGINX_BURST_API_ANON} nodelay;
+        limit_req zone=api_addr   burst=${FABT_NGINX_BURST_API_ADDR} nodelay;
+        limit_req zone=api_global burst=${FABT_NGINX_BURST_API_GLOBAL};
+        proxy_pass http://backend:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $fabt_forwarded_proto;
+        proxy_set_header X-FABT-Traffic-Source $fabt_traffic_source;
+        proxy_set_header X-FABT-Tenant-Id "";
+        proxy_set_header X-Scope-OrgID "";
+        proxy_set_header X-Tenant-Id "";
+    }
+
     location /api/ {
         limit_req zone=api_user   burst=${FABT_NGINX_BURST_API_USER} nodelay;
         limit_req zone=api_anon   burst=${FABT_NGINX_BURST_API_ANON} nodelay;
