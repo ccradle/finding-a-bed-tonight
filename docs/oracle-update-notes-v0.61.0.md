@@ -265,3 +265,12 @@ _(filled at deploy time)_
 
 - Warroom priorities 2026-12-12, items 1–3; issues **#233 #224 #254 #227**.
 - v0.60.0 (`docs/oracle-update-notes-v0.60.0.md`) — the rotation + DemoGuard behaviour this release corrects; its execution record names the stale-JAR deviation §5.4 guards against.
+
+## 8. Execution record — 2026-12-13
+
+- 19:06Z merge #256 → main `4884876`; main CI (CI, E2E, Push on main) green 19:24Z; tag `v0.61.0` + GitHub release 19:25Z.
+- VM pre-state: v0.60.0 / 0.60.0, containers up 17 h, 0 alerts, 0 ERROR/24 h, Flyway 101, 0 exported vars, bundle `index-B3DHgY6s`, disk 46 %.
+- Prep: `.env.prod` + `docker-compose.prod.yml` backed up (`.pre-v0.61.0`), `pg_dump` 3.5 MB, last-good tags `v0.60.0-lastgood`, checkout `4884876` (= tag), `mvn -B -DskipTests -f backend/pom.xml clean package -q` → `finding-a-bed-tonight-0.61.0.jar` asserted BEFORE `docker build --no-cache` of both images (lesson from v0.60.0).
+- 19:25:45Z `up -d --no-deps --force-recreate backend frontend` (5-file chain); backend UP 19:26:06Z (21 s); one forced tenant re-login.
+- Gates: version `0.61.0` / public `0.61`; Flyway 101, `No migration necessary`, 90 validated; `Rate-limit backstop: bucket4j ACTIVE`; 0 ERROR; 0 alerts; bundle `index-l4-4XKE8`; container nginx renders `location /oauth2/` and `nginx -t` ok; public `GET /oauth2/authorization/no-such-provider` → 302 `/login?error=provider_not_found`; `GET /oauth2/callback/x?code&state` → 302 `/login?error=invalid_state`; demo login → `POST /auth/logout` 204 → refresh with the same token 401 (#254); admin tenant-config fetch observed once per page load; smoke 18/18 (2.2 m, `logs/post-deploy-smoke-v0.61.0.log`).
+- Deviations: none. Rollback not needed (`v0.60.0-lastgood` tags retained ≥ 24 h).
