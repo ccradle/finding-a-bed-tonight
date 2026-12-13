@@ -24,6 +24,13 @@ echo "::group::backend: dependencies + plugins (default + pgaudit-tests profiles
 )
 echo "::endgroup::"
 
+echo "::group::e2e/karate: dependencies + plugins (surefire 3.5.2 pinned here, not in backend)"
+( cd e2e/karate
+  "${MVN[@]}" dependency:go-offline dependency:resolve-plugins
+  "${MVN[@]}" -Dtest='__none__' -Dsurefire.failIfNoSpecifiedTests=false test
+)
+echo "::endgroup::"
+
 echo "::group::e2e/gatling: dependencies + plugins (perf profile)"
 ( cd e2e/gatling
   "${MVN[@]}" -Pperf dependency:go-offline dependency:resolve-plugins
