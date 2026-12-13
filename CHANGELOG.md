@@ -7,7 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### v0.60.0 — planned — Login throttling and refresh-token rotation (`auth-brute-force-and-refresh-rotation`, #247 / #248 / #249)
+_(nothing yet)_
+
+## [v0.60.0] — 2026-12-13 — Login throttling and refresh-token rotation (`auth-brute-force-and-refresh-rotation`, #247 / #248 / #249)
 
 **Security**
 - Per-account login throttle (V100): from the 5th consecutive failed password the account enters a cooldown of `min(5 s · 2^(n−5), 15 min)`; at 100 failures the password path is disabled for 24 h. Any success or password reset clears the streak. Every refusal path returns the same `401 {"message":"Invalid credentials"}` after exactly one password-hash comparison (a decoy hash on the paths with no real one), so unknown tenant, unknown email, wrong password, cooldown and disabled are indistinguishable by response or timing shape. Deactivated accounts keep their distinct message.
