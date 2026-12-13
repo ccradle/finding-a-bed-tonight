@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [v0.62.0] — planned — Nightly encrypted off-VM database backups + restore drill (#244, ops-only)
+## [v0.62.0] — planned — Nightly encrypted off-VM database backups + restore drill (#244) + DV toggle first-paint fix
 
 **Added**
 - Nightly `pg_dump -Fc` of the production database, encrypted on the host with `age` to an operator-held recipient (the identity never exists on the VM), paired with a JSON manifest (Flyway high-water mark, master-KEK generation, image ids, sizes, sha256 of plaintext and ciphertext, per-table row counts) and uploaded to a private OCI Object Storage bucket by a bucket-scoped service user that can create and read but not delete; 14-day lifecycle rule. `systemd` timer 03:17 UTC with `Persistent=true` and an `OnFailure=` ntfy notification (`scripts/ops/db-backup.sh`, `deploy/systemd/fabt-db-backup.*`).
@@ -18,11 +18,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Deploy rehearsal Step 8.17: dry-upload backup against the rehearsal database → manifest, metrics and loaded-rules assertions → decrypt → `pg_restore` into a throwaway Postgres → assertions. CI `ops-scripts` job runs `db-backup.test.sh` (12 checks).
 - Runbooks: `docs/operations/runbooks/restore-from-offsite-backup.md` (drill path and full-VM-loss path), `docs/oracle-update-notes-v0.62.0.md`.
 
+**Fixed**
+- Admin panel DV-policy toggle derives its initial `aria-pressed` state from the already-loaded tenant config instead of copying it in an effect after the first paint; removes the one-frame wrong state (and the CI Playwright flake) introduced with the shared tenant-config fetch in v0.61.0.
+
 **Changed**
 - `rotate-master-kek.md` §6 now records the new key generation in the operator's password manager as a gated step (the rotation script never displays it; without an off-VM copy a restored dump cannot decrypt tenant secrets).
 
 **Operational notes**
-- Ops-only: no backend or frontend rebuild, no migration, no `.env.prod` change, no sign-out. First manual backup and a laptop restore drill within the week are the acceptance gates.
+- No backend rebuild, no migration, no `.env.prod` change, no sign-out; the frontend image is rebuilt and recreated alone for the toggle fix. First manual backup and a laptop restore drill within the week are the acceptance gates.
 
 ## [v0.61.0] — 2026-12-13 — OAuth2 redirect fix, admin fan-out, DemoGuard logout, CI retry (#233 / #224 / #254 / #227)
 

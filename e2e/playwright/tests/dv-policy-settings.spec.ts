@@ -64,6 +64,7 @@ test.describe('Admin Panel — DV Policy Settings', () => {
     await coordinatorPage.goto('/admin');
 
     const toggle = coordinatorPage.locator('[data-testid="dv-policy-toggle"]');
+    await expect(toggle).toBeEnabled();   // rendered only once tenant config is loaded (same wait as the first test)
     const initialPressed = await toggle.getAttribute('aria-pressed');
 
     await toggle.click();

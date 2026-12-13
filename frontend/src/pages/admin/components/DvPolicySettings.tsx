@@ -68,9 +68,12 @@ export function DvPolicySettings() {
   const { user } = useContext(AuthContext);
   const tenantId = user?.tenantId;
 
-  const [enabled, setEnabled] = useState(false);
   // The config document is fetched once per admin page by TenantConfigProvider (#224).
   const { config, loaded, loadFailed, applyLocalUpdate } = useTenantConfig();
+  // Derive the initial value from the (shared, often already-loaded) tenant config so the first paint
+  // after `loaded` carries the real aria-pressed value. Initialising to false and copying in an effect
+  // left one frame where the toggle read 'false' for a tenant whose flag is true (CI race since v0.61.0).
+  const [enabled, setEnabled] = useState<boolean>(() => Boolean(config && 'dv_policy_enabled' in config && config.dv_policy_enabled));
   const [showConfirm, setShowConfirm] = useState<'enable' | 'disable' | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; remainingDvShelters?: number } | null>(null);

@@ -1,6 +1,6 @@
-# Deploy Runbook — v0.62.0 (ops-only: nightly encrypted off-VM database backups + restore drill)
+# Deploy Runbook — v0.62.0 (nightly encrypted off-VM database backups + restore drill; one frontend fix)
 
-**Release class:** Ops-only — no backend or frontend rebuild, no migration, no `.env.prod` change, **no sign-out**. Adds to the host: two pinned binaries (`age`, `rclone`), a nightly systemd timer, three config files under `/etc/fabt/` and a textfile metrics directory. Adds to compose: the `node-exporter` service (textfile collector only, no published port). Changes Prometheus: new scrape job `fabt-host` (bind-mounted `prometheus.yml`, new inode → `--force-recreate prometheus`) and the rule file `backup.rules.yml` (25 → 29 rules).
+**Release class:** Ops + frontend image — no backend rebuild, no migration, no `.env.prod` change, **no sign-out**. The frontend image IS rebuilt for one fix (DV policy toggle initial state, `DvPolicySettings.tsx`; a one-frame race that made the CI Playwright suite flaky since v0.61.0) and recreated alone (a few seconds of 502 at host nginx; sessions survive). Adds to the host: two pinned binaries (`age`, `rclone`), a nightly systemd timer, three config files under `/etc/fabt/` and a textfile metrics directory. Adds to compose: the `node-exporter` service (textfile collector only, no published port). Changes Prometheus: new scrape job `fabt-host` (bind-mounted `prometheus.yml`, new inode → `--force-recreate prometheus`) and the rule file `backup.rules.yml` (25 → 29 rules).
 
 **From:** `v0.61.0` LIVE since 2026-12-13 19:26Z (HWM V101; 25 Prometheus rules; bucket4j ACTIVE; nginx limits enforced; AOP + Cloudflare-only origin). No scheduled backup exists today: the only dumps are pre-deploy snapshots in `~/fabt-backups/` on the VM's own disk.
 **To:** `v0.62.0` — warroom 2026-12-13 item 1 (#244): nightly `pg_dump -Fc`, `age`-encrypted on the host to an operator-held recipient, manifest with Flyway HWM / KEK generation / checksums / row counts, uploaded by a bucket-scoped OCI service user that cannot delete, 14-day lifecycle, four alert rules, and a laptop restore drill with a ledger. Also closes the metric half of #214.
@@ -77,7 +77,7 @@ command -v age rclone | wc -l                                                   
 
 **To:** `v0.62.0`. `/api/v1/version` stays `0.61`; `/actuator/info` stays `0.61.0`; backend and frontend containers are **not** recreated.
 
-**What does NOT change:** backend and frontend images and bundle hash; Flyway V101; `.env.prod` (unchanged — the backup reads nothing from it); host nginx; ufw (no new listener: node-exporter publishes no port); Alertmanager config (existing ntfy + email receivers route the new `severity` labels).
+**What does NOT change:** backend image; Flyway V101; `.env.prod` (unchanged — the backup reads nothing from it); host nginx; ufw (no new listener: node-exporter publishes no port); Alertmanager config (existing ntfy + email receivers route the new `severity` labels).
 
 **Non-scope:** per-tenant DEK rotation (#216); backup of Prometheus TSDB / Grafana / evidence files; a second bucket region; restoring to a different schema version.
 
@@ -90,7 +90,7 @@ command -v age rclone | wc -l                                                   
 | `prometheus` | `prometheus.yml` (new job `fabt-host`) + `deploy/prometheus/backup.rules.yml` replaced by `git checkout` (bind mounts, new inodes) | ☑ | ☑ — `--force-recreate prometheus` |
 | `node-exporter` | new compose service (observability profile, named explicitly) | ☑ (new) | ☑ — `up -d node-exporter` |
 | `backend` | no source / pom / env change | ☐ | ☐ (no forced re-login) |
-| `frontend` | unchanged | ☐ | ☐ |
+| `frontend` | `DvPolicySettings.tsx` initial-state fix → image rebuild (bundle hash changes) | ☑ | ☑ — `docker build --no-cache` + `--force-recreate frontend` (no backend touch, no sign-out) |
 | `alertmanager` | unchanged | ☐ | ☐ |
 | `postgres` | unchanged (dump is read-only) | ☐ | ☐ |
 | Host systemd | new `fabt-db-backup.{service,timer}`, `fabt-db-backup-failed.service` | ☑ (new) | `daemon-reload` + `enable --now` |
@@ -114,16 +114,18 @@ command -v age rclone | wc -l                                                   
 
 ## 5. Deploy Steps
 
-### 5.1. Checkout the v0.62.0 tag on the VM
+### 5.1. Preserve last-good tags, then checkout v0.62.0 on the VM
 
 ```bash
+docker tag fabt-frontend:latest fabt-frontend:v0.61.0-lastgood && docker tag fabt-backend:latest fabt-backend:v0.61.0-lastgood
 cd ~/finding-a-bed-tonight && git fetch origin --tags && git checkout v0.62.0 && git log --oneline -1
 ```
 
 ### 5.2. Verify the window is ops-only
 
 ```bash
-git diff --stat v0.61.0..v0.62.0 -- backend/src/main/ frontend/src/ infra/docker/ backend/pom.xml   # expect EMPTY
+git diff --stat v0.61.0..v0.62.0 -- backend/src/main/ infra/docker/ backend/pom.xml   # expect EMPTY (no backend change)
+git diff --stat v0.61.0..v0.62.0 -- frontend/src/ | tail -1                            # 1 file: DvPolicySettings.tsx
 git diff --stat v0.61.0..v0.62.0 -- deploy/ scripts/ops/ prometheus.yml docker-compose.yml | tail -1
 ```
 
@@ -176,7 +178,14 @@ sudo systemctl daemon-reload && sudo systemctl enable --now fabt-db-backup.timer
 systemctl list-timers fabt-db-backup.timer --no-pager | sed -n 2p            # NEXT = tomorrow 03:17–03:22 UTC
 ```
 
-### 5.7. Recreate prometheus and start node-exporter (full compose chain)
+### 5.7. Rebuild the frontend image (one source file changed)
+
+```bash
+cd ~/finding-a-bed-tonight && docker build --no-cache -f infra/docker/Dockerfile.frontend -t fabt-frontend:latest . 2>&1 | tail -2
+docker images --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.CreatedSince}}' | grep '^fabt-frontend:latest'   # new id, seconds ago
+```
+
+### 5.7b. Recreate prometheus, start node-exporter, recreate frontend (full compose chain)
 
 ```bash
 cd ~/finding-a-bed-tonight
@@ -188,9 +197,11 @@ docker compose \
     -f ~/fabt-secrets/docker-compose.prod-v0.52-oci-anchor.yml \
     --env-file ~/fabt-secrets/.env.prod \
     --profile alerting \
-    up -d --no-deps --force-recreate prometheus node-exporter
+    up -d --no-deps --force-recreate prometheus node-exporter frontend
 until curl -fsS http://localhost:9090/-/ready >/dev/null 2>&1; do sleep 2; done; echo "prometheus ready"
 docker ps --format '{{.Names}} {{.Status}} {{.Ports}}' | grep node-exporter        # Up …, NO published ports
+until curl -fsS http://localhost:8081/api/v1/version >/dev/null 2>&1; do sleep 1; done; echo "frontend serving"
+docker tag fabt-frontend:latest fabt-frontend:v0.62.0
 ```
 
 ### 5.8. First backup, by hand
@@ -250,8 +261,8 @@ sudo systemctl start fabt-db-backup-failed.service && echo "ntfy message receive
 
 ```bash
 curl -s https://findabed.org/api/v1/version                              # {"version":"0.61"}
-docker ps --format '{{.Names}} {{.Status}}' | grep -E 'fabt-(backend|frontend)'   # Up <unchanged>
-curl -s https://findabed.org/login | grep -oE '/assets/index-[A-Za-z0-9_-]+\.js'  # unchanged bundle
+docker ps --format '{{.Names}} {{.Status}}' | grep fabt-backend                     # Up <unchanged, days>
+curl -s https://findabed.org/login | grep -oE '/assets/index-[A-Za-z0-9_-]+\.js'  # CHANGED bundle (frontend rebuilt); verify /admin DV toggle in incognito shows the tenant's real state on first paint
 curl -s "http://localhost:9093/api/v2/alerts?active=true&silenced=false" | jq length   # 0 (give FabtBackupExporterDown 15 min if it was pending)
 docker logs fabt-backend --since 30m 2>&1 | grep -c '"level":"ERROR"'    # 0
 # Laptop smoke (paced): FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=deploy/playwright.config.ts --project=chromium --reporter=list --fail-on-flaky-tests post-deploy-smoke  → 18/18
@@ -276,7 +287,8 @@ git add docs/operations/backup-restore-ledger.md && git commit -m "ops(#244): fi
 | §5.5 `rclone lsd` fails (auth) | Re-check the three files by field count; typical slips: fingerprint copied with a trailing space, wrong tenancy OCID, key file mode ≠ 0600. Nothing has been written anywhere. |
 | §5.8 fails at `upload` | Backup metrics show `success 0`; `FabtBackupFailed` fires in 5 min. Fix config; re-run `systemctl start fabt-db-backup.service`. The dump never leaves `/tmp` unencrypted. |
 | Prometheus refuses the config / rules | `git checkout v0.61.0 -- prometheus.yml deploy/prometheus/` then `--force-recreate prometheus`; investigate on the laptop. |
-| Need to back the whole release out | `systemctl disable --now fabt-db-backup.timer`; `docker compose <chain> rm -sf node-exporter`; `git checkout v0.61.0`; `--force-recreate prometheus`. Objects already in the bucket are harmless and expire in 14 days. |
+| Frontend regression on /admin | `docker tag fabt-frontend:v0.61.0-lastgood fabt-frontend:latest` then `--force-recreate frontend` (§5.1 preserves last-good tags first). |
+| Need to back the whole release out | `systemctl disable --now fabt-db-backup.timer`; `docker compose <chain> rm -sf node-exporter`; `git checkout v0.61.0`; `--force-recreate prometheus`; frontend last-good as above. Objects already in the bucket are harmless and expire in 14 days. |
 
 No step touches the application containers or the database contents; there is no data rollback to consider.
 
