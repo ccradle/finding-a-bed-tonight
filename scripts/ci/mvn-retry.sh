@@ -15,7 +15,7 @@
 #   MVN_RETRY_ATTEMPTS (default 3), MVN_RETRY_PAUSE seconds (default 20)
 set -uo pipefail
 attempts="${MVN_RETRY_ATTEMPTS:-3}"
-pause="${MVN_RETRY_PAUSE:-20}"
+pause="${MVN_RETRY_PAUSE:-60}"   # doubles each attempt; Maven Central asks consumers not to retry harder (429 FAQ), so back off
 pattern='Could not transfer artifact|Could not resolve dependencies|Non-resolvable parent POM|could not be resolved|Connection reset|Connection timed out|Read timed out|status code: 5[0-9][0-9]'
 for ((i = 1; i <= attempts; i++)); do
     log="$(mktemp)"
@@ -24,7 +24,9 @@ for ((i = 1; i <= attempts; i++)); do
     fi
     if (( i < attempts )) && grep -qE "$pattern" "$log"; then
         echo "::warning::mvn attempt $i/$attempts hit a repository transfer failure; retrying in ${pause}s"
-        rm -f "$log"; sleep "$pause"; continue
+        # Drop the resolver's cached-failure markers, or the retry reports the same artifact as (absent) without asking again.
+        find ~/.m2/repository -name "*.lastUpdated" -delete 2>/dev/null || true
+        rm -f "$log"; sleep "$pause"; pause=$((pause * 2)); continue
     fi
     rm -f "$log"
     echo "::error::mvn failed on attempt $i/$attempts (not a transfer failure, or attempts exhausted)"
