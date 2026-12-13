@@ -59,8 +59,9 @@ test.describe('OAuth2 Login Page', () => {
 /**
  * #233 — the OAuth2 browser endpoints live at the site root. Through nginx they
  * must reach the backend (302 from the controller), not the SPA catch-all (200
- * index.html, which is what the IdP callback used to hit). Run via nginx:
- * BASE_URL=http://localhost:8081.
+ * index.html, which is what the IdP callback used to hit). Passes through nginx
+ * (BASE_URL=http://localhost:8081) and through the Vite dev server, whose proxy
+ * mirrors the nginx /oauth2/ route (vite.config.ts).
  */
 test.describe('OAuth2 routing through nginx (#233)', () => {
   test('authorize endpoint for an unknown provider is answered by the backend with a 302 to /login', async ({ request, baseURL }) => {
