@@ -123,6 +123,9 @@ Table "app_user" {
   "totp_secret_encrypted" "character varying(255)"
   "totp_enabled" boolean [not null, default: false]
   "recovery_codes" text
+  "failed_login_count" integer [not null, default: 0, note: 'V100: consecutive EVALUATED wrong-password logins; reset on success and by both reset paths']
+  "login_cooldown_until" timestamp [note: 'V100: password logins refused without evaluation until this instant; min(5s*2^(n-5),15min) from the 5th failure']
+  "password_auth_disabled_until" timestamp [note: 'V100: set to now+24h at 100 consecutive failures; cleared by reset paths']
 
   Indexes {
     (tenant_id, email) [unique, name: "app_user_tenant_id_email_key"]
@@ -419,6 +422,28 @@ Table "one_time_access_code" {
     (tenant_id, expires_at) [type: btree, name: "idx_one_time_access_code_tenant_expires"]
     expires_at [type: btree, name: "idx_ott_expires"]
     user_id [type: btree, name: "idx_ott_user_id"]
+  }
+}
+
+Table "refresh_token" {
+  Note: 'V101: issued refresh tokens by SHA-256 of the JWT signature segment; single use (used_at + replaced_by_hash); reuse beyond the 10 s leeway revokes the family_id. RLS: password_reset_token shape (permissive SELECT, restrictive writes, FORCE). No token string stored.'
+  "token_hash" character(64) [pk, not null]
+  "jti" uuid [note: 'NULL for pre-cutover tokens enrolled on first use']
+  "family_id" uuid [not null]
+  "user_id" uuid [not null]
+  "tenant_id" uuid [not null]
+  "key_generation" integer [not null, note: 'tenant JWT key generation at signing (design D8 deterministic re-sign)']
+  "kid" uuid [note: 'kid header the token was signed with (re-sign reproduces the exact header)']
+  "issued_at" timestamp [not null]
+  "expires_at" timestamp [not null]
+  "used_at" timestamp
+  "replaced_by_hash" character(64)
+  "revoked_at" timestamp
+
+  Indexes {
+    family_id [type: btree, name: "idx_refresh_token_family"]
+    expires_at [type: btree, name: "idx_refresh_token_expires"]
+    user_id [type: btree, name: "idx_refresh_token_user"]
   }
 }
 
@@ -826,6 +851,8 @@ Ref "one_time_access_code_tenant_id_fkey":"tenant"."id" < "one_time_access_code"
 
 Ref "one_time_access_code_user_id_fkey":"app_user"."id" < "one_time_access_code"."user_id" [delete: cascade]
 
+Ref "refresh_token_tenant_id_fkey":"tenant"."id" < "refresh_token"."tenant_id" [delete: cascade]
+Ref "refresh_token_user_id_fkey":"app_user"."id" < "refresh_token"."user_id" [delete: cascade]
 Ref "password_reset_token_tenant_id_fkey":"tenant"."id" < "password_reset_token"."tenant_id" [delete: cascade]
 
 Ref "password_reset_token_user_id_fkey":"app_user"."id" < "password_reset_token"."user_id" [delete: cascade]

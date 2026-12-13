@@ -26,9 +26,11 @@ public class JwtRevocationPruneScheduler {
     private static final Logger log = LoggerFactory.getLogger(JwtRevocationPruneScheduler.class);
 
     private final JdbcTemplate jdbcTemplate;
+    private final RefreshTokenService refreshTokenService;
 
-    public JwtRevocationPruneScheduler(JdbcTemplate jdbcTemplate) {
+    public JwtRevocationPruneScheduler(JdbcTemplate jdbcTemplate, RefreshTokenService refreshTokenService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.refreshTokenService = refreshTokenService;
     }
 
     @TenantUnscopedQuery("daily JWT revocation purge — runs across all tenants by design (revocations are platform-scoped)")
@@ -38,6 +40,12 @@ public class JwtRevocationPruneScheduler {
                 "DELETE FROM jwt_revocations WHERE expires_at < NOW()");
         if (pruned > 0) {
             log.info("Pruned {} expired JWT revocation entries", pruned);
+        }
+        // auth-brute-force-and-refresh-rotation D7: expired refresh_token rows (per tenant,
+        // because the restrictive DELETE policy needs the tenant binding).
+        int refreshPruned = refreshTokenService.pruneExpired();
+        if (refreshPruned > 0) {
+            log.info("Pruned {} expired refresh_token rows", refreshPruned);
         }
     }
 }

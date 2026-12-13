@@ -41,7 +41,7 @@ up to align rule labels with the Alertmanager grouping policy.
 
 ---
 
-## The 11 rules (alphabetical by alertname)
+## The rules (alphabetical by alertname; the full set lives in `deploy/prometheus/*.rules.yml`)
 
 ### FabtKekPreviousKeyLingering (KEK rotation, WARNING)
 
@@ -70,6 +70,51 @@ re-wrap failed or was interrupted.
 **Triage:** `docker logs fabt-backend | grep -i "KEK re-wrap"`; re-run the
 re-wrap endpoint; **do not** remove `FABT_ENCRYPTION_KEY_PREVIOUS` while this
 fires (pending rows would become unreadable).
+
+### FabtLoginCooldownSpike (auth throttle, WARNING)
+
+**Source:** `deploy/prometheus/auth-throttle.rules.yml`
+**PromQL:** `sum by (tenant) (increase(fabt_auth_login_cooldown_count_total{env="prod"}[15m])) > 20 and sum by (tenant) (increase(fabt_auth_login_attempts_count_total{env="prod"}[15m])) > 50`
+**Meaning:** more than 20 failed logins landed in cooldown range on one tenant
+in 15 minutes while that tenant saw more than 50 login attempts. One account in
+cooldown contributes only a handful of evaluated failures per hour, so this
+volume means many accounts: a password-spraying or credential-stuffing run. The
+attempts floor keeps a single hammered account (already contained by the
+per-account throttle) from paging anyone.
+**Runbook:** `docs/security/authentication-controls.md`
+
+**Triage:** as the database owner (RLS hides rows from `fabt_app`), bind the
+tenant and list `LOGIN_COOLDOWN_STARTED` rows for the window with
+`ip_address` and `target_user_id`. Few addresses, many accounts: block the
+addresses at the Cloudflare rate-limiting rule or ufw (the container nginx
+`auth_ip` zone already bounds per-address volume). Many addresses: a
+distributed run; check for `LOGIN_SUCCESS_AFTER_FAILURES` rows (a success
+after a streak is the compromise signal) and notify the CoC admin. The alert
+resolves on its own when the window passes.
+
+### FabtRefreshTokenReuse (auth throttle, WARNING)
+
+**Source:** `deploy/prometheus/auth-throttle.rules.yml`
+**PromQL:** `increase(fabt_auth_refresh_reuse_count_total{env="prod"}[1h]) > 0`
+**Meaning:** a refresh token that had already been consumed was presented again
+more than 10 seconds after its use. The token family is already revoked (the
+user signs in again). Either a stolen refresh token was replayed, or a benign
+race beyond the leeway (laptop resuming with two tabs, a stale Playwright auth
+cache on a non-prod stack).
+**Runbook:** `docs/security/authentication-controls.md`
+
+**Fires by design** during the v0.60.0 deploy gate probe (§6 of the runbook
+replays a consumed token on purpose) and during rehearsal Step 8.16: confirm
+the audit row's timestamp matches the probe, then let it resolve (no silence
+needed; `for: 0m`, 1 h window).
+
+**Triage:** as the database owner: `SELECT ip_address, details, timestamp FROM
+audit_events WHERE action IN ('REFRESH_TOKEN_REUSE_DETECTED',
+'REFRESH_TOKEN_FAMILY_REVOKED') ORDER BY timestamp DESC;`. Compare the replay
+address with the user's recent `LOGIN_*` rows and the nginx access log. A
+different network means treat it as theft: ask the CoC admin to reset the
+user's password, which revokes every remaining family. Same device: benign
+race, no action. `details` carries `jti` and `familyId` only, never a token.
 
 ### FabtPhaseBAuditPersistFailure (Phase B, WARNING)
 
@@ -256,3 +301,4 @@ Check periodically:
 |---|---|---|
 | 2026-04-21 | Initial runbook — documents the 9 rules + delivery pipeline shipped in v0.49.0. | v0.49 release-prep audit. |
 - 2026-11-29 — v0.58.0 `master-kek-dual-key-accept`: added `FabtKekPreviousKeyLingering` and `FabtKekRewrapIncomplete` (rule file `kek-rotation.rules.yml`, promtool-tested); rule count 9 → 11.
+- 2026-12-12 (v0.60.0, auth-brute-force-and-refresh-rotation): added `FabtLoginCooldownSpike` and `FabtRefreshTokenReuse`; the reuse alert fires by design during the deploy gate probe and rehearsal Step 8.16.

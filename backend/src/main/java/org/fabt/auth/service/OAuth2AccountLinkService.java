@@ -24,13 +24,16 @@ public class OAuth2AccountLinkService {
     private final UserOAuth2LinkRepository linkRepository;
     private final UserRepository userRepository;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
 
     public OAuth2AccountLinkService(UserOAuth2LinkRepository linkRepository,
                                      UserRepository userRepository,
-                                     JwtService jwtService) {
+                                     JwtService jwtService,
+                                    RefreshTokenService refreshTokenService) {
         this.linkRepository = linkRepository;
         this.userRepository = userRepository;
         this.jwtService = jwtService;
+        this.refreshTokenService = refreshTokenService;
     }
 
     /**
@@ -53,7 +56,7 @@ public class OAuth2AccountLinkService {
             Optional<User> user = userRepository.findById(existingLink.get().getUserId());
             if (user.isPresent()) {
                 String accessToken = jwtService.generateAccessToken(user.get());
-                String refreshToken = jwtService.generateRefreshToken(user.get());
+                String refreshToken = refreshTokenService.issueFamily(user.get()).token();
                 return new LinkResult(true, accessToken, refreshToken, null, user.get().getId());
             }
             // Link exists but user was deleted — fall through to email match
@@ -74,7 +77,7 @@ public class OAuth2AccountLinkService {
             linkRepository.save(link);
 
             String accessToken = jwtService.generateAccessToken(user);
-            String refreshToken = jwtService.generateRefreshToken(user);
+            String refreshToken = refreshTokenService.issueFamily(user).token();
             return new LinkResult(true, accessToken, refreshToken, null, user.getId());
         }
 

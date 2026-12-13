@@ -86,6 +86,8 @@ class TenantChildCascadeAuditTest extends BaseIntegrationTest {
             "reservation", "surge_event", "referral_token",
             "hmis_outbox", "hmis_audit_log", "bed_search_log",
             "daily_utilization_summary", "one_time_access_code",
+            // V101 refresh_token (auth-brute-force-and-refresh-rotation): REFERENCES tenant(id) ON DELETE CASCADE
+            "refresh_token",
             "notification", "password_reset_token", "escalation_policy",
             // V61 + V80 + V82 landed CASCADE in their own schema migrations
             "tenant_key_material", "kid_to_tenant_key",

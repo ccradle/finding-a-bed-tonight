@@ -75,6 +75,38 @@ async function attemptTokenRefresh(): Promise<boolean> {
   }
 }
 
+/**
+ * Server-side logout (auth-brute-force-and-refresh-rotation D7): revokes the
+ * refresh-token family so a token copied out of this browser cannot be used
+ * later. Fire-and-forget: `keepalive` lets the request outlive the page, the
+ * 1 s timeout keeps a slow network from delaying the local sign-out, and every
+ * failure is swallowed because the server answers 204 regardless and the
+ * caller clears local storage either way. Exported standalone (no storage
+ * access) so it is unit-testable in the default Vitest environment.
+ */
+export async function revokeRefreshTokenOnServer(
+  refreshToken: string | null,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 1000,
+): Promise<void> {
+  if (!refreshToken) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    await fetchImpl(`${BASE_URL}/api/v1/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+      keepalive: true,
+      signal: controller.signal,
+    });
+  } catch {
+    // Best effort: the server returns 204 even for unknown tokens; local sign-out proceeds.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function request<T>(
   method: string,
   path: string,

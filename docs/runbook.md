@@ -714,52 +714,69 @@ the dry-run file reviewed in the release notes.
 Limiter signals until #220 ships an nginx exporter: access log `lr=` field and
 `docker logs fabt-frontend 2>&1 | grep -E 'limiting requests|delaying request'` (zone attribution).
 
-## Rate Limiting (Authentication Endpoints)
+## Rate Limiting and Login Throttling (Authentication Endpoints)
 
-Brute force protection is enforced on `/api/v1/auth/login` and `/api/v1/auth/refresh` using bucket4j with a Caffeine-backed JCache cache. Each client IP is limited to **10 requests per 15-minute window**. Exceeding the limit returns HTTP 429 with a `Retry-After` header.
+Three layers sit in front of a tenant password login (v0.60.0, `auth-brute-force-and-refresh-rotation`;
+full description in `docs/security/authentication-controls.md`):
 
-### Profile behavior
+1. **Container nginx `auth_ip` zone** (edge change, v0.59): per-address request rate on `/api/v1/auth/*`,
+   answered before the backend. Signals: access-log `lr=` field, `by zone "auth_ip"` in the error log.
+2. **bucket4j volumetric backstop** on `/api/v1/auth/(login|refresh)`: **20 failures per minute and 100 per
+   hour per true client address** (`getRemoteAddr()` after the RemoteIpValve), consumed only on 4xx/5xx
+   responses so successful logins never count. Rejection is `429` with the JSON `rate_limited` body,
+   `Retry-After: 60` and `X-Rate-Limit-Retry-After-Seconds`. Forgot-password (3/h), verify-totp (20/15 min)
+   and platform login (5/15 min) keep their own all-attempts filters.
+3. **Per-account throttle** (`app_user.failed_login_count`): from the 5th consecutive wrong password the
+   account enters a cooldown of `min(5 s × 2^(n−5), 15 min)`; at 100 the password path is disabled for 24 h.
+   Every refusal is the same `401 {"message":"Invalid credentials"}`; nothing per-account ever returns 429.
 
-| Profile | Rate Limiting | Notes |
-|---|---|---|
-| `prod` (or no `lite`) | **Enabled** — 10 req / 15 min per IP | Default from `application.yml` |
-| `lite` (dev, test) | **Disabled** | Karate e2e tests make 72+ login calls per run |
+### Enablement (bucket4j)
 
-### Deployment checklist
+| Setting | Effect |
+|---|---|
+| `FABT_BUCKET4J_ENABLED=true` in `.env.prod` + mapped in the prod compose `environment:` block | backstop active (prod) |
+| unset / `false` (dev, CI, `lite` default) | backstop off; the per-account throttle and the nginx zone stay active |
 
-- **Demo and production deployments MUST NOT use the `lite` profile** unless `bucket4j.enabled=true` is explicitly overridden. The `lite` profile disables rate limiting for development convenience.
-- If a deployment requires `lite` for its deployment tier (PostgreSQL only, no Redis/Kafka), override rate limiting:
-  ```bash
-  java -jar app.jar --spring.profiles.active=lite --bucket4j.enabled=true
-  ```
-- **Verify after deployment:** Make 11 POST requests to `/api/v1/auth/login` from the same IP. The 11th must return 429. If it returns 401 instead, rate limiting is not active.
+The backend logs one line at startup: `Rate-limit backstop: bucket4j ACTIVE (...)` or `... INACTIVE`. The kill
+switch is unsetting the variable and `--force-recreate backend`. Rehearsal Step 8.2 asserts the variable reaches
+the container; Step 8.15 drives 21 failures from one forged address and expects the 21st to be a 429.
 
-### Monitoring
+### Verify after deployment
 
-The 429 responses are standard HTTP — they will appear in ALB access logs and nginx logs. bucket4j does not emit Micrometer metrics by default. To monitor rate limiting volume, check:
-- Backend logs: rate-limited attempts are logged at WARN level with client IP
-- Access logs: count of 429 responses per time window
+- 25 correct logins from one address are all `200` (successes consume nothing).
+- 21 wrong-password attempts for a **non-existent** email from one address: 20 × `401`, then `429` with
+  `Retry-After: 60`. A different address is still `401`.
+- For the per-account throttle use a disposable demo user, never a seed account: 5 wrong passwords, then the
+  correct one inside 5 s is still `401`; an admin reset restores access. Audit rows `LOGIN_COOLDOWN_STARTED`
+  carry the client address (query as the database owner with the tenant GUC bound).
 
 ### Adjusting thresholds
 
-The rate limit is configured in `application.yml`:
-```yaml
-bucket4j:
-  filters:
-    - rate-limits:
-        - bandwidths:
-            - capacity: 10    # max requests per window
-              time: 15        # window duration
-              unit: minutes   # window unit
-```
+Per-account values are the `fabt.auth.throttle.*` properties (`start-after`, `base`, `cap`, `ceiling`,
+`disable-window`) in `application.yml`; the backstop bandwidths are the two `rate-limits[0].bandwidths` entries
+of the `rate-limit-login` filter. `post-execute-condition` must stay on the rate-limit entry (at filter level the
+starter ignores it and successes would consume tokens). For a shared NAT address the 20/min budget already
+excludes successes; raise it only with evidence from `bucket4j_summary_rejected` and the access log.
 
-For environments with shared IP (corporate NAT, shelter with multiple coordinators), increase capacity to 30-50. Do not set below 10 — legitimate users may hit the limit during password reset flows.
+### Monitoring
+
+- Counters: `fabt_auth_login_attempts_count_total{tenant,outcome}`, `fabt_auth_login_cooldown_count_total{tenant}`,
+  `fabt_auth_password_auth_disabled_count_total`, `fabt_auth_refresh_reuse_count_total`, `bucket4j_summary_rejected`.
+- Alerts: `FabtLoginCooldownSpike` (many accounts entering cooldown on one tenant, with an attempts floor) and
+  `FabtRefreshTokenReuse` (a consumed refresh token replayed after the 10 s leeway; fires by design during the
+  deploy gate probe). Triage in `docs/security/alertmanager-triage-runbook.md`.
 
 ### Cache behavior
 
-Rate limit state is stored in an in-memory JCache cache (`rate-limit-login`). State is lost on application restart — this is acceptable because the security goal is protecting against sustained brute force, not surviving restarts. The cache is configured in `application.conf` (Typesafe HOCON, read by Caffeine's JCache provider).
+bucket4j state lives in an in-memory JCache cache (`rate-limit-login`) and is lost on restart, which is acceptable
+for a backstop. The per-account throttle state is in the database and survives restarts.
 
----
+### Refresh-token rotation (v0.60.0)
+
+`POST /api/v1/auth/refresh` consumes the presented token and returns a successor; a replay within 10 s returns the
+same successor, a later replay revokes the whole family (`REFRESH_TOKEN_REUSE_DETECTED`). `POST /api/v1/auth/logout`
+revokes the family (always `204`). Tokens issued before `FABT_AUTH_REFRESH_ENROL_BEFORE` (set to the deploy time on
+prod) are enrolled on first use, so the deploy itself signs nobody out. Expired rows are pruned daily.
 
 ## OAuth2 / Keycloak Troubleshooting
 

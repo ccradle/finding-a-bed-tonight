@@ -61,17 +61,18 @@ class AuditEventTypeTest {
     /**
      * The enum must have at least the 44 cases known at G-0 landing time
      * (43 business cases + 1 {@link AuditEventType#TEST_PROBE} sentinel),
-     * plus the 3 hold-attribution PII cases added in v0.55.0 §13.A.
+     * plus the 3 hold-attribution PII cases added in v0.55.0 §13.A, plus the
+     * 5 login-throttle / refresh-rotation cases added in v0.60.0 (#247/#248).
      * New cases are welcome (this is a floor, not a ceiling). A drop in
      * count — someone deleting a case — fails the test and forces a data-
      * migration conversation.
      */
     @Test
-    @DisplayName("at least 47 cases — floor check against accidental deletion")
+    @DisplayName("at least 52 cases — floor check against accidental deletion")
     void enumCountFloor() {
         assertThat(AuditEventType.values().length)
                 .as("AuditEventType count. Removing a case requires a data migration for historical rows.")
-                .isGreaterThanOrEqualTo(47);
+                .isGreaterThanOrEqualTo(52);
     }
 
     // ─── Individual wire-name pins by phase / feature family ───
@@ -87,6 +88,16 @@ class AuditEventTypeTest {
     @DisplayName("BED_HOLDS_RECONCILED wire name stable (v0.34.0 prod evidence)")
     void bedHoldsReconciled() {
         assertThat(AuditEventType.BED_HOLDS_RECONCILED.name()).isEqualTo("BED_HOLDS_RECONCILED");
+    }
+
+    @Test
+    @DisplayName("login-throttle + refresh-rotation family — wire names stable (v0.60.0)")
+    void loginThrottleAndRefreshFamily() {
+        assertThat(AuditEventType.LOGIN_COOLDOWN_STARTED.name()).isEqualTo("LOGIN_COOLDOWN_STARTED");
+        assertThat(AuditEventType.LOGIN_PASSWORD_AUTH_DISABLED.name()).isEqualTo("LOGIN_PASSWORD_AUTH_DISABLED");
+        assertThat(AuditEventType.LOGIN_SUCCESS_AFTER_FAILURES.name()).isEqualTo("LOGIN_SUCCESS_AFTER_FAILURES");
+        assertThat(AuditEventType.REFRESH_TOKEN_REUSE_DETECTED.name()).isEqualTo("REFRESH_TOKEN_REUSE_DETECTED");
+        assertThat(AuditEventType.REFRESH_TOKEN_FAMILY_REVOKED.name()).isEqualTo("REFRESH_TOKEN_FAMILY_REVOKED");
     }
 
     @Test

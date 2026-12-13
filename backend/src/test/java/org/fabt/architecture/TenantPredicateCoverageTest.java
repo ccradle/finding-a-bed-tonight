@@ -108,6 +108,7 @@ class TenantPredicateCoverageTest {
             "shelter_constraints",
             "surge_event",
             "password_reset_token",
+            "refresh_token",
             "user_oauth2_link",
             "totp_recovery"
     );
@@ -189,7 +190,7 @@ class TenantPredicateCoverageTest {
                 "tenant_oauth2_provider", "webhook_delivery_log",
                 "one_time_access_code", "hmis_outbox", "hmis_audit_log",
                 "escalation_policy", "bed_availability", "shelter_constraints",
-                "surge_event", "password_reset_token", "user_oauth2_link",
+                "surge_event", "password_reset_token", "refresh_token", "user_oauth2_link",
                 "totp_recovery",
                 // Platform-wide (no tenant_id column by design)
                 "tenant", "rate_limit_bucket", "flyway_schema_history",

@@ -165,6 +165,26 @@ fabt:
     # static-site /contact.js falls back to the GH-issues link. Same anti-leak
     # posture as feedback_no_ip_in_repo: the literal address never enters git.
     contact-email: ${FABT_PLATFORM_CONTACT_EMAIL:}
+  auth:
+    # Per-account login throttle (auth-brute-force-and-refresh-rotation D1/D2, #247).
+    # Only EVALUATED wrong passwords count; from the start-after-th consecutive failure
+    # the cooldown is min(base * 2^(n - start-after), cap); at ceiling consecutive
+    # failures password login is disabled for disable-window. Documented in
+    # docs/security/authentication-controls.md — keep that file in step.
+    throttle:
+      start-after: 5
+      base: PT5S
+      cap: PT15M
+      ceiling: 100
+      disable-window: PT24H
+    # Refresh-token rotation (design D7/D8, #248). leeway = window after a token is
+    # consumed during which a replay re-issues the same successor (two SPA tabs);
+    # enrol-before = tokens issued before this instant with no refresh_token row are
+    # enrolled on first use (set to the deploy time on prod; the epoch default makes
+    # an environment that forgets it REJECT unknown tokens rather than enrol forever).
+    refresh:
+      leeway: PT10S
+      enrol-before: ${FABT_AUTH_REFRESH_ENROL_BEFORE:1970-01-01T00:00:00Z}
   jwt:
     # 60 minutes for dev/test (Playwright suites take 8-10 min).
     # Production should override to 15 via FABT_JWT_ACCESS_TOKEN_EXPIRY_MINUTES env var.
@@ -191,16 +211,38 @@ bucket4j:
   enabled: true
   cache-to-use: jcache
   filters:
+    # Volumetric per-address BACKSTOP on tenant login + refresh (design D6, #247).
+    # Not the primary brute-force control — that is the per-account throttle in
+    # LoginThrottleService. Keys on getRemoteAddr(), which is the true client
+    # address once Tomcat's RemoteIpValve trusts the container proxy (edge change).
+    # Two windows: 20/min and 100/h. post-execute-condition consumes a token only
+    # when the response is 400+ so successful logins/refreshes never count; the
+    # starter estimates then consumes, so the cap is soft under concurrency.
+    # The regex deliberately does NOT match /api/v1/auth/platform/login (own filter).
+    # Enabled on prod by FABT_BUCKET4J_ENABLED (application-lite.yml); the startup
+    # log line "Rate-limit backstop" states the state.
     - cache-name: rate-limit-login
       url: /api/v1/auth/(login|refresh)
       http-response-body: '{"error":"rate_limited","message":"Too many requests. Try again later.","status":429}'
       http-content-type: application/json
+      http-response-headers:
+        Retry-After: "60"
+      metrics:
+        enabled: true
       rate-limits:
         - cache-key: getRemoteAddr()
+          # Binds on the rate-limit entry (RateLimit.postExecuteCondition), NOT the
+          # filter: at filter level it is silently ignored and successes consume.
+          post-execute-condition: "getStatus() ge 400"
           bandwidths:
-            - capacity: 10
-              time: 15
+            - id: minute
+              capacity: 20
+              time: 1
               unit: minutes
+            - id: hour
+              capacity: 100
+              time: 1
+              unit: hours
     # Per-IP password-attempt throttle on platform-operator login. Tighter
     # than tenant /login (5 vs 10) because PLATFORM_OPERATOR is the highest-
     # value account class — Marcus's hard constraint per design Decision 5

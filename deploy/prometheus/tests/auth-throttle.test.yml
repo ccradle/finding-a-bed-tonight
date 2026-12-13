@@ -1,0 +1,147 @@
+# promtool unit tests — FabtLoginCooldownSpike + FabtRefreshTokenReuse (#247 / #248).
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/auth-throttle.test.yml
+# Series names are the EXPORTED ones (Micrometer counter fabt.auth.login_cooldown.count ->
+# fabt_auth_login_cooldown_count_total); AuthThrottleCounterPrometheusNameTest pins them from a
+# real registry scrape so a rename on either side fails CI (#245 principle).
+# Sample spacing covers the whole range so increase() needs no extrapolation and $value is exact.
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY (promtool compares all of them).
+rule_files:
+- ../auth-throttle.rules.yml
+evaluation_interval: 1m
+tests:
+# 1. Cooldown volume WITHOUT the attempts floor: 30 cooldowns/15m on a tenant that saw only
+#    15 attempts in the window (one hammered account) never fires.
+- interval: 1m
+  input_series:
+  - series: fabt_auth_login_cooldown_count_total{tenant="test-tenant",env="prod"}
+    values: 0+2x30
+  - series: fabt_auth_login_attempts_count_total{tenant="test-tenant",outcome="refused",env="prod"}
+    values: 0+1x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: FabtLoginCooldownSpike
+    exp_alerts: []
+# 2. Spraying run: 30 cooldowns and 150 attempts in 15 minutes fires at once, attributed to the tenant.
+- interval: 1m
+  input_series:
+  - series: fabt_auth_login_cooldown_count_total{tenant="test-tenant",env="prod"}
+    values: 0+2x30
+  - series: fabt_auth_login_attempts_count_total{tenant="test-tenant",outcome="refused",env="prod"}
+    values: 0+10x30
+  - series: fabt_auth_login_cooldown_count_total{tenant="quiet-tenant",env="prod"}
+    values: 0x30
+  - series: fabt_auth_login_attempts_count_total{tenant="quiet-tenant",outcome="ok",env="prod"}
+    values: 0+10x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: FabtLoginCooldownSpike
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        surface: auth-throttle
+        runbook: docs/security/alertmanager-triage-runbook.md
+        tenant: test-tenant
+      exp_annotations:
+        summary: "Login cooldown spike on tenant test-tenant"
+        description: |
+          Tenant test-tenant recorded 30 login
+          cooldown events in the last 15 minutes with more than 50 login
+          attempts in the same window. One account in cooldown contributes at
+          most a handful of evaluated failures per hour, so this volume means a
+          password-spraying or credential-stuffing run across many accounts.
+          The per-account throttle is already refusing those accounts; this
+          alert is for visibility and for deciding whether to add an edge
+          rule for the source addresses.
+
+          Triage (docs/security/alertmanager-triage-runbook.md):
+          1. As the database owner (RLS hides rows from fabt_app), list
+             LOGIN_COOLDOWN_STARTED rows for the window with their ip_address
+             and count distinct addresses and distinct target_user_id.
+          2. Many accounts from few addresses -> block the addresses at the
+             Cloudflare rate-limiting rule or ufw; the container nginx auth_ip
+             zone already bounds per-address volume.
+          3. Many accounts from many addresses -> a distributed run; confirm
+             no LOGIN_SUCCESS_AFTER_FAILURES rows show a success following a
+             streak (that is the compromise signal), notify the CoC admin.
+          4. The alert resolves on its own when the window passes; no
+             operator action resets it.
+# 3. Same volume on a non-prod scrape (CI, rehearsal) never fires.
+- interval: 1m
+  input_series:
+  - series: fabt_auth_login_cooldown_count_total{tenant="test-tenant",env="rehearsal"}
+    values: 0+2x30
+  - series: fabt_auth_login_attempts_count_total{tenant="test-tenant",outcome="refused",env="rehearsal"}
+    values: 0+10x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: FabtLoginCooldownSpike
+    exp_alerts: []
+# 4. No refresh reuse: a flat counter never fires.
+- interval: 1m
+  input_series:
+  - series: fabt_auth_refresh_reuse_count_total{env="prod"}
+    values: 0x90
+  alert_rule_test:
+  - eval_time: 60m
+    alertname: FabtRefreshTokenReuse
+    exp_alerts: []
+# 5. One reuse event inside the hour fires with the exact count.
+- interval: 1m
+  # A lazily-created counter is born at 1 (no 0 sample): increase() is 0 and the alert
+  # stays silent. This is WHY the backend registers the counter at 0 on start. Kept as
+  # the documented trap, not a desired behaviour.
+  input_series:
+  - series: fabt_auth_refresh_reuse_count_total{env="prod"}
+    values: _x60 1x30
+  alert_rule_test:
+  - eval_time: 90m
+    alertname: FabtRefreshTokenReuse
+    exp_alerts: []
+
+- interval: 1m
+  input_series:
+  - series: fabt_auth_refresh_reuse_count_total{env="prod"}
+    values: 0x60 1x30
+  alert_rule_test:
+  - eval_time: 90m
+    alertname: FabtRefreshTokenReuse
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        surface: auth-throttle
+        runbook: docs/security/alertmanager-triage-runbook.md
+        env: prod
+      exp_annotations:
+        summary: "Refresh-token reuse detected (1 in the last hour)"
+        description: |
+          A refresh token that had already been consumed was presented again
+          more than 10 seconds after its use. The whole token family was
+          revoked and the user will have to sign in again. Two causes:
+            (a) a stolen refresh token replayed by an attacker after the
+                legitimate client rotated it (or the other way round) — the
+                audit row REFRESH_TOKEN_REUSE_DETECTED carries the client
+                address of the replay;
+            (b) a benign race beyond the 10 s leeway, typically a laptop
+                resuming from sleep with two tabs, or a stale Playwright
+                auth cache in a non-prod environment.
+
+          Triage (docs/security/alertmanager-triage-runbook.md):
+          1. As the database owner: SELECT ip_address, details, timestamp FROM
+             audit_events WHERE action IN ('REFRESH_TOKEN_REUSE_DETECTED',
+             'REFRESH_TOKEN_FAMILY_REVOKED') ORDER BY timestamp DESC.
+          2. Compare the replay address with the user's recent login
+             addresses (LOGIN_* rows, nginx access log). Different network ->
+             treat as theft: ask the CoC admin to reset the user's password,
+             which revokes every remaining family.
+          3. Same device/network -> benign race; no action. Expected during
+             the v0.60.0 deploy gate probe and rehearsal Step 8.16.
+# 6. Reuse on a non-prod scrape never fires.
+- interval: 1m
+  input_series:
+  - series: fabt_auth_refresh_reuse_count_total{env="rehearsal"}
+    values: 0x60 1x30
+  alert_rule_test:
+  - eval_time: 90m
+    alertname: FabtRefreshTokenReuse
+    exp_alerts: []

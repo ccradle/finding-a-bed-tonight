@@ -1103,14 +1103,17 @@ else
     #    exceed a 100r/s zone (run-2 lesson). 8 addresses x 5 so api_addr (burst 20) never fires first.
     EDGE_ARGS=(); for a in $(seq 20 27); do
         EDGE_ARGS+=(--next -s -o /dev/null -w '%{http_code}\n' -H "X-Real-IP: 203.0.113.$a" -H "Authorization: Bearer $TOKEN")
-        for _ in 1 2 3 4 5; do EDGE_ARGS+=("$NGX/api/v1/shelters"); done
+        for _ in 1 2 3 4 5; do EDGE_ARGS+=(-o /dev/null "$NGX/api/v1/shelters"); done   # -o binds per URL: without it URLs 2-5 of each group dump bodies into the codes file
     done
     curl --parallel --parallel-immediate --parallel-max 40 "${EDGE_ARGS[@]:1}" > "$ARTIFACT_DIR/edge-global-codes.txt" 2>>"$LOG" || true
     GLOBAL_429="$(grep -c '^429' "$ARTIFACT_DIR/edge-global-codes.txt" || true)"
     if [[ "${GLOBAL_429:-0}" -ge 1 ]] && docker logs "$FE_CONTAINER" 2>&1 | grep -qE 'by zone "api_global"'; then
         ok "  api_global shapes a 40-request concurrent flood ($GLOBAL_429 x 429; error log attributes to api_global)"
     else
-        fail "EDGE_API_GLOBAL" "a 40-request concurrent flood produced $GLOBAL_429 x 429 / no api_global attribution (empty-key regression?)"
+        # keep the evidence: which zone answered, and how the flood was paced (run-1 v0.60.0 lesson: the stack is gone by the time anyone reads the log)
+        docker logs "$FE_CONTAINER" 2>&1 | grep -E 'limiting requests|delaying request' | tail -40 > "$ARTIFACT_DIR/edge-global-zone-lines.txt" || true
+        docker logs "$FE_CONTAINER" 2>/dev/null | grep ' lr=' | tail -45 | awk '{print $1, $NF}' | sort | uniq -c > "$ARTIFACT_DIR/edge-global-access-tail.txt" || true
+        fail "EDGE_API_GLOBAL" "a 40-request concurrent flood produced $GLOBAL_429 x 429 / no api_global attribution (empty-key regression?) — zone lines in $ARTIFACT_DIR/edge-global-zone-lines.txt, lr= tail in edge-global-access-tail.txt"
     fi
 
     # j. backend sees the forwarded address: a DV referral created via nginx with X-Real-IP 203.0.113.9
@@ -1177,6 +1180,203 @@ if [[ $FAIL -eq 0 ]]; then
 fi
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 8.14: Per-account login-throttle drill (auth-brute-force-and-refresh-rotation / #247) ──
+# Proves, through the rehearsal nginx with forged trusted-peer addresses (Step 8.12 established
+# that X-Real-IP from the compose gateway is honoured):
+#   - five wrong passwords from five DIFFERENT addresses are each the generic 401: counting is
+#     per account, not per address
+#   - the sixth attempt with the CORRECT password inside the 5 s cooldown is refused with the same
+#     body and is not counted (best-effort timing: a laptop that misses the window warns, not fails)
+#   - failed_login_count = 5 as the DB owner under the tenant binding; the LOGIN_COOLDOWN_STARTED
+#     audit row carries the forged address; the cooldown counter is exported
+#   - an admin reset clears the state and the new password logs in
+# A disposable user keeps every seed account (Step 10 smoke) out of cooldown.
+log "=== Step 8.14: Per-account login-throttle drill (#247) ==="
+[[ "$ENV_FILE" == *.rehearsal ]] || fail "STEP_8.14_GUARD" "Step 8.14 refuses to run against a non-.rehearsal env file"
+NGX="http://localhost:18081"
+BE="http://localhost:18080"
+METRICS="http://localhost:19091/actuator/prometheus"
+AUTH_PY="${EDGE_PY:-$(command -v python3 || command -v python)}"
+auth_login() {  # $1 base url, $2 forged client address, $3 email, $4 password -> "code|body"
+    local out; out="$(curl -s -w '|%{http_code}' -X POST "$1/api/v1/auth/login" -H "X-Real-IP: $2" -H "X-Forwarded-For: $2" \
+        -H 'Content-Type: application/json' -d "{\"tenantSlug\":\"dev-coc\",\"email\":\"$3\",\"password\":\"$4\"}")"
+    echo "${out##*|}|${out%|*}"
+}
+auth_tenant_sql() {  # $1 sql -> last output line, run as the owner with the dev-coc tenant GUC bound (FORCE RLS applies to the owner too)
+    rehearsal_psql "SELECT set_config('app.tenant_id', (SELECT id::text FROM tenant WHERE slug = 'dev-coc'), false); $1" | tail -1
+}
+auth_metric() {  # $1 exported series name -> summed value across label sets (0 if absent)
+    curl -sf "$METRICS" 2>/dev/null | awk -v n="$1" 'index($0, n) == 1 && $0 !~ /^#/ {s += $NF} END {printf "%d", s}'
+}
+ADM_TOKEN="$(curl -sS -X POST "$NGX/api/v1/auth/login" -H 'X-Real-IP: 203.0.113.40' -H 'Content-Type: application/json' \
+    -d '{"tenantSlug":"dev-coc","email":"admin@dev.fabt.org","password":"admin123"}' | jq -r '.accessToken // empty')"
+THR_EMAIL="e2e-throttle-drill-$(date -u +%H%M%S)@dev.fabt.org"
+THR_PASS="Drill-Throttle-Passw0rd-$(date +%s)"
+THR_ID="$(curl -sS -X POST "$NGX/api/v1/users" -H "Authorization: Bearer $ADM_TOKEN" -H 'X-Real-IP: 203.0.113.40' -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$THR_EMAIL\",\"displayName\":\"Throttle Drill\",\"password\":\"$THR_PASS\",\"roles\":[\"OUTREACH\"]}" | jq -r '.id // empty')"
+if [[ -z "$ADM_TOKEN" || -z "$THR_ID" ]]; then
+    fail "THROTTLE_SETUP" "could not log in admin@dev.fabt.org or create the disposable user via nginx (token=${ADM_TOKEN:+set} id='$THR_ID')"
+else
+    # a. five wrong passwords from five addresses: all the generic 401 (per-account counting)
+    T0=$(date +%s); CODES=""; BODIES_OK=1
+    for a in 41 42 43 44 45; do
+        R="$(auth_login "$NGX" "203.0.113.$a" "$THR_EMAIL" "wrong-$a")"
+        CODES+="${R%%|*} "; [[ "${R#*|}" == '{"message":"Invalid credentials"}' ]] || BODIES_OK=0
+    done
+    [[ "$CODES" == "401 401 401 401 401 " && $BODIES_OK -eq 1 ]] && ok "  Five wrong passwords from five addresses: identical generic 401 ($CODES)" \
+        || fail "THROTTLE_FIVE" "expected five identical generic 401s, got codes '$CODES' bodies_ok=$BODIES_OK"
+    # b. sixth: the CORRECT password inside the 5 s cooldown is refused with the same body
+    R6="$(auth_login "$NGX" "203.0.113.46" "$THR_EMAIL" "$THR_PASS")"; T6=$(( $(date +%s) - T0 ))
+    if [[ "${R6%%|*}" == "401" && "${R6#*|}" == '{"message":"Invalid credentials"}' ]]; then
+        ok "  Correct password during the cooldown refused with the generic body (t+${T6}s after the first failure)"
+    elif [[ $T6 -ge 5 ]]; then
+        warn "  Sixth attempt landed ${T6}s after the first failure (cooldown is 5 s): timing not provable on this laptop (got ${R6%%|*})"
+    else
+        fail "THROTTLE_SIXTH" "correct password inside the 5 s cooldown returned '${R6%%|*}' body '${R6#*|}'"
+    fi
+    # c. owner-side state and evidence
+    THR_COUNT="$(auth_tenant_sql "SELECT failed_login_count FROM app_user WHERE id = '$THR_ID';" | tr -d ' ')"
+    [[ "$THR_COUNT" == "5" ]] && ok "  failed_login_count = 5 as owner (the refused sixth attempt was not counted)" \
+        || fail "THROTTLE_COUNT" "failed_login_count = '$THR_COUNT', expected 5"
+    THR_AUDIT="$(auth_tenant_sql "SELECT count(*) FROM audit_events WHERE action = 'LOGIN_COOLDOWN_STARTED' AND target_user_id = '$THR_ID' AND ip_address = '203.0.113.45';" | tr -d ' ')"
+    [[ "${THR_AUDIT:-0}" -ge 1 ]] && ok "  LOGIN_COOLDOWN_STARTED audit row carries the forged client address (203.0.113.45)" \
+        || fail "THROTTLE_AUDIT" "no LOGIN_COOLDOWN_STARTED row for the drill user with ip_address=203.0.113.45"
+    [[ "$(auth_metric fabt_auth_login_cooldown_count_total)" -ge 1 ]] && ok "  fabt_auth_login_cooldown_count_total exported (>= 1)" \
+        || fail "THROTTLE_METRIC" "fabt_auth_login_cooldown_count_total absent or zero after a cooldown"
+    # d. admin reset clears the state; the new password logs in
+    THR_PASS2="Drill-Reset-Passw0rd-$(date +%s)"
+    RESET_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$NGX/api/v1/users/$THR_ID/reset-password" -H "Authorization: Bearer $ADM_TOKEN" \
+        -H 'X-Real-IP: 203.0.113.40' -H 'Content-Type: application/json' -d "{\"newPassword\":\"$THR_PASS2\"}")"
+    R7="$(auth_login "$NGX" "203.0.113.47" "$THR_EMAIL" "$THR_PASS2")"
+    THR_COUNT2="$(auth_tenant_sql "SELECT failed_login_count FROM app_user WHERE id = '$THR_ID';" | tr -d ' ')"
+    [[ "$RESET_CODE" == "200" && "${R7%%|*}" == "200" && "$THR_COUNT2" == "0" ]] \
+        && ok "  Admin reset clears the throttle (reset $RESET_CODE, login ${R7%%|*}, failed_login_count $THR_COUNT2)" \
+        || fail "THROTTLE_RESET" "reset=$RESET_CODE login=${R7%%|*} failed_login_count='$THR_COUNT2' (expected 200 / 200 / 0)"
+    THR_PASS="$THR_PASS2"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.14: Per-account login-throttle drill PASSED (per-account counting, generic refusal, owner-side evidence, admin reset clears)"
+fi
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
+# ── Step 8.15: Volumetric backstop drill (bucket4j via the exposed backend port, #249) ─────────
+# Talks to the backend port directly so the container nginx auth_ip zone cannot answer first; the
+# laptop's requests enter from the compose gateway, which is inside FABT_TRUSTED_PROXY_CIDR, so a
+# forged X-Forwarded-For becomes getRemoteAddr() through Tomcat's RemoteIpValve (the key bucket4j uses).
+#   - FABT_BUCKET4J_ENABLED=true reached the container and the startup line says ACTIVE
+#   - 25 successful logins from one address are never limited (tokens are consumed on 4xx/5xx only)
+#   - 20 failures with a non-existent email from address A are 401; the 21st is the JSON 429 with
+#     Retry-After; address B is still 401 (independent buckets)
+log "=== Step 8.15: Volumetric backstop drill (bucket4j, #249) ==="
+[[ "$ENV_FILE" == *.rehearsal ]] || fail "STEP_8.15_GUARD" "Step 8.15 refuses to run against a non-.rehearsal env file"
+BE_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-backend" --format '{{.Names}}' | head -1)"
+if [[ -z "$BE_CONTAINER" || -z "$THR_ID" ]]; then
+    fail "BACKSTOP_SETUP" "no rehearsal backend container or no drill user from Step 8.14"
+else
+    docker exec "$BE_CONTAINER" env 2>/dev/null | grep -q '^FABT_BUCKET4J_ENABLED=true$' && ok "  FABT_BUCKET4J_ENABLED=true reached the backend container" \
+        || fail "BACKSTOP_ENV" "FABT_BUCKET4J_ENABLED is not 'true' inside the backend container (.env.rehearsal must set it; prod sets it in .env.prod + compose)"
+    docker logs "$BE_CONTAINER" 2>&1 | grep -q 'Rate-limit backstop: bucket4j ACTIVE' && ok "  Startup log states the backstop is ACTIVE" \
+        || fail "BACKSTOP_LOG" "backend did not log 'Rate-limit backstop: bucket4j ACTIVE'"
+    # a. 25 successes from one address: nothing consumed
+    OKS=0; for _ in $(seq 1 25); do R="$(auth_login "$BE" 203.0.113.51 "$THR_EMAIL" "$THR_PASS")"; [[ "${R%%|*}" == "200" ]] && OKS=$((OKS + 1)); done
+    [[ $OKS -eq 25 ]] && ok "  25 successful logins from one address were not limited (failures-only consumption)" \
+        || fail "BACKSTOP_SUCCESSES" "only $OKS of 25 successful logins returned 200 (successes consuming tokens? post-execute-condition on the wrong YAML level)"
+    # b. 20 failures from address A are 401, the 21st is the 429 contract
+    FAILS=""; for _ in $(seq 1 20); do R="$(auth_login "$BE" 203.0.113.52 nobody-drill@dev.fabt.org wrong)"; FAILS+="${R%%|*} "; done
+    HDRS="$(curl -s -D - -o "$ARTIFACT_DIR/backstop-429-body.json" -X POST "$BE/api/v1/auth/login" -H 'X-Forwarded-For: 203.0.113.52' \
+        -H 'Content-Type: application/json' -d '{"tenantSlug":"dev-coc","email":"nobody-drill@dev.fabt.org","password":"wrong"}' | tr -d '\r')"
+    if [[ "$FAILS" != *429* ]] && echo "$HDRS" | grep -q '^HTTP/1.1 429' && echo "$HDRS" | grep -qi '^Retry-After: 60' \
+        && echo "$HDRS" | grep -qi '^X-Rate-Limit-Retry-After-Seconds:' && grep -q '"error":"rate_limited"' "$ARTIFACT_DIR/backstop-429-body.json"; then
+        ok "  20 failures from one address were 401; the 21st is JSON 429 with Retry-After + X-Rate-Limit-Retry-After-Seconds"
+    else
+        fail "BACKSTOP_429" "first 20 codes '$FAILS'; 21st headers lacked 429 / Retry-After / retry-after-seconds or body lacked rate_limited (see $ARTIFACT_DIR/backstop-429-body.json)"
+    fi
+    # c. address B is independent
+    RB="$(auth_login "$BE" 203.0.113.53 nobody-drill@dev.fabt.org wrong)"
+    [[ "${RB%%|*}" == "401" ]] && ok "  A second address is still 401 (independent per-address buckets)" \
+        || fail "BACKSTOP_INDEPENDENT" "address B returned ${RB%%|*} after address A was exhausted"
+    curl -sf "$METRICS" 2>/dev/null | grep -q '^bucket4j_summary_rejected' && ok "  bucket4j_summary_rejected meter exported" \
+        || warn "  bucket4j_summary_rejected meter not found in the scrape (starter meter name changed?)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.15: Volumetric backstop drill PASSED (env passthrough, ACTIVE log, 25 successes free, 21st failure 429, independent addresses)"
+fi
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
+# ── Step 8.16: Refresh-token rotation drill (#248) ──────────────────────────────────────────────
+#   - a refresh returns a successor with a new jti in the same family
+#   - replaying the consumed token within the 10 s leeway returns the SAME successor (no revocation)
+#   - replaying it after 11 s is 401, the successor is 401 too (family revoked), the audit rows carry
+#     the forged address, the reuse counter is exported, and the FabtRefreshTokenReuse warning email
+#     reaches Mailpit (the rehearsal Prometheus scrapes with env=prod, same as production)
+#   - logout is 204 and the token is then rejected
+log "=== Step 8.16: Refresh-token rotation drill (#248) ==="
+[[ "$ENV_FILE" == *.rehearsal ]] || fail "STEP_8.16_GUARD" "Step 8.16 refuses to run against a non-.rehearsal env file"
+jwt_claim() {  # $1 token, $2 claim -> value (payload is base64url without padding)
+    "$AUTH_PY" -c 'import base64,json,sys; p=sys.argv[1].split(".")[1]; p+="="*(-len(p)%4); print(json.loads(base64.urlsafe_b64decode(p)).get(sys.argv[2],""))' "$1" "$2"
+}
+rot_refresh() {  # $1 refresh token -> "code|body" via nginx from the drill address
+    local out; out="$(curl -s -w '|%{http_code}' -X POST "$NGX/api/v1/auth/refresh" -H 'X-Real-IP: 203.0.113.61' -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$1\"}")"
+    echo "${out##*|}|${out%|*}"
+}
+R0="$(auth_login "$NGX" 203.0.113.61 "$THR_EMAIL" "$THR_PASS")"; RT0="$(echo "${R0#*|}" | jq -r '.refreshToken // empty')"
+if [[ -z "$THR_ID" || -z "$RT0" ]]; then
+    fail "ROTATION_SETUP" "could not log in the drill user via nginx (code ${R0%%|*})"
+else
+    X1="$(rot_refresh "$RT0")"; RT1="$(echo "${X1#*|}" | jq -r '.refreshToken // empty')"
+    if [[ "${X1%%|*}" == "200" && -n "$RT1" && "$(jwt_claim "$RT1" jti)" != "$(jwt_claim "$RT0" jti)" && "$(jwt_claim "$RT1" fam)" == "$(jwt_claim "$RT0" fam)" ]]; then
+        ok "  Refresh rotated: new jti, same family"
+    else
+        fail "ROTATION_ROTATE" "refresh returned ${X1%%|*} or the successor did not rotate (jti/fam check)"
+    fi
+    X1B="$(rot_refresh "$RT0")"; RT1B="$(echo "${X1B#*|}" | jq -r '.refreshToken // empty')"
+    [[ "${X1B%%|*}" == "200" && -n "$RT1B" && "$(jwt_claim "$RT1B" jti)" == "$(jwt_claim "$RT1" jti)" ]] \
+        && ok "  Replay within the leeway returned the same successor jti (no revocation)" \
+        || fail "ROTATION_LEEWAY" "replay within 2 s returned ${X1B%%|*} / a different successor"
+    log "  Waiting 11 s for the 10 s leeway to lapse..."; sleep 11
+    X2="$(rot_refresh "$RT0")"
+    [[ "${X2%%|*}" == "401" && "${X2#*|}" == '{"message":"Invalid refresh token"}' ]] && ok "  Replay after the leeway is 401 (reuse detected)" \
+        || fail "ROTATION_REUSE" "replay after 11 s returned ${X2%%|*} body '${X2#*|}'"
+    X3="$(rot_refresh "$RT1")"
+    [[ "${X3%%|*}" == "401" ]] && ok "  The successor is 401 too (whole family revoked)" || fail "ROTATION_FAMILY" "successor still accepted after reuse (${X3%%|*})"
+    REUSE_ROWS="$(auth_tenant_sql "SELECT count(*) FROM audit_events WHERE action = 'REFRESH_TOKEN_REUSE_DETECTED' AND target_user_id = '$THR_ID' AND ip_address = '203.0.113.61';" | tr -d ' ')"
+    REVOKE_ROWS="$(auth_tenant_sql "SELECT count(*) FROM audit_events WHERE action = 'REFRESH_TOKEN_FAMILY_REVOKED' AND target_user_id = '$THR_ID';" | tr -d ' ')"
+    [[ "${REUSE_ROWS:-0}" -ge 1 && "${REVOKE_ROWS:-0}" -ge 1 ]] && ok "  Audit rows REFRESH_TOKEN_REUSE_DETECTED (addr 203.0.113.61) + REFRESH_TOKEN_FAMILY_REVOKED present as owner" \
+        || fail "ROTATION_AUDIT" "reuse rows=$REUSE_ROWS revoke rows=$REVOKE_ROWS for the drill user"
+    [[ "$(auth_metric fabt_auth_refresh_reuse_count_total)" -ge 1 ]] && ok "  fabt_auth_refresh_reuse_count_total exported (>= 1)" \
+        || fail "ROTATION_METRIC" "fabt_auth_refresh_reuse_count_total absent or zero after a reuse"
+    # the warning alert (email-only route) must reach Mailpit: rule eval + for:0m + group_wait 15 s
+    log "  Waiting for the FabtRefreshTokenReuse email in Mailpit (up to 120 s)..."
+    REUSE_MAIL=0
+    for _ in $(seq 1 60); do
+        n="$(curl -sf "http://localhost:18025/api/v1/messages" 2>/dev/null | jq -r '[.messages[]? | select(.Subject | contains("FabtRefreshTokenReuse"))] | length' 2>/dev/null || echo 0)"
+        if [[ "${n:-0}" -ge 1 ]]; then REUSE_MAIL=1; break; fi
+        sleep 2
+    done
+    if [[ $REUSE_MAIL -eq 1 ]]; then
+        ok "  FabtRefreshTokenReuse email reached Mailpit (rule loaded, env=prod label, warning route)"
+    else
+        # keep the chain of evidence (run-2 lesson: a counter born at 1 gives increase()==0 and nothing ever fires)
+        { echo "--- series"; curl -s 'http://localhost:19090/api/v1/query?query=fabt_auth_refresh_reuse_count_total%5B10m%5D';
+          echo; echo "--- increase"; curl -s 'http://localhost:19090/api/v1/query?query=increase(fabt_auth_refresh_reuse_count_total%7Benv%3D%22prod%22%7D%5B1h%5D)';
+          echo; echo "--- rule"; curl -s http://localhost:19090/api/v1/rules | jq -c '.data.groups[].rules[] | select(.name=="FabtRefreshTokenReuse") | {name,health,state,lastError}';
+          echo "--- prom alerts"; curl -s http://localhost:19090/api/v1/alerts | jq -c '.data.alerts[]? | {alertname:.labels.alertname,state}';
+          echo "--- am alerts"; curl -s http://localhost:19093/api/v2/alerts | jq -c '.[]? | .labels.alertname'; } > "$ARTIFACT_DIR/step-8.16-alert-chain.txt" 2>&1 || true
+        fail "ROTATION_ALERT_MAIL" "no Mailpit message with 'FabtRefreshTokenReuse' in its subject within 120 s — chain in $ARTIFACT_DIR/step-8.16-alert-chain.txt"
+    fi
+    # logout: 204, then the token is rejected
+    R4="$(auth_login "$NGX" 203.0.113.61 "$THR_EMAIL" "$THR_PASS")"; RT4="$(echo "${R4#*|}" | jq -r '.refreshToken // empty')"
+    LO="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$NGX/api/v1/auth/logout" -H 'X-Real-IP: 203.0.113.61' -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$RT4\"}")"
+    X5="$(rot_refresh "$RT4")"
+    [[ "$LO" == "204" && "${X5%%|*}" == "401" ]] && ok "  Logout is 204 and the token is rejected afterwards" \
+        || fail "ROTATION_LOGOUT" "logout=$LO refresh-after-logout=${X5%%|*} (expected 204 / 401)"
+fi
+unset RT0 RT1 RT1B RT4 ADM_TOKEN
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.16: Refresh-token rotation drill PASSED (rotate, leeway re-issue, reuse revokes family, audit + metric + Mailpit alert, logout)"
+fi
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
 # ── Step 9: Synthetic alert routing (catches v0.49 issue #3 — template errors) ─
 log "=== Step 9: Synthetic alert routing ==="
 # amtool is bundled in the alertmanager image — no Windows install needed
@@ -1206,15 +1406,17 @@ else
     log "  Waiting for Mailpit to receive alert email (up to 60s)..."
     MAILPIT_RECEIVED=0
     for i in $(seq 1 30); do
-        MSG_COUNT=$(curl -sf "http://localhost:18025/api/v1/messages" 2>/dev/null | jq '.total // 0' 2>/dev/null || true)
-        if [[ "$MSG_COUNT" -gt 0 ]]; then
+        # Match by SUBJECT (fabt.email.subject carries the alertname): Step 8.16 already put a
+        # FabtRefreshTokenReuse email in Mailpit, so `total > 0` could no longer prove routing.
+        MSG_COUNT=$(curl -sf "http://localhost:18025/api/v1/messages" 2>/dev/null             | jq -r --arg n "$REHEARSAL_ALERT_NAME" '[.messages[]? | select(.Subject | contains($n))] | length' 2>/dev/null || true)
+        if [[ "${MSG_COUNT:-0}" -gt 0 ]]; then
             MAILPIT_RECEIVED=1
-            ok "Mailpit received $MSG_COUNT message(s)"
+            ok "Mailpit received $MSG_COUNT message(s) whose subject names $REHEARSAL_ALERT_NAME"
             break
         fi
         sleep 2
     done
-    [[ $MAILPIT_RECEIVED -eq 0 ]] && fail "ALERT_ROUTING" "Mailpit received no messages within 60s — check alertmanager template/config (v0.49 issue #3 class)"
+    [[ $MAILPIT_RECEIVED -eq 0 ]] && fail "ALERT_ROUTING" "Mailpit received no message naming $REHEARSAL_ALERT_NAME within 60s — check alertmanager template/config (v0.49 issue #3 class)"
 
     # Check ntfy stub received POST
     NTFY_RECEIVED=$(grep -c "\[ntfy-stub\] POST" "$NTFY_STUB_LOG" 2>/dev/null || true)
@@ -1243,6 +1445,9 @@ cd "$REPO_ROOT/e2e/playwright"
 set +e
 FABT_BASE_URL=http://localhost:18081 \
     BASE_URL=http://localhost:18081 \
+    # A @playwright/test bump changes the browser build it wants; install is idempotent and fast when present
+    # (v0.60.0 run 3: 15/18 smoke failures were 'Executable doesn't exist ...chromium_headless_shell-1259', not a product bug).
+    npx playwright install chromium > "$ARTIFACT_DIR/playwright-install.log" 2>&1 || warn "  npx playwright install chromium failed — see $ARTIFACT_DIR/playwright-install.log"
     npx playwright test --config=deploy/playwright.config.ts \
     post-deploy-smoke \
     --project chromium \

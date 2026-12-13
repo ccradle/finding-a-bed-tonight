@@ -214,6 +214,12 @@ if [[ "$NGINX_MODE" == true ]]; then
 else
     export FABT_TRUSTED_PROXY_CIDR="${FABT_TRUSTED_PROXY_CIDR:-192.0.2.0/24}"
 fi
+# auth-brute-force-and-refresh-rotation: bucket4j backstop stays OFF in dev (the
+# Playwright suite logs in far more than 20 times a minute from one address);
+# FABT_BUCKET4J_ENABLED=true ./dev-start.sh turns it on to reproduce a 429 locally.
+# Enrolment cutover defaults to the epoch so tokens from before a restart still work.
+export FABT_BUCKET4J_ENABLED="${FABT_BUCKET4J_ENABLED:-false}"
+export FABT_AUTH_REFRESH_ENROL_BEFORE="${FABT_AUTH_REFRESH_ENROL_BEFORE:-1970-01-01T00:00:00Z}"
 log "PostgreSQL ready."
 
 # --- Step 3: Build + start backend ---

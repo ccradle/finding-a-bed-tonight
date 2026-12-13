@@ -16,7 +16,7 @@
 
 ### Section 1 — pg_policies (public schema)
 
-Expected ≈22 rows across 7 tables:
+Expected ≈29 rows across 8 tables (refresh_token added in V101):
 
 | Table | Policy names (expected) |
 |-------|--------------------------|
@@ -25,6 +25,7 @@ Expected ≈22 rows across 7 tables:
 | `hmis_outbox` | `tenant_isolation_hmis_outbox` (FOR ALL) |
 | `password_reset_token` | `prt_select_all`, `prt_insert_permissive`, `prt_update_permissive`, `prt_delete_permissive`, `prt_insert_restrictive`, `prt_update_restrictive`, `prt_delete_restrictive` (7 policies) |
 | `one_time_access_code` | `otac_*` matching `prt_*` shape (7 policies) |
+| `refresh_token` | `rt_*` matching `prt_*` shape (7 policies; V101) |
 | `tenant_key_material` | `kid_material_*` (7 policies) |
 | `kid_to_tenant_key` | `kid_*` (7 policies) |
 
@@ -46,7 +47,7 @@ Key invariants:
 
 ### Section 3 — FORCE RLS flags
 
-All 7 regulated tables MUST show:
+All 8 regulated tables MUST show:
 ```
 relname                | relforcerowsecurity | relrowsecurity
 audit_events           | t                   | t
@@ -55,6 +56,7 @@ hmis_outbox            | t                   | t
 kid_to_tenant_key      | t                   | t
 one_time_access_code   | t                   | t
 password_reset_token   | t                   | t
+refresh_token          | t                   | t
 tenant_key_material    | t                   | t
 ```
 

@@ -638,6 +638,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
         {/* Main Content */}
         <main
           id="main-content"
+          data-testid="main-content"
           ref={mainRef}
           tabIndex={-1}
           style={{

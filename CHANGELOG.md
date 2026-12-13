@@ -7,6 +7,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### v0.60.0 — planned — Login throttling and refresh-token rotation (`auth-brute-force-and-refresh-rotation`, #247 / #248 / #249)
+
+**Security**
+- Per-account login throttle (V100): from the 5th consecutive failed password the account enters a cooldown of `min(5 s · 2^(n−5), 15 min)`; at 100 failures the password path is disabled for 24 h. Any success or password reset clears the streak. Every refusal path returns the same `401 {"message":"Invalid credentials"}` after exactly one password-hash comparison (a decoy hash on the paths with no real one), so unknown tenant, unknown email, wrong password, cooldown and disabled are indistinguishable by response or timing shape. Deactivated accounts keep their distinct message.
+- Refresh-token rotation (V101, `refresh_token` table under FORCE RLS): every refresh consumes the presented token and returns a successor in the same family. A replay within 10 s returns the byte-identical successor (concurrent tabs); a replay later than that revokes the whole family and audits `REFRESH_TOKEN_REUSE_DETECTED` + `REFRESH_TOKEN_FAMILY_REVOKED`. Tokens issued before the deploy are enrolled on first use (`FABT_AUTH_REFRESH_ENROL_BEFORE`), so nobody is signed out by the change itself.
+- `POST /api/v1/auth/logout` (always `204`) revokes the family; the SPA calls it on sign-out with `keepalive`.
+- Password reset (self-service and admin) now also revokes every refresh family of the user.
+- bucket4j volumetric backstop on `/api/v1/auth/(login|refresh)`: 20 failures/min and 100/h per true client address, consumed only on 4xx/5xx responses (`post-execute-condition` binds on the rate-limit entry, not the filter). Re-enabled on prod by `FABT_BUCKET4J_ENABLED=true`; the startup log line states the live state.
+- New audit types `LOGIN_COOLDOWN_STARTED`, `LOGIN_PASSWORD_AUTH_DISABLED`, `LOGIN_SUCCESS_AFTER_FAILURES`, `REFRESH_TOKEN_REUSE_DETECTED`, `REFRESH_TOKEN_FAMILY_REVOKED`; details carry ids, counts, timestamps and the client address only.
+
+**Observability**
+- Counters `fabt.auth.login_attempts.count{tenant,outcome}`, `fabt.auth.login_cooldown.count{tenant}`, `fabt.auth.password_auth_disabled.count`, `fabt.auth.refresh_reuse.count` (plus rotation bookkeeping counters). Alerts `FabtLoginCooldownSpike` (with an attempts floor) and `FabtRefreshTokenReuse` in `deploy/prometheus/auth-throttle.rules.yml` with promtool unit tests; `AuthThrottleCounterPrometheusNameTest` pins the exported names against the rule file.
+
+**Testing**
+- Integration: `LoginThrottleServiceIntegrationTest`, `AuthControllerThrottleTest`, `RefreshTokenRotationIntegrationTest`, rewritten `AuthRateLimitingTest` (X-Forwarded-For addresses, failures-only consumption). Karate `auth/throttle.feature`, `auth/refresh-rotation.feature`. Vitest for the SPA logout call. The Playwright auth fixture writes rotated tokens back to its cached state and re-logs-in on a stale refresh token.
+- Rehearsal Steps 8.14 (per-account throttle), 8.15 (volumetric backstop), 8.16 (rotation, reuse alert in Mailpit); Step 9 now matches the synthetic alert by subject.
+
+**Docs**
+- `docs/security/authentication-controls.md` (new), triage runbook entries, FOR-DEVELOPERS auth table, `phase-b-audited-write-sites.md`, DBML and policy snapshot.
+- OAuth2 login documented as not usable end to end (#233: unexpanded `redirect_uri` template; `/oauth2/*` not routed by the container nginx) in README and FOR-DEVELOPERS until the fix ships.
+
+**Dependencies (#204)**
+- Frontend: `react-router-dom` 7.18.7 (clears the last runtime high), `vite` 7.3.8, `npm audit fix` for the dev-only advisories (`cross-spawn` critical and the rest); `npm audit --omit=dev` reports 0. Playwright `@playwright/test` 1.66; the E2E workflow returns to `ubuntu-latest` (the 24.04 pin from #191 is no longer needed).
+
+
 _Nothing yet._
 
 ---
