@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### v0.61.0 — planned — OAuth2 redirect fix, admin fan-out, DemoGuard logout, CI retry (#233 / #224 / #254 / #227)
+## [v0.61.0] — 2026-12-13 — OAuth2 redirect fix, admin fan-out, DemoGuard logout, CI retry (#233 / #224 / #254 / #227)
 
 **Fixed**
 - OAuth2 authorize redirect now expands `{baseUrl}` from the public origin of the request and URL-encodes every parameter; the same `redirect_uri` is sent at token exchange. Container nginx proxies `/oauth2/` to the backend (the IdP callback previously landed on the SPA). #233
