@@ -126,7 +126,7 @@ FLYWAY_HWM=$(psql1 "select version from flyway_schema_history where success orde
 # restore must reproduce in .env.prod. tenant_dek max is recorded alongside and used as the fallback when the
 # backend is not reachable (e.g. self-test without a backend).
 DEK_MAX_GEN=$(psql1 "select coalesce(max(kek_generation),0) from tenant_dek")
-KEK_GEN=$( { curl -sf --max-time 5 "${FABT_BACKEND_METRICS_URL:-http://localhost:9091/actuator/prometheus}" 2>/dev/null || true; } | awk '$1=="fabt_kek_generation"{printf "%d", $2; exit}')
+KEK_GEN=$( { curl -sf --max-time 5 "${FABT_BACKEND_METRICS_URL:-http://localhost:9091/actuator/prometheus}" 2>/dev/null || true; } | awk '$1 ~ /^fabt_kek_generation(\{|$)/ {printf "%d", $2; exit}')   # series may carry labels: name{...} value
 [[ -n "$KEK_GEN" ]] || KEK_GEN="$DEK_MAX_GEN"
 PG_VERSION=$(psql1 "show server_version")
 row_count() { psql1 "select count(*) from $1" 2>/dev/null || echo -1; }
