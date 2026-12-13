@@ -16,7 +16,8 @@
 #   --metrics-dir <d>
 #   --compose-dir <d>  --pg-service <s>  --pg-db <db>  --pg-owner <role>
 # Env (from /etc/fabt/backup.env): AGE_RECIPIENT, RCLONE_CONFIG, FABT_BACKUP_REMOTE, FABT_BACKUP_BUCKET,
-#   FABT_BACKUP_PREFIX, FABT_COMPOSE_DIR, FABT_PG_SERVICE, FABT_PG_DB, FABT_PG_OWNER, FABT_METRICS_DIR.
+#   FABT_BACKUP_PREFIX, FABT_COMPOSE_DIR, FABT_PG_SERVICE, FABT_PG_DB, FABT_PG_OWNER, FABT_METRICS_DIR,
+#   FABT_BACKEND_METRICS_URL (default http://localhost:9091/actuator/prometheus; source of kek_generation).
 # OpenSpec: db-backup-offsite-restore-drill (design D1–D5).
 set -euo pipefail
 
@@ -121,7 +122,12 @@ SHA_CIPHER=$(sha256sum "$WORK/$NAME.dump.age" | awk '{print $1}')
 
 STEP=manifest
 FLYWAY_HWM=$(psql1 "select version from flyway_schema_history where success order by installed_rank desc limit 1")
-KEK_GEN=$(psql1 "select coalesce(max(kek_generation),0) from tenant_dek")
+# KEK generation: the RUNNING backend's configured generation (actuator gauge) is authoritative — it is what a
+# restore must reproduce in .env.prod. tenant_dek max is recorded alongside and used as the fallback when the
+# backend is not reachable (e.g. self-test without a backend).
+DEK_MAX_GEN=$(psql1 "select coalesce(max(kek_generation),0) from tenant_dek")
+KEK_GEN=$( { curl -sf --max-time 5 "${FABT_BACKEND_METRICS_URL:-http://localhost:9091/actuator/prometheus}" 2>/dev/null || true; } | awk '$1=="fabt_kek_generation"{printf "%d", $2; exit}')
+[[ -n "$KEK_GEN" ]] || KEK_GEN="$DEK_MAX_GEN"
 PG_VERSION=$(psql1 "show server_version")
 row_count() { psql1 "select count(*) from $1" 2>/dev/null || echo -1; }
 ROWS=$(for t in tenant app_user shelter bed_availability reservation referral_token audit_event tenant_dek; do printf '"%s":%s,' "$t" "$(row_count "$t")"; done | sed 's/,$//')
@@ -137,6 +143,7 @@ cat > "$WORK/$NAME.manifest.json" <<JSON
   "pg_version": "$PG_VERSION",
   "flyway_hwm": "$FLYWAY_HWM",
   "kek_generation": $KEK_GEN,
+  "tenant_dek_max_generation": $DEK_MAX_GEN,
   "image_tags": {"backend": "$IMG_BACKEND", "frontend": "$IMG_FRONTEND"},
   "dump_object": "$PREFIX$(date -u +%Y/%m)/$NAME.dump.age",
   "size_bytes_plain": $PLAIN_SIZE,

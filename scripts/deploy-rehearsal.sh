@@ -1500,7 +1500,7 @@ fi
 if [[ $FAIL -eq 0 ]]; then
     age-keygen -o "$BK_DIR/drill-identity.txt" 2>/dev/null
     BK_REC="$(age-keygen -y "$BK_DIR/drill-identity.txt")"
-    if AGE_RECIPIENT="$BK_REC" FABT_BACKUP_DRY_KEEP_DIR="$BK_DIR/keep" bash "$REPO_ROOT/scripts/ops/db-backup.sh" \
+    if AGE_RECIPIENT="$BK_REC" FABT_BACKUP_DRY_KEEP_DIR="$BK_DIR/keep" FABT_BACKEND_METRICS_URL="http://localhost:19091/actuator/prometheus" bash "$REPO_ROOT/scripts/ops/db-backup.sh" \
          --dry-upload --pg-container "$POSTGRES_CONTAINER" --metrics-dir "$BK_DIR/metrics" --prefix rehearsal/ >"$BK_DIR/backup.log" 2>&1; then
         ok "  db-backup.sh --dry-upload completed ($(grep -oE 'cipher=[0-9]+B' "$BK_DIR/backup.log"))"
     else
@@ -1512,7 +1512,7 @@ if [[ $FAIL -eq 0 ]]; then
     BK_HWM="$(rehearsal_psql "select version from flyway_schema_history where success order by installed_rank desc limit 1" | tr -d '[:space:]')"
     [[ "$(jq -r .flyway_hwm "$BK_M")" == "$BK_HWM" ]] && ok "  manifest flyway_hwm=$BK_HWM matches live DB" \
         || fail "STEP_8.17_MANIFEST_HWM" "manifest $(jq -r .flyway_hwm "$BK_M") vs db $BK_HWM"
-    [[ "$(jq -r .kek_generation "$BK_M")" == "1" ]] && ok "  manifest kek_generation=1 (pre-8.13 baseline)" \
+    [[ "$(jq -r .kek_generation "$BK_M")" == "1" ]] && ok "  manifest kek_generation=1 (backend gauge; pre-8.13 baseline)" \
         || fail "STEP_8.17_MANIFEST_KEK" "manifest kek_generation=$(jq -r .kek_generation "$BK_M") expected 1"
     grep -q '^fabt_backup_last_run_success 1' "$BK_DIR/metrics/backup.prom" && grep -q '^fabt_backup_kek_generation 1' "$BK_DIR/metrics/backup.prom" \
         && ok "  textfile metrics: success=1, kek_generation=1" || fail "STEP_8.17_METRICS" "backup.prom missing expected gauges"
@@ -1538,8 +1538,8 @@ if [[ $FAIL -eq 0 ]]; then
         [[ "$(jq -r ".row_counts[\"$t\"]" "$BK_M")" == "$(bk_q "select count(*) from $t")" ]] || { bk_bad=$((bk_bad+1)); echo "    row count differs: $t" >>"$BK_DIR/restore.log"; }
     done
     [[ $bk_bad -eq 0 ]] && ok "  all $(jq '.row_counts | length' "$BK_M") manifest row counts match the restored DB" || fail "STEP_8.17_ROWS" "$bk_bad table(s) differ — see $BK_DIR/restore.log"
-    [[ "$(bk_q "select count(*) from tenant_dek where kek_generation = 1")" -gt 0 ]] && ok "  restored tenant_dek rows present at generation 1" \
-        || fail "STEP_8.17_DEK" "no tenant_dek rows at the manifest generation"
+    [[ "$(bk_q "select count(*) from tenant_dek where kek_generation > 1")" == "0" ]] && ok "  restored tenant_dek rows: none above generation 1 ($(bk_q "select count(*) from tenant_dek") rows; seed may have 0)" \
+        || fail "STEP_8.17_DEK" "restored tenant_dek rows above the manifest generation"
     docker rm -f "$BK_C" >/dev/null 2>&1 || true
 fi
 [[ $FAIL -eq 0 ]] && ok "Step 8.17: off-VM backup + restore drill PASSED (dry-upload -> manifest/metrics/rules -> decrypt -> pg_restore -> assertions)"
