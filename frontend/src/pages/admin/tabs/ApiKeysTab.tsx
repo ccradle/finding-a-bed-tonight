@@ -369,7 +369,7 @@ function ApiKeysTab() {
                 onClick={() => handleRotate(confirmRotate.id)}
                 style={{
                   padding: '10px 20px', borderRadius: 8, border: 'none',
-                  backgroundColor: color.warning, color: color.textInverse, cursor: 'pointer',
+                  backgroundColor: color.warningMid, color: color.warningMidText, cursor: 'pointer',
                   fontSize: text.base, fontWeight: weight.semibold, minHeight: 44,
                 }}
               >

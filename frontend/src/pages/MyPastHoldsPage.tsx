@@ -342,7 +342,7 @@ export function MyPastHoldsPage() {
                   minHeight: 40,
                   border: 'none',
                   borderRadius: 8,
-                  backgroundColor: color.success,
+                  backgroundColor: color.successMid,
                   color: color.textInverse,
                   fontSize: text.xs,
                   fontWeight: weight.bold,

@@ -298,7 +298,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
               disabled={statusChanging}
               data-testid="user-reactivate-button"
               style={{
-                padding: '10px 16px', backgroundColor: color.success, color: color.textInverse,
+                padding: '10px 16px', backgroundColor: color.successMid, color: color.textInverse,
                 border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: text.sm,
                 fontWeight: weight.semibold, minHeight: 44,
               }}

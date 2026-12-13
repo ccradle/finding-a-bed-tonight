@@ -791,7 +791,7 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
                     padding: '10px 20px',
                     borderRadius: '8px',
                     border: 'none',
-                    backgroundColor: color.error,
+                    backgroundColor: color.errorMid,
                     color: color.textInverse,
                     cursor: 'pointer',
                     fontSize: text.base,

@@ -380,7 +380,7 @@ function DashboardSection() {
           <button
             onClick={() => handleDownloadCsv('pit')}
             disabled={downloading === 'pit'}
-            style={{ ...primaryBtnStyle, backgroundColor: color.success }}
+            style={{ ...primaryBtnStyle, backgroundColor: color.successMid }}
             data-testid="download-pit-btn"
           >
             {downloading === 'pit' ? '...' : <FormattedMessage id="analytics.downloadPit" defaultMessage="Download PIT CSV" />}

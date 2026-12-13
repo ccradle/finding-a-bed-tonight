@@ -410,7 +410,7 @@ export function EscalatedReferralDetailModal({
                   data-testid="dv-escalation-confirm-approve-submit"
                   style={{
                     ...primaryBtnStyle,
-                    backgroundColor: color.success,
+                    backgroundColor: color.successMid,
                     opacity: submitting ? 0.5 : 1,
                   }}
                 >
