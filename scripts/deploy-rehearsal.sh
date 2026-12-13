@@ -58,6 +58,14 @@ fail() {
     echo "$msg" >> "$LOG"
     FAIL=1
     FAIL_GATE="${FAIL_GATE}${1} "
+    # Keep the container logs with the evidence: the stack is torn down before anyone can read them
+    # (v0.61.0 run 3: BACKSTOP_LOG failed and the backend log was gone).
+    if [[ -n "${ARTIFACT_DIR:-}" && -d "$ARTIFACT_DIR" ]]; then
+        local c
+        for c in $(docker ps --filter "name=fabt-rehearsal-" --format '{{.Names}}' 2>/dev/null); do
+            docker logs "$c" > "$ARTIFACT_DIR/container-log-at-fail-${1}-${c}.log" 2>&1 || true
+        done
+    fi
 }
 
 # ── Compose helper ─────────────────────────────────────────────────────────────
@@ -1280,8 +1288,13 @@ if [[ -z "$BE_CONTAINER" || -z "$THR_ID" ]]; then
 else
     docker exec "$BE_CONTAINER" env 2>/dev/null | grep -q '^FABT_BUCKET4J_ENABLED=true$' && ok "  FABT_BUCKET4J_ENABLED=true reached the backend container" \
         || fail "BACKSTOP_ENV" "FABT_BUCKET4J_ENABLED is not 'true' inside the backend container (.env.rehearsal must set it; prod sets it in .env.prod + compose)"
-    docker logs "$BE_CONTAINER" 2>&1 | grep -q 'Rate-limit backstop: bucket4j ACTIVE' && ok "  Startup log states the backstop is ACTIVE" \
-        || fail "BACKSTOP_LOG" "backend did not log 'Rate-limit backstop: bucket4j ACTIVE'"
+    # `docker logs` is retried: v0.61.0 run 3 reported the line missing on a container whose RemoteIpValve
+    # startup line had matched seconds earlier; the fail() capture above now keeps the log for diagnosis.
+    BACKSTOP_LINE=0; for _ in 1 2 3 4 5 6; do
+        docker logs "$BE_CONTAINER" 2>&1 | grep -q 'Rate-limit backstop: bucket4j ACTIVE' && { BACKSTOP_LINE=1; break; }; sleep 0.5
+    done
+    [[ "$BACKSTOP_LINE" == 1 ]] && ok "  Startup log states the backstop is ACTIVE" \
+        || fail "BACKSTOP_LOG" "backend did not log 'Rate-limit backstop: bucket4j ACTIVE' (container $BE_CONTAINER; log captured in $ARTIFACT_DIR)"
     # a. 25 successes from one address: nothing consumed
     OKS=0; for _ in $(seq 1 25); do R="$(auth_login "$BE" 203.0.113.51 "$THR_EMAIL" "$THR_PASS")"; [[ "${R%%|*}" == "200" ]] && OKS=$((OKS + 1)); done
     [[ $OKS -eq 25 ]] && ok "  25 successful logins from one address were not limited (failures-only consumption)" \
