@@ -112,7 +112,7 @@ env | grep -cE '^(FABT_|POSTGRES_|SPRING_)'                                     
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.61.0-run1-*.log`, `-run2-*.log` (names recorded in the PR description).
+- [ ] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.61.0-run1-20261213T1746Z.log` (PASS) and `-run4-20261213T1806Z.log` (PASS; run 5 pending at authoring). Runs 2 and 3 failed on harness races, not product: run 2 grepped the `api_global` attribution line before nginx flushed it (29 × 429 were recorded); run 3 reported the backstop startup line missing on a container torn down before its log could be read. Both checks now poll briefly and `fail()` captures every rehearsal container's log into the artifact directory.
 - [ ] **Local test matrix green before the PR** — backend 1616/1616 (`logs/backend-test-v0.61.0.log`); vitest 252/252; Playwright via nginx 451 passed, 1 failed = the pre-existing `reentry-story-a11y` contrast case (#229, docs repo, not this release).
 - [ ] **PR merged; CI green on main** incl. `Backend` (`OAuth2RedirectControllerTest`, `DemoGuardFilterTest`, `DemoGuardIntegrationTest`), `E2E` (Playwright `oauth2-login.spec.ts` routing cases via nginx; Karate auth features), `Release gate pins`.
 - [ ] **pom is 0.61.0**; **CHANGELOG `[v0.61.0]`** heading flipped with the ship date.
