@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [v0.62.0] — planned — Nightly encrypted off-VM database backups + restore drill (#244) + DV toggle first-paint fix
+## [v0.62.0] — 2026-12-13 — Nightly encrypted off-VM database backups + restore drill (#244) + DV toggle first-paint fix
 
 **Added**
 - Nightly `pg_dump -Fc` of the production database, encrypted on the host with `age` to an operator-held recipient (the identity never exists on the VM), paired with a JSON manifest (Flyway high-water mark, master-KEK generation, image ids, sizes, sha256 of plaintext and ciphertext, per-table row counts) and uploaded to a private OCI Object Storage bucket by a bucket-scoped service user that can create and read but not delete; 14-day lifecycle rule. `systemd` timer 03:17 UTC with `Persistent=true` and an `OnFailure=` ntfy notification (`scripts/ops/db-backup.sh`, `deploy/systemd/fabt-db-backup.*`).
