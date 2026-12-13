@@ -1,0 +1,86 @@
+# Prometheus alert rules — nightly off-VM database backup (db-backup-offsite-restore-drill, #244)
+#
+# Signals come from the host textfile collector (node_exporter container `node-exporter`,
+# textfile dir /var/lib/fabt/metrics, written by scripts/ops/db-backup.sh; job `fabt-host`):
+#   fabt_backup_last_run_success              1 / 0 for the most recent run
+#   fabt_backup_last_success_timestamp_seconds Unix time of the last complete dump+manifest upload
+#   fabt_backup_kek_generation                master-KEK generation recorded in that manifest
+# plus the backend gauge fabt_kek_generation (job fabt-backend) for the mismatch rule.
+#
+# All three use `for:` (short) or range functions where a Prometheus restart must not reset
+# a long timer (see kek-rotation.rules.yml for the rationale). Registered at 0 by the backup
+# script on first run so the #245 rule-metric guard sees them.
+#
+# Unit tests: deploy/prometheus/tests/backup.test.yml (promtool), run by CI `prometheus-rules`
+# and rehearsal Step 4.5.
+
+groups:
+  - name: fabt_backup
+    interval: 60s
+    rules:
+
+      # ---- PAGE — no successful backup for 36 h (one missed night + slack) ----------
+      # Absent series also fires: `unless` guards the case where the exporter is down,
+      # which FabtBackupExporterDown covers separately.
+      - alert: FabtBackupStale
+        expr: |
+          (time() - max(fabt_backup_last_success_timestamp_seconds{env="prod"})) > 36 * 3600
+        for: 10m
+        labels:
+          severity: critical
+          surface: backup
+          runbook: docs/operations/runbooks/restore-from-offsite-backup.md
+        annotations:
+          summary: "No successful off-VM database backup for more than 36 hours"
+          description: |
+            The last complete dump+manifest upload is older than 36 h. The nightly timer
+            (fabt-db-backup.timer, 03:17 UTC) has missed at least one run or the run failed.
+            `systemctl status fabt-db-backup.service; journalctl -u fabt-db-backup -n 50`.
+
+      # ---- WARN — the most recent run failed (ntfy OnFailure already fired once) ----
+      - alert: FabtBackupFailed
+        expr: max(fabt_backup_last_run_success{env="prod"}) == 0
+        for: 5m
+        labels:
+          severity: warning
+          surface: backup
+          runbook: docs/operations/runbooks/restore-from-offsite-backup.md
+        annotations:
+          summary: "Most recent nightly database backup run failed"
+          description: |
+            fabt_backup_last_run_success is 0. The previous good backup is still in the
+            bucket (14-day lifecycle); fix before FabtBackupStale pages at 36 h.
+
+      # ---- WARN — manifest generation differs from the running backend for 1 h --------
+      # After a master-KEK rotation the next nightly backup records the new generation;
+      # a mismatch longer than an hour past the nightly run means the drill would be
+      # restoring under a generation the operator may have retired.
+      - alert: FabtBackupKekMismatch
+        expr: |
+          max(fabt_backup_kek_generation{env="prod"}) != max(fabt_kek_generation{env="prod"})
+        for: 25h
+        labels:
+          severity: warning
+          surface: backup
+          runbook: docs/operations/runbooks/restore-from-offsite-backup.md
+        annotations:
+          summary: "Latest backup manifest records a different master-KEK generation than the backend"
+          description: |
+            fabt_backup_kek_generation != fabt_kek_generation for more than a full nightly
+            cycle. Run `systemctl start fabt-db-backup.service` and confirm the new
+            manifest; keep the previous generation's KEK in the password manager until a
+            backup under the new generation has been drilled.
+
+      # ---- WARN — exporter gone: the three gauges above cannot be trusted ----------
+      - alert: FabtBackupExporterDown
+        expr: absent(fabt_backup_last_run_success{env="prod"})
+        for: 15m
+        labels:
+          severity: warning
+          surface: backup
+          runbook: docs/operations/runbooks/restore-from-offsite-backup.md
+        annotations:
+          summary: "Backup metrics are absent (node-exporter textfile collector not scraped)"
+          description: |
+            No fabt_backup_* series for 15 min. Check the `node-exporter` compose service and
+            the /var/lib/fabt/metrics bind mount; FabtBackupStale cannot fire without it.

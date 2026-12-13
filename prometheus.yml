@@ -59,3 +59,12 @@ scrape_configs:
           # v0.47.0 post-deploy Gate 7 verification — external_labels
           # placement was wrong (see NOTE in global: block above).
           env: 'prod'
+
+  # Host-side ops gauges via the node-exporter compose service (textfile collector only).
+  # Written by scripts/ops/db-backup.sh; rules in deploy/prometheus/backup.rules.yml (#244).
+  - job_name: 'fabt-host'
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          application: 'finding-a-bed-tonight'
+          env: 'prod'

@@ -320,7 +320,7 @@ log "=== Step 7: Start rehearsal stack with force-recreate ==="
 rehearsal_compose --profile alerting up -d \
     --force-recreate \
     --build=false \
-    backend frontend alertmanager prometheus mailpit \
+    backend frontend alertmanager prometheus mailpit node-exporter \
     2>&1 | tee -a "$ARTIFACT_DIR/compose-up.log"
 ok "Rehearsal stack started (project: $COMPOSE_PROJECT)"
 
@@ -1483,6 +1483,66 @@ else
     ok "Playwright smoke passed"
 fi
 
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
+# ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
+# Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
+# Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI
+# credentials on a laptop), the textfile metrics the node-exporter overlay scrapes, the backup
+# alert rules loaded in rehearsal Prometheus, and a full decrypt + pg_restore into a throwaway
+# postgres with the manifest assertions restore-drill.sh makes (HWM, row counts, tenant_dek gen).
+# Files are streamed into containers over stdin: no docker cp / in-container path args (Git Bash).
+log "=== Step 8.17: off-VM backup + restore drill (#244) ==="
+BK_DIR="$ARTIFACT_DIR/step-8.17"; mkdir -p "$BK_DIR/metrics" "$BK_DIR/keep"
+if [[ $FAIL -eq 0 ]]; then
+    for b in age age-keygen jq; do command -v "$b" >/dev/null || fail "STEP_8.17_PREREQ" "$b not installed on the operator laptop (age >= 1.4 required)"; done
+fi
+if [[ $FAIL -eq 0 ]]; then
+    age-keygen -o "$BK_DIR/drill-identity.txt" 2>/dev/null
+    BK_REC="$(age-keygen -y "$BK_DIR/drill-identity.txt")"
+    if AGE_RECIPIENT="$BK_REC" FABT_BACKUP_DRY_KEEP_DIR="$BK_DIR/keep" bash "$REPO_ROOT/scripts/ops/db-backup.sh" \
+         --dry-upload --pg-container "$POSTGRES_CONTAINER" --metrics-dir "$BK_DIR/metrics" --prefix rehearsal/ >"$BK_DIR/backup.log" 2>&1; then
+        ok "  db-backup.sh --dry-upload completed ($(grep -oE 'cipher=[0-9]+B' "$BK_DIR/backup.log"))"
+    else
+        fail "STEP_8.17_BACKUP" "db-backup.sh failed — see $BK_DIR/backup.log"
+    fi
+fi
+if [[ $FAIL -eq 0 ]]; then
+    BK_M="$(ls "$BK_DIR"/keep/*.manifest.json)"; BK_D="$(ls "$BK_DIR"/keep/*.dump.age)"
+    BK_HWM="$(rehearsal_psql "select version from flyway_schema_history where success order by installed_rank desc limit 1" | tr -d '[:space:]')"
+    [[ "$(jq -r .flyway_hwm "$BK_M")" == "$BK_HWM" ]] && ok "  manifest flyway_hwm=$BK_HWM matches live DB" \
+        || fail "STEP_8.17_MANIFEST_HWM" "manifest $(jq -r .flyway_hwm "$BK_M") vs db $BK_HWM"
+    [[ "$(jq -r .kek_generation "$BK_M")" == "1" ]] && ok "  manifest kek_generation=1 (pre-8.13 baseline)" \
+        || fail "STEP_8.17_MANIFEST_KEK" "manifest kek_generation=$(jq -r .kek_generation "$BK_M") expected 1"
+    grep -q '^fabt_backup_last_run_success 1' "$BK_DIR/metrics/backup.prom" && grep -q '^fabt_backup_kek_generation 1' "$BK_DIR/metrics/backup.prom" \
+        && ok "  textfile metrics: success=1, kek_generation=1" || fail "STEP_8.17_METRICS" "backup.prom missing expected gauges"
+    BK_RULES="$(curl -sf http://localhost:19090/api/v1/rules 2>/dev/null | jq '[.data.groups[] | select(.name=="fabt_backup") | .rules[].name] | length')"
+    [[ "$BK_RULES" == "4" ]] && ok "  rehearsal Prometheus loaded 4 fabt_backup rules" || fail "STEP_8.17_RULES" "fabt_backup group has $BK_RULES rules (expected 4)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    BK_C="fabt-rehearsal-restore-$$"
+    docker run -d --name "$BK_C" -e POSTGRES_USER=fabt -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=fabt "$(docker inspect --format '{{.Config.Image}}' "$POSTGRES_CONTAINER")" >/dev/null
+    for i in $(seq 1 30); do docker exec "$BK_C" pg_isready -q -U fabt -d fabt 2>/dev/null && break; sleep 2; done
+    age -d -i "$BK_DIR/drill-identity.txt" -o "$BK_DIR/plain.dump" "$BK_D"
+    [[ "$(sha256sum "$BK_DIR/plain.dump" | cut -d' ' -f1)" == "$(jq -r .sha256_plain "$BK_M")" ]] && ok "  decrypted plaintext sha256 matches manifest" \
+        || fail "STEP_8.17_SHA" "plaintext checksum differs from manifest"
+    docker exec "$BK_C" psql -q -U fabt -d fabt -c "CREATE ROLE fabt_app LOGIN PASSWORD 'drill';" >/dev/null 2>&1 || true
+    if docker exec -i "$BK_C" sh -c 'cat > /tmp/p.dump && pg_restore -U fabt -d fabt --no-owner --no-privileges --exit-on-error /tmp/p.dump' < "$BK_DIR/plain.dump" >"$BK_DIR/restore.log" 2>&1; then
+        ok "  pg_restore completed into throwaway postgres"
+    else fail "STEP_8.17_RESTORE" "pg_restore failed — see $BK_DIR/restore.log"; fi
+    rm -f "$BK_DIR/plain.dump"
+    bk_q() { docker exec "$BK_C" psql -U fabt -d fabt -tAq -c "$1" | tr -d '[:space:]'; }
+    [[ "$(bk_q "select version from flyway_schema_history where success order by installed_rank desc limit 1")" == "$BK_HWM" ]] \
+        && ok "  restored flyway_hwm=$BK_HWM" || fail "STEP_8.17_RESTORED_HWM" "restored HWM differs"
+    bk_bad=0; for t in $(jq -r '.row_counts | keys[]' "$BK_M"); do
+        [[ "$(jq -r ".row_counts[\"$t\"]" "$BK_M")" == "$(bk_q "select count(*) from $t")" ]] || { bk_bad=$((bk_bad+1)); echo "    row count differs: $t" >>"$BK_DIR/restore.log"; }
+    done
+    [[ $bk_bad -eq 0 ]] && ok "  all $(jq '.row_counts | length' "$BK_M") manifest row counts match the restored DB" || fail "STEP_8.17_ROWS" "$bk_bad table(s) differ — see $BK_DIR/restore.log"
+    [[ "$(bk_q "select count(*) from tenant_dek where kek_generation = 1")" -gt 0 ]] && ok "  restored tenant_dek rows present at generation 1" \
+        || fail "STEP_8.17_DEK" "no tenant_dek rows at the manifest generation"
+    docker rm -f "$BK_C" >/dev/null 2>&1 || true
+fi
+[[ $FAIL -eq 0 ]] && ok "Step 8.17: off-VM backup + restore drill PASSED (dry-upload -> manifest/metrics/rules -> decrypt -> pg_restore -> assertions)"
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
 # ── Step 8.13: master-KEK rotation drill (master-kek-dual-key-accept / #200) ──────────

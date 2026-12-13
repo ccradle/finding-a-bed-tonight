@@ -1,0 +1,117 @@
+# promtool unit tests — nightly backup rules (db-backup-offsite-restore-drill, #244)
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/backup.test.yml
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY.
+rule_files:
+  - ../backup.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # --- Case 1: last success 40 h ago, run flag still 1 -> FabtBackupStale fires; Failed does not.
+  # time() in promtool equals eval_time, so a stamp of 0 at eval 40h is 40 h old. Series are 1m-spaced:
+  # 1h-spaced samples go stale between evaluations (5m lookback) and reset the `for:` timer.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_backup_last_success_timestamp_seconds{env="prod",job="fabt-host"}'
+        values: '0x2500'
+      - series: 'fabt_backup_last_run_success{env="prod",job="fabt-host"}'
+        values: '1x2500'
+    alert_rule_test:
+      - eval_time: 40h
+        alertname: FabtBackupStale
+        exp_alerts:
+          - exp_labels:
+              alertname: FabtBackupStale
+              severity: critical
+              surface: backup
+              runbook: docs/operations/runbooks/restore-from-offsite-backup.md
+            exp_annotations:
+              summary: "No successful off-VM database backup for more than 36 hours"
+              description: |
+                The last complete dump+manifest upload is older than 36 h. The nightly timer
+                (fabt-db-backup.timer, 03:17 UTC) has missed at least one run or the run failed.
+                `systemctl status fabt-db-backup.service; journalctl -u fabt-db-backup -n 50`.
+      - eval_time: 40h
+        alertname: FabtBackupFailed
+        exp_alerts: []
+
+  # --- Case 2: fresh success (stamp == eval time - 1h) -> Stale quiet.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_backup_last_success_timestamp_seconds{env="prod",job="fabt-host"}'
+        values: '36000x700'
+      - series: 'fabt_backup_last_run_success{env="prod",job="fabt-host"}'
+        values: '1x700'
+    alert_rule_test:
+      - eval_time: 11h
+        alertname: FabtBackupStale
+        exp_alerts: []
+
+  # --- Case 3: last run failed for 10 min -> FabtBackupFailed fires.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_backup_last_run_success{env="prod",job="fabt-host"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: FabtBackupFailed
+        exp_alerts:
+          - exp_labels:
+              alertname: FabtBackupFailed
+              severity: warning
+              surface: backup
+              runbook: docs/operations/runbooks/restore-from-offsite-backup.md
+            exp_annotations:
+              summary: "Most recent nightly database backup run failed"
+              description: |
+                fabt_backup_last_run_success is 0. The previous good backup is still in the
+                bucket (14-day lifecycle); fix before FabtBackupStale pages at 36 h.
+
+  # --- Case 4: manifest gen 2, backend gen 3 for 26 h -> FabtBackupKekMismatch fires; at 20 h quiet.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_backup_kek_generation{env="prod",job="fabt-host"}'
+        values: '2x1600'
+      - series: 'fabt_kek_generation{env="prod",job="fabt-backend",application="finding-a-bed-tonight"}'
+        values: '3x1600'
+    alert_rule_test:
+      - eval_time: 20h
+        alertname: FabtBackupKekMismatch
+        exp_alerts: []
+      - eval_time: 26h
+        alertname: FabtBackupKekMismatch
+        exp_alerts:
+          - exp_labels:
+              alertname: FabtBackupKekMismatch
+              severity: warning
+              surface: backup
+              runbook: docs/operations/runbooks/restore-from-offsite-backup.md
+            exp_annotations:
+              summary: "Latest backup manifest records a different master-KEK generation than the backend"
+              description: |
+                fabt_backup_kek_generation != fabt_kek_generation for more than a full nightly
+                cycle. Run `systemctl start fabt-db-backup.service` and confirm the new
+                manifest; keep the previous generation's KEK in the password manager until a
+                backup under the new generation has been drilled.
+
+  # --- Case 5: no backup series at all for 20 min -> FabtBackupExporterDown fires.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_kek_generation{env="prod",job="fabt-backend"}'
+        values: '2x25'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: FabtBackupExporterDown
+        exp_alerts:
+          - exp_labels:
+              alertname: FabtBackupExporterDown
+              env: prod
+              severity: warning
+              surface: backup
+              runbook: docs/operations/runbooks/restore-from-offsite-backup.md
+            exp_annotations:
+              summary: "Backup metrics are absent (node-exporter textfile collector not scraped)"
+              description: |
+                No fabt_backup_* series for 15 min. Check the `node-exporter` compose service and
+                the /var/lib/fabt/metrics bind mount; FabtBackupStale cannot fire without it.

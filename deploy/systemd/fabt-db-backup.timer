@@ -1,0 +1,13 @@
+# deploy/systemd/fabt-db-backup.timer — nightly at 03:17 UTC (quietest hour in
+# the access logs; after the 23:50 dry-run snapshot cron). Persistent=true runs a
+# missed backup at the next boot. Operator can run the service by hand any time.
+[Unit]
+Description=FABT: nightly database backup
+
+[Timer]
+OnCalendar=*-*-* 03:17:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

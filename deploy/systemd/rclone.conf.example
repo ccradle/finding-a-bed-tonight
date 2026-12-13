@@ -1,0 +1,13 @@
+# /etc/fabt/rclone.conf — rclone remote for the OCI backup bucket (mode 600, root:root).
+# API-key (user principal) auth for the bucket-scoped service user. The private key
+# file is the one generated on the operator laptop and copied to the VM at
+# /home/ubuntu/fabt-secrets/oci/db-backup.pem (0600). Fill from the operator's
+# local record; do NOT commit a populated copy.
+[fabt]
+type = oracleobjectstorage
+provider = user_principal_auth
+namespace = REPLACE_NAMESPACE
+compartment = ocid1.compartment.oc1..REPLACE
+region = us-ashburn-1
+config_file = /etc/fabt/oci-backup.config
+config_profile = Default
