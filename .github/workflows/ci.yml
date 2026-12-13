@@ -123,12 +123,18 @@ jobs:
         with:
           java-version: '25'
           distribution: 'temurin'
-      - name: Restore ~/.m2 (seeded by maven-deps; exact key, no Central in this job)
+      - name: Restore ~/.m2 (seeded by maven-deps; exact key)
+        id: m2
         uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v1-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml') }}
-          fail-on-cache-miss: true
+      # Two workflows seed the same key in parallel; the loser's save is rejected and a consumer can start
+      # seconds before the winner's save lands (PR #263 first run). Self-heal instead of failing: seed locally,
+      # do not save (the winner's copy is authoritative). Normal path is a hit and this step is skipped.
+      - name: Seed ~/.m2 locally (cache miss only)
+        if: steps.m2.outputs.cache-hit != 'true'
+        run: echo '::warning::~/.m2 cache miss in a consumer job — seeding locally (#227)'; bash scripts/ci/mvn-seed-cache.sh
       - name: Build and test
         working-directory: backend
         run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" verify --batch-mode --no-transfer-progress
@@ -155,12 +161,18 @@ jobs:
         with:
           java-version: '25'
           distribution: 'temurin'
-      - name: Restore ~/.m2 (seeded by maven-deps; exact key, no Central in this job)
+      - name: Restore ~/.m2 (seeded by maven-deps; exact key)
+        id: m2
         uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v1-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml') }}
-          fail-on-cache-miss: true
+      # Two workflows seed the same key in parallel; the loser's save is rejected and a consumer can start
+      # seconds before the winner's save lands (PR #263 first run). Self-heal instead of failing: seed locally,
+      # do not save (the winner's copy is authoritative). Normal path is a hit and this step is skipped.
+      - name: Seed ~/.m2 locally (cache miss only)
+        if: steps.m2.outputs.cache-hit != 'true'
+        run: echo '::warning::~/.m2 cache miss in a consumer job — seeding locally (#227)'; bash scripts/ci/mvn-seed-cache.sh
       - name: Build fabt-pgaudit:ci image
         run: docker build -t fabt-pgaudit:ci -f deploy/pgaudit.Dockerfile deploy/
       - name: Run pgaudit-tagged tests
@@ -385,12 +397,18 @@ jobs:
         with:
           java-version: '25'
           distribution: 'temurin'
-      - name: Restore ~/.m2 (seeded by maven-deps; exact key, no Central in this job)
+      - name: Restore ~/.m2 (seeded by maven-deps; exact key)
+        id: m2
         uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v1-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml') }}
-          fail-on-cache-miss: true
+      # Two workflows seed the same key in parallel; the loser's save is rejected and a consumer can start
+      # seconds before the winner's save lands (PR #263 first run). Self-heal instead of failing: seed locally,
+      # do not save (the winner's copy is authoritative). Normal path is a hit and this step is skipped.
+      - name: Seed ~/.m2 locally (cache miss only)
+        if: steps.m2.outputs.cache-hit != 'true'
+        run: echo '::warning::~/.m2 cache miss in a consumer job — seeding locally (#227)'; bash scripts/ci/mvn-seed-cache.sh
       - name: Build backend JAR
         working-directory: backend
         run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" package -DskipTests --batch-mode --no-transfer-progress
