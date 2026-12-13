@@ -62,6 +62,16 @@ async function saveStateBack(context: import('@playwright/test').BrowserContext,
     for (const liveOrigin of live.origins || []) {
       const cachedOrigin = (cached.origins || []).find((o: { origin: string }) => o.origin === liveOrigin.origin);
       if (!cachedOrigin) continue;
+      // The test signed out: POST /auth/logout revoked the whole refresh family server-side
+      // (D7), so the cached tokens are dead even though the access token's exp still looks
+      // fine to isAuthStateValid. Drop the cache so the next test logs in afresh — otherwise
+      // every later test of this role bounces to /login (v0.60.0 nginx-mode runs: 5–8 cascaded
+      // failures per run, all order-dependent).
+      const liveHasTokens = (liveOrigin.localStorage || []).some((i) => TOKEN_KEYS.has(i.name));
+      if (!liveHasTokens) {
+        fs.unlinkSync(stateFile);
+        return;
+      }
       for (const item of liveOrigin.localStorage || []) {
         if (!TOKEN_KEYS.has(item.name)) continue;
         const slot = (cachedOrigin.localStorage || []).find((c: { name: string }) => c.name === item.name);
