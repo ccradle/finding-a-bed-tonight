@@ -75,7 +75,7 @@ ls /etc/fabt/                                                                   
 command -v age rclone | wc -l                                                       # 0
 ```
 
-**To:** `v0.62.0`. `/api/v1/version` stays `0.61`; `/actuator/info` stays `0.61.0`; backend and frontend containers are **not** recreated.
+**To:** `v0.62.0`. `/api/v1/version` stays `0.61`; `/actuator/info` stays `0.61.0` (backend not rebuilt, pom unchanged — same convention as v0.59.1); the backend container is **not** recreated; the frontend container IS rebuilt and recreated (DV toggle fix).
 
 **What does NOT change:** backend image; Flyway V101; `.env.prod` (unchanged — the backup reads nothing from it); host nginx; ufw (no new listener: node-exporter publishes no port); Alertmanager config (existing ntfy + email receivers route the new `severity` labels).
 
@@ -308,3 +308,24 @@ No step touches the application containers or the database contents; there is no
 - `db-backup-offsite-restore-drill` (#244) — this release.
 - `master-kek-dual-key-accept` (#200) — the KEK generation the manifest records; rotation runbook now records the new key off-VM (task 1.5).
 - `edge-identity-and-rate-limits` — the systemd timer + ntfy `OnFailure=` pattern reused here.
+
+## 9. Execution Record (2026-12-13)
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Merge #261 → main `aef9a88` | 21:58 | CI + Push green; E2E failed on Maven Central HTTP 429 (jar-plugin pom; cache was a hit but lacked it) → re-run green 22:25. Logged on #227. |
+| Tag + release `v0.62.0` | 22:27 | https://github.com/ccradle/finding-a-bed-tonight/releases/tag/v0.62.0 |
+| §5.1 last-good tags, checkout | 22:28 | `fabt-{frontend,backend}:v0.61.0-lastgood`; HEAD `aef9a88` |
+| §5.2 diff class | 22:28 | backend/infra/pom: 0 lines; frontend/src: 1 file (`DvPolicySettings.tsx`) |
+| §5.3 promtool (prod image v2.51.0) | 22:30 | `check rules` 4 found; `test rules` SUCCESS. (An ad-hoc gate that mounted `tests/` alone reported FAILED because `../backup.rules.yml` was outside the mount — the runbook command above mounts the whole directory and is correct.) |
+| §5.4 tooling | 22:29 | age v1.4.0, rclone v1.76.1 (sha256-pinned); `unzip` installed |
+| §5.5 config | 22:02 | key `scp`'d (sha256 identical to laptop, CRLF stripped), three `/etc/fabt` files 600 root; structural checks 5/0/1/2; `rclone lsd` reachable |
+| §5.6 units | 22:30 | timer enabled, next `Mon 2026-12-14 03:18 UTC` |
+| §5.7 frontend | 22:30 | `fabt-frontend:latest` `02543eff4d88` → tagged `v0.62.0` |
+| §5.7b recreate | 22:30 | prometheus + node-exporter + frontend; frontend serving in 1 s; backend untouched (Up 3 h) |
+| §5.8 first backup | 22:31 | `fabt-20261213T223122Z` flyway=101 kek_gen=2 cipher=3,544,725 B; dump + manifest in `prod/2026/12/`; duration 2 s |
+| §6 gates | 22:33 | 29 rules (4 `fabt_backup`); `fabt-host` target up; `fabt_backup_last_run_success{env="prod"}=1`; `fabt_backup_kek_generation=2`; delete as svc user refused (`BucketNotFound`, 2 objects remain); TSDB history intact; 0 alerts; 0 ERROR; bundle `index-Bc4siKmb.js`; `/login` 200 |
+| Smoke (laptop) | 22:36 | 18/18, `logs/post-deploy-smoke-v0.62.0.log` |
+
+Open: §6.7 laptop restore drill (acceptance, within the week; ledger row #1) and the OpenSpec archive after it.
+

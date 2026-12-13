@@ -4,3 +4,4 @@ One row per restore drill or real restore of the FABT database from the off-VM b
 
 | date (UTC) | object | duration | result | kek proof | asserts | operator |
 |---|---|---|---|---|---|---|
+| 2026-12-13 | prod/2026/12/fabt-20261213T223122Z | 11s | PASS | skipped | 12 ok | CC |
