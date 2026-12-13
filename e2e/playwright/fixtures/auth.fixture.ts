@@ -47,9 +47,29 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
   }
 }
 
+const TOKEN_KEYS = new Set(['fabt_access_token', 'fabt_refresh_token']);
+
+/**
+ * Persist ONLY the rotated tokens back into the cached auth state. Writing the whole
+ * storageState leaked every other localStorage key (fabt_locale, fabt_notif_hide_acted…)
+ * from one test into all later tests of the same role — the first nginx-mode run of
+ * v0.60.0 cascaded Spanish UI text into 12 unrelated specs.
+ */
 async function saveStateBack(context: import('@playwright/test').BrowserContext, stateFile: string): Promise<void> {
   try {
-    await context.storageState({ path: stateFile });
+    const live = await context.storageState();
+    const cached = JSON.parse(fs.readFileSync(stateFile, 'utf-8'));
+    for (const liveOrigin of live.origins || []) {
+      const cachedOrigin = (cached.origins || []).find((o: { origin: string }) => o.origin === liveOrigin.origin);
+      if (!cachedOrigin) continue;
+      for (const item of liveOrigin.localStorage || []) {
+        if (!TOKEN_KEYS.has(item.name)) continue;
+        const slot = (cachedOrigin.localStorage || []).find((c: { name: string }) => c.name === item.name);
+        if (slot) slot.value = item.value;
+        else (cachedOrigin.localStorage ||= []).push({ name: item.name, value: item.value });
+      }
+    }
+    fs.writeFileSync(stateFile, JSON.stringify(cached, null, 2));
   } catch {
     // Context already closed or page gone: the next fixture use re-validates and re-logs-in if needed.
   }
