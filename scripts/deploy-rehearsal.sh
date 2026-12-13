@@ -1107,7 +1107,12 @@ else
     done
     curl --parallel --parallel-immediate --parallel-max 40 "${EDGE_ARGS[@]:1}" > "$ARTIFACT_DIR/edge-global-codes.txt" 2>>"$LOG" || true
     GLOBAL_429="$(grep -c '^429' "$ARTIFACT_DIR/edge-global-codes.txt" || true)"
-    if [[ "${GLOBAL_429:-0}" -ge 1 ]] && docker logs "$FE_CONTAINER" 2>&1 | grep -qE 'by zone "api_global"'; then
+    # nginx flushes error-log lines a beat after the responses are sent; v0.61.0 run 2 saw 29 x 429 with the
+    # attribution lines landing between this grep and the evidence capture below. Poll briefly before failing.
+    GLOBAL_ATTR=0; for _ in 1 2 3 4 5 6; do
+        docker logs "$FE_CONTAINER" 2>&1 | grep -qE 'by zone "api_global"' && { GLOBAL_ATTR=1; break; }; sleep 0.5
+    done
+    if [[ "${GLOBAL_429:-0}" -ge 1 && "$GLOBAL_ATTR" == 1 ]]; then
         ok "  api_global shapes a 40-request concurrent flood ($GLOBAL_429 x 429; error log attributes to api_global)"
     else
         # keep the evidence: which zone answered, and how the flood was paced (run-1 v0.60.0 lesson: the stack is gone by the time anyone reads the log)
