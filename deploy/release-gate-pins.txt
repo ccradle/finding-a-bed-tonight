@@ -23,7 +23,7 @@
 # a Linux CI checkout with LF produce the same hash). Recompute locally
 # with: tr -d '\r' < path/to/file | sha256sum
 
-docs/security/pg-policies-snapshot.md	70618354df1234c69c2bb64d226b7b850177a8f450c4f080e5396c8deb30c6a0	v0.45.0
+docs/security/pg-policies-snapshot.md	9a7200b74879f833a164330954d2b0ec56cabf70947a18a0a403d0ba28d4588e	v0.60.0
 
 # ── Process gates (not file-hash pins) ───────────────────────────────────────
 # These are policy gates enforced by verify-release-gate-pins.sh on release PRs.
