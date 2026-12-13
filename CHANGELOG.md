@@ -7,6 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.62.0] — planned — Nightly encrypted off-VM database backups + restore drill (#244, ops-only)
+
+**Added**
+- Nightly `pg_dump -Fc` of the production database, encrypted on the host with `age` to an operator-held recipient (the identity never exists on the VM), paired with a JSON manifest (Flyway high-water mark, master-KEK generation, image ids, sizes, sha256 of plaintext and ciphertext, per-table row counts) and uploaded to a private OCI Object Storage bucket by a bucket-scoped service user that can create and read but not delete; 14-day lifecycle rule. `systemd` timer 03:17 UTC with `Persistent=true` and an `OnFailure=` ntfy notification (`scripts/ops/db-backup.sh`, `deploy/systemd/fabt-db-backup.*`).
+- `node-exporter` compose service (textfile collector only, no published port) carrying `fabt_backup_last_run_success`, `fabt_backup_last_success_timestamp_seconds`, `fabt_backup_last_size_bytes`, `fabt_backup_kek_generation`, `fabt_backup_last_run_duration_seconds` into Prometheus (job `fabt-host`).
+- Alert rules `FabtBackupStale` (no success for 36 h, critical), `FabtBackupFailed`, `FabtBackupKekMismatch` (manifest generation ≠ backend generation for a full nightly cycle) and `FabtBackupExporterDown`, with promtool unit tests (`deploy/prometheus/backup.rules.yml`; rule count 25 → 29).
+- `scripts/ops/restore-drill.sh` (operator laptop): downloads the newest pair, verifies both checksums, decrypts, restores into a throwaway Postgres, asserts HWM / row counts / `tenant_dek` generation, optionally proves the master KEK decrypts, and appends a row to `docs/operations/backup-restore-ledger.md`.
+- `scripts/ops/install-backup-tooling.sh`: `age` v1.4.0 and `rclone` v1.76.1 for linux/arm64, pinned by sha256.
+- Deploy rehearsal Step 8.17: dry-upload backup against the rehearsal database → manifest, metrics and loaded-rules assertions → decrypt → `pg_restore` into a throwaway Postgres → assertions. CI `ops-scripts` job runs `db-backup.test.sh` (12 checks).
+- Runbooks: `docs/operations/runbooks/restore-from-offsite-backup.md` (drill path and full-VM-loss path), `docs/oracle-update-notes-v0.62.0.md`.
+
+**Changed**
+- `rotate-master-kek.md` §6 now records the new key generation in the operator's password manager as a gated step (the rotation script never displays it; without an off-VM copy a restored dump cannot decrypt tenant secrets).
+
+**Operational notes**
+- Ops-only: no backend or frontend rebuild, no migration, no `.env.prod` change, no sign-out. First manual backup and a laptop restore drill within the week are the acceptance gates.
+
 ## [v0.61.0] — 2026-12-13 — OAuth2 redirect fix, admin fan-out, DemoGuard logout, CI retry (#233 / #224 / #254 / #227)
 
 **Fixed**

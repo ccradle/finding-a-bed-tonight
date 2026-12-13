@@ -122,6 +122,8 @@ If pending ≠ 0 after 60 s: `POST /api/v1/admin/kek/rewrap` as a platform opera
 
 Ledger entry (`secret_id` `FABT_ENCRYPTION_KEY`, tier 3, `snapshot_path` set, `next_due` +365 d per plan §3, notes = the two `[kek]` lines + `rowsRewrapped`). Shred the env backups once §4.2 passed: `shred -u -n 3 ~/fabt-secrets/.env.prod.pre-master-kek-*`; set `backup_destroyed_at`. The encrypted dump is destroyed NLT 72 h after `smoke_clean_at` (`shred -u`), then the entry is CLOSED. `ls -la ~/fabt-secrets/ | grep -cE '\.pre-|\.bak'` → 0.
 
+**Record the new key off-VM (added 2026-12-13, #244 task 1.5).** The script writes the new generation's key into `.env.prod` and never displays it. Before §4.2 closes the window, the operator (not the assistant) prints the two lines and stores them in the password manager with the generation number: `grep -E '^FABT_ENCRYPTION_KEY=|^FABT_ENCRYPTION_KEK_GENERATION=' ~/fabt-secrets/.env.prod` in a session with `HISTFILE` unset, then clear the terminal scrollback. Keep the **previous** generation's entry until one nightly backup has been taken under the new generation **and** a restore drill has passed against it (`restore-from-offsite-backup.md` §2); then delete it. Without this copy a restored off-VM dump cannot decrypt `tenant_dek`, which is the failure the first rotation (2026-12-12) left open until the secrets inventory of 2026-12-13.
+
 **Audit events this procedure leaves** (counts and generations only, never key material): `MASTER_KEK_REWRAP` (one per run, SYSTEM tenant), `KEK_PREVIOUS_UNWRAP` (throttled, per tenant, while the window is open), plus the platform-admin access-log row if the endpoint was used.
 
 ---

@@ -426,6 +426,19 @@ DV shelter bed counts are **aggregated** before push — individual DV shelter o
 
 ---
 
+## Nightly Database Backup (v0.62, #244)
+
+`fabt-db-backup.timer` runs `/opt/fabt/db-backup.sh` at 03:17 UTC: encrypted `pg_dump` + manifest to the OCI bucket `fabt-db-backups` (`prod/YYYY/MM/fabt-<ts>.dump.age` + `.manifest.json`, 14-day lifecycle). Full procedure and the restore paths: `operations/runbooks/restore-from-offsite-backup.md`. Deploy: `oracle-update-notes-v0.62.0.md`.
+
+- **Is it healthy?** `systemctl list-timers fabt-db-backup.timer`; `cat /var/lib/fabt/metrics/backup.prom`; in Prometheus `time() - fabt_backup_last_success_timestamp_seconds` (< 86400 after a normal night).
+- **Run one now:** `sudo systemctl start fabt-db-backup.service && journalctl -u fabt-db-backup -n 20`. Last line `[db-backup] … OK fabt-<ts> flyway=<hwm> kek_gen=<n> …`.
+- **Alerts:** `FabtBackupStale` (critical, > 36 h), `FabtBackupFailed`, `FabtBackupKekMismatch` (manifest generation ≠ backend generation for a full nightly cycle: run a manual backup after every KEK rotation), `FabtBackupExporterDown` (node-exporter not scraped). `OnFailure=` also posts to ntfy the same night.
+- **What is in the bucket:** `sudo rclone --config /etc/fabt/rclone.conf lsf fabt:fabt-db-backups/prod/ --recursive --files-only`. The service user cannot delete; expiry is the lifecycle rule's job.
+- **Secrets involved:** none in the unit or the script output. `/etc/fabt/backup.env` holds the PUBLIC age recipient and the ntfy endpoint; `/etc/fabt/rclone.conf` + `/etc/fabt/oci-backup.config` point at the service user's key in `~/fabt-secrets/oci/`. The age identity and the master KEK live in the operator's password manager only.
+- **Drill:** quarterly and after every KEK rotation, from the laptop: `scripts/ops/restore-drill.sh --from latest --with-kek --operator <initials>`; ledger `operations/backup-restore-ledger.md`.
+
+---
+
 ## Bed Availability Invariants
 
 The `bed_availability` table is the **single source of truth** for bed counts. There is no separate capacity table — `beds_total`, `beds_occupied`, and `beds_on_hold` all live in append-only snapshots.
