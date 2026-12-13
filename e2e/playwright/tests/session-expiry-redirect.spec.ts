@@ -47,7 +47,10 @@ test.describe('forced re-login (all tokens invalid at once)', () => {
 
     // Any API-backed route now gets 401 -> refresh 401 -> single redirect.
     await page.goto('/admin');
-    await page.waitForURL(/\/login/, { timeout: 15000 });
+    // Two parallel 401s each redirect to /login a few ms apart and the second navigation aborts
+    // the first, so page.waitForURL (which binds to one navigation) throws net::ERR_ABORTED with
+    // either 'load' or 'commit' (seen 2026-12-12 in nginx mode). toHaveURL polls page.url() instead.
+    await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
     await expect(page.locator('[data-testid="login-tenant-slug"]')).toBeVisible();
 
     // Give a hypothetical loop time to show itself, then assert it did not.
