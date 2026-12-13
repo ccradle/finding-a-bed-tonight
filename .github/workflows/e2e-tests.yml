@@ -30,11 +30,14 @@ jobs:
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v1-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml') }}
+      # A failed seed must not take the pipeline down: consumers self-heal (seed locally) on a miss.
       - name: Seed ~/.m2 from Maven Central (cache miss only)
+        id: seed
         if: steps.restore.outputs.cache-hit != 'true'
+        continue-on-error: true
         run: bash scripts/ci/mvn-seed-cache.sh
-      - name: Save ~/.m2 (only reached when the seed succeeded)
-        if: steps.restore.outputs.cache-hit != 'true'
+      - name: Save ~/.m2 (only when the seed succeeded)
+        if: steps.restore.outputs.cache-hit != 'true' && steps.seed.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: ~/.m2/repository
