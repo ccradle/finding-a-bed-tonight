@@ -231,6 +231,7 @@ class AdminBedHoldsIntegrationTest extends BaseIntegrationTest {
         assertThat(reservationRepository.countActiveByShelterId(shelterId, "SINGLE_ADULT")).isEqualTo(3);
         int auditBefore = auditCount();
         double counterBefore = counter("all");
+        int summariesBefore = summaryCount();
 
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 "/api/v1/admin/bed-holds/shelters/" + shelterId + "/SINGLE_ADULT/release-all",
@@ -252,14 +253,15 @@ class AdminBedHoldsIntegrationTest extends BaseIntegrationTest {
             assertThat(by).isEqualTo(cocAdminId);
         }
         // Creator: one ACTION_REQUIRED per hold. Coordinator: exactly one INFO summary.
+        // Filter by this test's reason: TestAuthHelper find-or-creates the worker and coordinator by
+        // fixed email, so notifications from sibling tests share the recipient and an absolute count
+        // depends on method order (CI saw 6 where local saw 3).
         Integer creatorNotes = WithTenantContext.readAs(tenantId, () -> jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND type = 'bed_hold.released_by_admin'",
+                "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND type = 'bed_hold.released_by_admin' "
+                        + "AND payload::text LIKE '%Shelter closed early tonight%'",
                 Integer.class, outreachWorkerId));
         assertThat(creatorNotes).isEqualTo(3);
-        Integer summaries = WithTenantContext.readAs(tenantId, () -> jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND type = 'bed_hold.released_by_admin.summary'",
-                Integer.class, coordinatorId));
-        assertThat(summaries).as("one summary per release-all call, not per hold").isEqualTo(1);
+        assertThat(summaryCount() - summariesBefore).as("one summary per release-all call, not per hold").isEqualTo(1);
     }
 
     @Test
@@ -370,6 +372,12 @@ class AdminBedHoldsIntegrationTest extends BaseIntegrationTest {
         h.putAll(base);
         h.setContentType(MediaType.APPLICATION_JSON);
         return h;
+    }
+
+    private int summaryCount() {
+        return WithTenantContext.readAs(tenantId, () -> jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND type = 'bed_hold.released_by_admin.summary'",
+                Integer.class, coordinatorId));
     }
 
     private int auditCount() {
