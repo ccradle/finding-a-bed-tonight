@@ -220,9 +220,11 @@ const FORBIDDEN_CSP_TOKENS = [
 
 test.describe('Platform-operator UI — CSP header', () => {
   // The CSP header is added by nginx (infra/docker/nginx.conf.template), not by the
-  // SPA. Against the bare Vite dev server (:5173, the default chromium and
-  // platform projects, and CI today) it is absent by construction, so these
-  // assertions only mean something behind nginx (#225 bucket D).
+  // SPA. Against the bare Vite dev server (:5173, the local default for the
+  // chromium and platform projects) it is absent by construction, so these
+  // assertions only mean something behind nginx (#225 bucket D). CI runs the
+  // platform project with BASE_URL=http://localhost:8081 through the nginx
+  // image (#227), so there the guard is a no-op and the assertions gate.
   test.beforeEach(async ({ baseURL }) => {
     test.skip(
       !/:8081\b/.test(baseURL ?? '') && process.env.NGINX !== '1',

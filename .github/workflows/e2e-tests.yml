@@ -283,6 +283,15 @@ jobs:
           # flow DV-gate test (feedback-link-discipline §6.4) cannot pass and
           # the gate is untestable in CI. CI-only placeholder address.
           FABT_PLATFORM_CONTACT_EMAIL: ci-contact@example.test
+          # The browser's origin is the nginx proxy on :8081 (#227). Same list
+          # dev-start.sh --nginx exports; :5173 kept so the backend config
+          # matches dev exactly.
+          FABT_CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:8081
+          # Tomcat RemoteIpValve internal-proxies. The TCP peer of every
+          # proxied request is the nginx container on Docker's default bridge
+          # (172.17.0.0/16 on a GitHub runner; /12 covers every bridge Docker
+          # picks). CI-only — dev reads the live compose subnet, prod pins its own.
+          FABT_TRUSTED_PROXY_CIDR: 172.16.0.0/12
 
       - name: Wait for backend readiness
         run: |
@@ -314,35 +323,57 @@ jobs:
           "
           PGOPTIONS='-c fabt.seed_force=1' PGPASSWORD=fabt psql -h localhost -U fabt -d fabt < infra/scripts/seed-data.sql
 
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci
+      # --- Frontend: the production nginx image, not the Vite dev server (#227) ---
+      # Until 2026-12-14 this job ran `npm run dev` and pointed Playwright at
+      # :5173, so everything nginx adds or strips (security/CSP headers,
+      # X-Tenant-Id stripping, cache headers, SSE buffering, the FABT_NGINX_*
+      # rate-limit templates) was untested on every PR and the SSE buffering bug
+      # was invisible in CI. This is the SAME Dockerfile prod and dev-start.sh
+      # --nginx build; the npm build runs inside the image, so no frontend
+      # npm ci / Vite start is needed here. VITE_PLATFORM_UI_ENABLED defaults to
+      # true in the Dockerfile ARG (the /platform/* routes the platform-* specs need).
+      - name: Build frontend image (infra/docker/Dockerfile.frontend, same as prod)
+        run: docker build -f infra/docker/Dockerfile.frontend -t fabt-frontend:ci .
 
-      - name: Start frontend
-        working-directory: frontend
-        # VITE_PLATFORM_UI_ENABLED gate: lazy imports in src/App.tsx:30-48
-        # resolve to null when this env var is unset, which causes
-        # /platform/* routes to fall through to NotFound. Without this
-        # flag the entire platform-* test family (~39 tests) fails on a
-        # missing `[data-testid="platform-login-submit"]` selector. This
-        # was discovered during slice 4 §14 CI triage as a v0.54.0-era
-        # CI infra bug — main silently failed the same tests from v0.54
-        # until #225 (2026-11-29), when the Playwright steps lost their
-        # continue-on-error and started gating.
-        env:
-          VITE_PLATFORM_UI_ENABLED: 'true'
-        run: npm run dev > ../logs/frontend.log 2>&1 &
-
-      - name: Wait for frontend readiness
+      # The template proxies to http://backend:8080 (infra/docker/nginx.conf.template);
+      # `--add-host backend:host-gateway` resolves that to the runner, where the
+      # JAR listens on 0.0.0.0:8080 — the same mechanism docker-compose.dev-nginx.yml
+      # uses (extra_hosts). FABT_NGINX_TRUSTED_PROXY_CIDR is the realip trust
+      # boundary (set_real_ip_from): requests from the runner arrive from the
+      # bridge gateway, so trust the bridge range — CI-only; the image default
+      # (loopback) fails closed and prod pins its compose subnet. Dry-run ON =
+      # every limit_req zone observes only (no 429s from the proxy); the generous
+      # rates mirror docker-compose.dev-nginx.yml because the Playwright suite fires
+      # rapid bursts from one address.
+      - name: Start nginx proxy on :8081
         run: |
-          for i in {1..15}; do
-            if curl -sf http://localhost:5173; then
-              echo "Frontend ready after ${i} attempts"
+          docker run -d --name fabt-frontend-nginx \
+            -p 8081:80 \
+            --add-host backend:host-gateway \
+            -e FABT_NGINX_TRUSTED_PROXY_CIDR=172.16.0.0/12 \
+            -e FABT_NGINX_LIMIT_REQ_DRY_RUN=on \
+            -e FABT_NGINX_RATE_API_USER=50r/s   -e FABT_NGINX_BURST_API_USER=200 \
+            -e FABT_NGINX_RATE_API_ANON=30r/s   -e FABT_NGINX_BURST_API_ANON=100 \
+            -e FABT_NGINX_RATE_API_ADDR=100r/s  -e FABT_NGINX_BURST_API_ADDR=500 \
+            -e FABT_NGINX_RATE_AUTH_IP=120r/m   -e FABT_NGINX_BURST_AUTH_IP=100 \
+            -e FABT_NGINX_RATE_PUBLIC_API=600r/m -e FABT_NGINX_BURST_PUBLIC_API=100 \
+            -e FABT_NGINX_RATE_API_GLOBAL=500r/s -e FABT_NGINX_BURST_API_GLOBAL=1000 \
+            fabt-frontend:ci
+
+      - name: Wait for nginx readiness (SPA + proxied API)
+        run: |
+          for i in {1..30}; do
+            if curl -sf http://localhost:8081/ > /dev/null && curl -sf http://localhost:8081/api/v1/version > /dev/null; then
+              echo "nginx is serving the SPA and proxying /api after ${i} attempts"
+              curl -sI http://localhost:8081/ | grep -i "content-security-policy" || { echo "CSP header missing from nginx response"; exit 1; }
               exit 0
             fi
             sleep 2
           done
-          echo "Frontend failed to start"
+          echo "nginx failed to serve the SPA and proxy /api within 60 seconds"
+          docker logs fabt-frontend-nginx || true
+          curl -v http://localhost:8081/ || true
+          curl -v http://localhost:8081/api/v1/version || true
           exit 1
 
       # --- Karate API Tests ---
@@ -367,17 +398,29 @@ jobs:
       # Two invocations (issue #225): the platform-operator specs share seeded
       # platform users whose TOTP codes have a 90 s replay window, so they run
       # as their own project on one worker; everything else keeps 3 workers.
-      # Screenshot-capture specs are excluded by the config (CAPTURE=1 opts in).
+      # Both run THROUGH nginx on :8081 (#227): the `nginx` project replaces
+      # `chromium` (same spec set — the config excludes the platform specs from
+      # both — plus the nginx-only specs that used to skip: nginx-*, cache-headers,
+      # sse-cache-regression, the platform CSP header tests), and the `platform`
+      # project picks up BASE_URL. NGINX=1 both enables the nginx project and
+      # tells the specs that read it (feedback-link-discipline, platform CSP)
+      # that the proxy is present. Screenshot-capture specs are excluded by the
+      # config (CAPTURE=1 opts in).
       # These steps GATE the build. From 2026-03-21 to 2026-11-29 they carried
       # continue-on-error and 27 tests failed every attempt while the job stayed
       # green (#225). Do not put the flag back: fix or quarantine with an issue.
-      - name: Run Playwright tests (chromium)
-        working-directory: e2e/playwright
-        run: npx playwright test --project=chromium
-
-      - name: Run Playwright tests (platform, single worker)
+      - name: Run Playwright tests (nginx, 3 workers)
         working-directory: e2e/playwright
         env:
+          BASE_URL: http://localhost:8081
+          NGINX: '1'
+        run: npx playwright test --project=nginx
+
+      - name: Run Playwright tests (platform via nginx, single worker)
+        working-directory: e2e/playwright
+        env:
+          BASE_URL: http://localhost:8081
+          NGINX: '1'
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/platform
         run: npx playwright test --project=platform --workers=1
 
@@ -387,6 +430,24 @@ jobs:
         with:
           name: playwright-report
           path: e2e/playwright/playwright-report/
+
+      # The proxy's access log carries the limiter outcome per request
+      # (lr=PASSED|*_DRY_RUN); together with the backend log it is the first
+      # thing to read when a spec fails only behind nginx.
+      - name: Collect nginx + backend logs
+        if: failure()
+        run: |
+          docker logs fabt-frontend-nginx > logs/nginx.log 2>&1 || true
+
+      - name: Upload nginx + backend logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-proxy-and-backend-logs
+          path: |
+            logs/nginx.log
+            logs/backend.log
+          if-no-files-found: ignore
 
   # -------------------------------------------------------------------------
   # Performance Tests — Gatling (main branch only, blocked by dv-canary)

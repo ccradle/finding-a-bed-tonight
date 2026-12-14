@@ -17,9 +17,9 @@ const TENANT_SLUG = 'dev-coc';
  * Riley's lens: if ANY of these fail, the deploy is blocked.
  *
  * These assertions exercise nginx-specific behavior (SSE buffering off,
- * cache headers on static assets, sw.js routing). The suite skips when
- * nginx isn't reachable (CI runs only Vite + backend; run
- * dev-start.sh --nginx locally to exercise this spec).
+ * cache headers on static assets, sw.js routing). CI runs through the
+ * nginx image (#227); locally the suite skips when nginx isn't reachable
+ * (run dev-start.sh --nginx to exercise this spec).
  */
 test.describe('SSE + Cache Regression Gate', () => {
 
