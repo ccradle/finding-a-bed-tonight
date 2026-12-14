@@ -61,6 +61,10 @@ jobs:
         run: |
           docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint sh prom/prometheus:v2.51.0 \
             -c 'set -e; for f in /rules/tests/*.test.yml; do promtool test rules "$f"; done'
+      # #245: the rule-metric existence guard itself (fixture rules + fixture scrape,
+      # no backend). The live check runs in e2e-tests.yml dv-canary once a backend is up.
+      - name: Rule-metric guard self-test (#245)
+        run: bash scripts/ci/check-rule-metrics-exported.test.sh
 
   ops-scripts:
     name: Ops scripts (refresh-cloudflare-ranges + db-backup self-tests)

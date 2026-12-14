@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- CI: every metric named in a Prometheus rule must be exported by a freshly started backend, and `increase()`/`rate()` targets must be born at zero (#245). `scripts/ci/check-rule-metrics-exported.sh` runs in the `dv-canary` job after seed; `deploy/prometheus/rule-metrics.allowlist` carries the 12 names a fresh backend legitimately lacks (3 node-exporter backup gauges, 2 `_created` series Micrometer never emits, 7 lazily registered counters — each a known dead-alert risk until registered at zero).
+
 ### CI
 - Maven dependencies are now seeded once per pom hash by a `maven-deps` job (`scripts/ci/mvn-seed-cache.sh`: go-offline + resolve-plugins for backend incl. `pgaudit-tests`, packaging + build-info, surefire provider, and `e2e/gatling -Pperf`), saved only on success, and every Maven job restores that exact key with `fail-on-cache-miss` — no job asks Maven Central in the hot path (#227). Replaces setup-java's shared `cache: maven`, whose key was seeded by whichever job finished first (a `mvn test` job that never fetched `maven-jar-plugin`), leaving every packaging job to hit Central and its HTTP 429 consumption limit — the cause of eight CI failures 2026-11-29 → 2026-12-13.
 - `mvn-retry.sh` backs off 60 s → 120 s (Central asks consumers not to retry harder) and drops the resolver's cached-failure markers between attempts.

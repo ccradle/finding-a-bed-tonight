@@ -1,0 +1,44 @@
+# rule-metrics.allowlist — metrics named in deploy/prometheus/*.rules.yml that a
+# freshly started backend legitimately does NOT export (#245 dead-alert guard,
+# scripts/ci/check-rule-metrics-exported.sh).
+#
+# One name per line, each with a `# why` that cites where the series comes from.
+# The guard FAILS if a name listed here IS exported (stale entry — prune it), and
+# WARNS when a name here is the target of `increase()`/`rate()` ... `> 0`: that
+# alert cannot fire until the counter is registered at 0 in a constructor
+# (feedback_counter_born_at_one_increase_zero, AuthThrottleCounterPrometheusNameTest).
+#
+# Every "lazily registered" entry below is therefore a known dead-alert risk, not
+# a settled state. The fix is the 0b05e77 pattern (register in the constructor,
+# pin the `X 0.0` sample in a test), after which the entry must be removed.
+#
+# First real run: 2026-12-14 against the local dev backend (lite,dev profiles).
+
+# --- node-exporter textfile collector, not the backend -------------------------
+# Written by scripts/ops/db-backup.sh to the textfile dir the `node-exporter`
+# compose service exposes (#244). Never in the backend scrape by design;
+# FabtBackupExporterDown uses absent() on purpose.
+fabt_backup_last_run_success                    # scripts/ops/db-backup.sh:60 (node-exporter textfile)
+fabt_backup_last_success_timestamp_seconds      # scripts/ops/db-backup.sh:56 (node-exporter textfile)
+fabt_backup_kek_generation                      # scripts/ops/db-backup.sh:69 (node-exporter textfile)
+
+# --- `_created` series: Micrometer does not emit them ---------------------------
+# PrometheusMeterRegistry (micrometer-registry-prometheus) emits no `_created`
+# samples in either the text or the OpenMetrics exposition (verified 2026-12-14:
+# zero fabt_*_created lines with Accept: application/openmetrics-text). Both
+# "Stalled" rules therefore can never fire and need a redesign (e.g. a gauge of
+# the last-run epoch set by the job) — tracked as a #245 follow-up.
+fabt_audit_chain_verify_runs_count_total_created        # FabtAuditChainVerifierStalled; counter is fabt.audit.chain_verify.runs.count (AuditChainVerifierJobConfig.java:228) — no _created sample exists
+fabt_audit_anchor_tenants_anchored_count_total_created  # FabtAuditAnchorStalled; counter is fabt.audit.anchor.tenants_anchored.count (AuditChainAnchorJobConfig.java:166) — no _created sample exists
+
+# --- lazily registered counters (first appear on the event they count) ---------
+# Each is built with Counter.builder(...).register(registry).increment() inside
+# the code path it measures, so a fresh backend exports nothing and the first
+# sample is 1 — increase()/rate() > 0 over it is 0 forever. Guard WARNs on these.
+fabt_audit_chain_verify_drift_count_total       # AuditChainVerifierJobConfig.java:202, inside the verifier tasklet per tenant
+fabt_audit_chain_verify_error_count_total       # AuditChainVerifierJobConfig.java:218, inside the verifier tasklet catch block
+fabt_audit_anchor_upload_count_total            # AuditChainAnchorJobConfig.java:144/155, inside the anchor tasklet per tenant
+fabt_audit_system_insert_count_total            # AuditEventService.java:134, SYSTEM-tenant fallback path only
+fabt_audit_rls_rejected_count_total             # AuditEventService.java:164, RLS-rejection catch path only
+fabt_audit_detached_failed_count_total          # DetachedAuditPersister.java:130, detached-persist failure path only
+fabt_platform_action_without_justification_total  # PlatformAdminLogger.java:489 emitWithoutJustificationMetric, defense-in-depth path only

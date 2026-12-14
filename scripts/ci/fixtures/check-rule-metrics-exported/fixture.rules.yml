@@ -1,0 +1,43 @@
+# Fixture for scripts/ci/check-rule-metrics-exported.test.sh — not loaded by Prometheus.
+groups:
+  - name: fabt_fixture_group
+    rules:
+      # exact match: sample line `fabt_fx_exact_total{...} 0.0` in the scrape
+      - alert: FxExact
+        expr: |
+          sum(rate(fabt_fx_exact_total{env="prod"}[5m])) * 60 > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: fabt_fx_only_in_annotation must NOT be extracted
+      # suffix family: rule names _bucket, scrape has `# TYPE fabt_fx_timer_seconds histogram`
+      - alert: FxSuffixFamily
+        expr: histogram_quantile(0.95, sum by (le) (rate(fabt_fx_timer_seconds_bucket[5m]))) > 2
+        labels:
+          severity: warning
+      # allowlisted and absent: OK
+      - alert: FxAllowlistedAbsent
+        expr: absent(fabt_fx_event_only_total{env="prod"})
+        labels:
+          severity: warning
+      # allowlisted but present: FAIL (stale allowlist)
+      - alert: FxAllowlistedPresent
+        expr: fabt_fx_stale_gauge == 0
+        labels:
+          severity: critical
+      # increase() > 0 over an absent, non-allowlisted metric: FAIL twice (missing + born-at-zero)
+      - alert: FxBornAtOne
+        # a PromQL comment inside the block # fabt_fx_in_comment must not count
+        expr: |
+          sum by (tenant) (
+            increase(fabt_fx_lazy_total{env="prod"}[1h])
+          ) > 0
+        for: 0m
+        labels:
+          severity: critical
+      # increase() with a non-zero threshold over an absent allowlisted metric: existence OK, no born-at-zero check
+      - alert: FxThresholdNotZero
+        expr: sum(increase(fabt_fx_event_only_total[15m])) > 20
+        labels:
+          severity: warning
