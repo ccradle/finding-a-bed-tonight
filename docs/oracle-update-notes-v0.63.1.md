@@ -105,16 +105,16 @@ env | grep -cE '^(FABT_|POSTGRES_|SPRING_)'                                     
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal green on the merged tree** — `logs/rehearsal-pr276-run2-20261214T1733Z.log` PASS (Step 8.18: 19/20 repeats served, identical 401s). Run 1 failed on the harness matcher only (pitfall 7).
-- [ ] **Local test matrix green** — backend full suite 1693/0 (`logs/pr252-fix-full-backend.log`); `KidRegistryServiceNegativeCacheTest` 7/7; `JwtServiceV1IntegrationTest` 9/9; `TenantKeyRotationServiceIntegrationTest` 13/13; `FamilyCArchitectureTest` 6/6.
-- [ ] **#276 merged; CI green on main (251e905)**; release PR (pom + CHANGELOG + this runbook) green and merged.
-- [ ] **pom is 0.63.1**; **CHANGELOG `[v0.63.1]`** heading carries the ship date.
-- [ ] **Re-login notice** (operator waiver as for v0.60.0–v0.63.0).
-- [ ] **Git tag + GitHub release** — notes lead with "Negative cache for unknown JWT kids; one forced re-login; no schema change".
-- [ ] **VM: no env/compose edit** — `grep -nE "^\s*FABT_[A-Z_]*= " ~/fabt-secrets/.env.prod` → EMPTY.
-- [ ] **VM: pg_dump** — no schema change, but taken anyway (cheap; the v0.63.0 deviation is not repeated): `docker exec finding-a-bed-tonight-postgres-1 pg_dump -U fabt -d fabt -Fc > ~/fabt-backups/fabt-pre-v0.63.1-$(date -u +%Y%m%d-%H%M%S).dump`.
-- [ ] **VM: before-values** — bundle hash; errors (24 h); active alerts (expect 0); HELD count.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Rehearsal green on the merged tree** — `logs/rehearsal-pr276-run2-20261214T1733Z.log` PASS (Step 8.18: 19/20 repeats served, identical 401s). Run 1 failed on the harness matcher only (pitfall 7).
+- [x] **Local test matrix green** — backend full suite 1693/0 (`logs/pr252-fix-full-backend.log`); `KidRegistryServiceNegativeCacheTest` 7/7; `JwtServiceV1IntegrationTest` 9/9; `TenantKeyRotationServiceIntegrationTest` 13/13; `FamilyCArchitectureTest` 6/6.
+- [x] **#276 merged; CI green on main (251e905)**; release PR (pom + CHANGELOG + this runbook) green and merged.
+- [x] **pom is 0.63.1**; **CHANGELOG `[v0.63.1]`** heading carries the ship date.
+- [x] **Re-login notice** (operator waiver as for v0.60.0–v0.63.0).
+- [x] **Git tag + GitHub release** — notes lead with "Negative cache for unknown JWT kids; one forced re-login; no schema change".
+- [x] **VM: no env/compose edit** — `grep -nE "^\s*FABT_[A-Z_]*= " ~/fabt-secrets/.env.prod` → EMPTY.
+- [x] **VM: pg_dump** — no schema change, but taken anyway (cheap; the v0.63.0 deviation is not repeated): `docker exec finding-a-bed-tonight-postgres-1 pg_dump -U fabt -d fabt -Fc > ~/fabt-backups/fabt-pre-v0.63.1-$(date -u +%Y%m%d-%H%M%S).dump`.
+- [x] **VM: before-values** — bundle hash; errors (24 h); active alerts (expect 0); HELD count.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -220,18 +220,35 @@ curl -s "http://localhost:9093/api/v2/alerts?active=true&silenced=false" | jq -r
 
 ## 8. Post-Deploy Housekeeping
 
-- [ ] `project_live_deployment_status.md` — v0.63.1; backend image id; bundle unchanged; HWM 102; 29 rules.
-- [ ] CHANGELOG `[v0.63.1]` ship date (already on the release branch).
-- [ ] Comment on **#232** with §6.3 numbers (already closed).
-- [ ] Execution record below.
+- [x] `project_live_deployment_status.md` — v0.63.1; backend image id; bundle unchanged; HWM 102; 29 rules.
+- [x] CHANGELOG `[v0.63.1]` ship date (already on the release branch).
+- [x] Comment on **#232** with §6.3 numbers (already closed).
+- [x] Execution record below.
 - [ ] Tree-shake image tags ≥24 h after — keep `v0.63.1`, `v0.63.0-lastgood`; prune `v0.62.0-lastgood` (#209).
-- [ ] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
+- [x] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
 
 ---
 
 ## Execution record
 
-_(filled at deploy time)_
+**2026-12-14 — v0.63.1 — executed from the operator laptop (scripted SSH), 23:42Z–23:44Z; smoke 23:47Z.**
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| §4 pg_dump | 23:14:49 | `~/fabt-backups/fabt-pre-v0.63.1-20261214-231449.dump` (3.56 MB) — taken this time |
+| §4 before-values | 23:14 | bundle `index-a1fIbOu8.js`; errors 24 h 0; alerts 0; HELD 0; env edits 0 |
+| §5.1 preserve last-good | 23:42:57 | `fabt-backend:v0.63.0-lastgood` |
+| §5.2 checkout `v0.63.1` | 23:42 | exact-match |
+| §5.3 window | 23:42 | migrations empty; frontend/prom/docker empty; java diff = `KidRegistryService.java` only |
+| §5.4 build | 23:42:57–23:43:20 | JAR `finding-a-bed-tonight-0.63.1.jar` asserted before build; backend `26f766c51c8a` |
+| §5.5 recreate backend (full chain, exported vars = 0) | 23:43:20 | one forced tenant re-login |
+| §5.6 readiness | 23:43:39 | UP after 7×3 s (~19 s); Flyway "Schema public is up to date. No migration necessary."; HWM 102 |
+| §6.1 | 23:43 | `{"version":"0.63"}`; build 0.63.1; bundle unchanged; four `cache_gets_total{…fabt.security.kid…}` series at 0.0; alerts 0; errors 0 |
+| §6.2 smoke | 23:47 | 18/18 first attempt, 2.3 min (`logs/post-deploy-smoke-v0.63.1.log`) |
+| §6.3 forged-kid probe | 23:45 | 20 × 401 via Cloudflare + nginx; VM counters: resolution miss 20, unknown miss 1 / hit 19 |
+| §6.4 first-hour watch | 00:44 | scheduled |
+
+**Deviations.** None. The release merge's E2E run failed once on the DV canary (Central 404 for `surefire-junit-platform:3.5.2`, a cache-seed gap now fixed in PR #278); the re-run was green and all three workflows concluded green before the tag.
 
 ## Related changes
 
