@@ -1,0 +1,4 @@
+# Fixture allowlist for check-rule-metrics-exported.test.sh
+fabt_fx_event_only_total   # only appears after an event — absent in the fixture scrape: OK
+fabt_fx_stale_gauge        # IS present in the fixture scrape: the guard must flag this entry as stale
+fabt_fx_unreferenced_total # no rule names it: warning only, not a failure
