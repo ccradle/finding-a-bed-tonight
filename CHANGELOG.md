@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Dark mode: text-tint tokens used as fills in 24 components → `*-mid` fill tokens; contrast test pins every token pair (#229). Sweep covered `color.{success,error,warning}` + white text on buttons (2.37–2.39:1 dark, warning 1.68:1), `color.errorMid`/`successMid`/`successBright`/`primary` used as *text* on page surfaces (2.28–3.57:1), the surge banner gradient whose `--color-error` end stop went pastel in dark mode, and the skip-link (`headerText` on `primary` 4.06:1). `frontend/src/theme/contrast.test.ts` parses `global.css` and asserts AA for 29 (fg, bg) pairs in both schemes.
 ### Added
 - CI: every metric named in a Prometheus rule must be exported by a freshly started backend, and `increase()`/`rate()` targets must be born at zero (#245). `scripts/ci/check-rule-metrics-exported.sh` runs in the `dv-canary` job after seed; `deploy/prometheus/rule-metrics.allowlist` carries the 14 names a fresh backend legitimately lacks (3 node-exporter backup gauges, 2 `_created` series Micrometer never emits, 9 lazily registered counters — each a known dead-alert risk until registered at zero; the first CI run on a cold backend found two of them that a warm local backend hides).
 ### Fixed

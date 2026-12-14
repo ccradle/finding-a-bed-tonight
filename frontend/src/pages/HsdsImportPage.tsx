@@ -185,7 +185,7 @@ export function HsdsImportPage() {
               <p style={{ fontSize: text.sm, color: color.textMuted, margin: 0 }}><FormattedMessage id="import.created" /></p>
             </div>
             <div>
-              <p style={{ fontSize: text['2xl'], fontWeight: weight.bold, color: color.warningMid, margin: 0 }}>
+              <p style={{ fontSize: text['2xl'], fontWeight: weight.bold, color: color.warning, margin: 0 }}>
                 {result.updated}
               </p>
               <p style={{ fontSize: text.sm, color: color.textMuted, margin: 0 }}><FormattedMessage id="import.updated" /></p>

@@ -323,7 +323,7 @@ function SheltersTab() {
                 style={{
                   padding: '10px 20px', borderRadius: 8, fontSize: text.base,
                   fontWeight: weight.bold, cursor: deactSubmitting ? 'not-allowed' : 'pointer',
-                  minHeight: 44, backgroundColor: color.error, color: color.textInverse,
+                  minHeight: 44, backgroundColor: color.errorMid, color: color.textInverse,
                   border: 'none', opacity: deactSubmitting ? 0.6 : 1,
                 }}
               >
@@ -392,7 +392,7 @@ function SheltersTab() {
                 style={{
                   padding: '10px 20px', borderRadius: 8, fontSize: text.base,
                   fontWeight: weight.bold, cursor: reactSubmitting ? 'not-allowed' : 'pointer',
-                  minHeight: 44, backgroundColor: color.success, color: color.textInverse,
+                  minHeight: 44, backgroundColor: color.successMid, color: color.textInverse,
                   border: 'none', opacity: reactSubmitting ? 0.6 : 1,
                 }}
               >

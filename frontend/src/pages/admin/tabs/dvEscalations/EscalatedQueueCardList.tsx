@@ -77,7 +77,7 @@ export function EscalatedQueueCardList({
               <div style={{
                 fontSize: text.sm,
                 fontWeight: weight.bold,
-                color: isExpired ? color.errorMid : (isUrgent ? color.errorMid : color.text),
+                color: isExpired ? color.error : (isUrgent ? color.error : color.text),
                 whiteSpace: 'nowrap',
               }}>
                 {isExpired ? (

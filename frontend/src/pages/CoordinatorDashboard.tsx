@@ -754,7 +754,7 @@ export function CoordinatorDashboard() {
                 style={{
                   padding: '10px 16px', minHeight: 44, borderRadius: 8,
                   border: `1px solid ${color.errorMid}`, backgroundColor: color.bg,
-                  color: color.errorMid, fontSize: text.sm, fontWeight: weight.semibold,
+                  color: color.error, fontSize: text.sm, fontWeight: weight.semibold,
                   cursor: 'pointer',
                 }}
               >

@@ -364,7 +364,7 @@ export function EscalatedReferralDetailModal({
               data-testid="dv-escalation-detail-error"
               style={{
                 padding: 10, marginBottom: 12,
-                backgroundColor: color.errorBg, color: color.errorMid,
+                backgroundColor: color.errorBg, color: color.error,
                 border: `1px solid ${color.errorBorder}`, borderRadius: 6,
                 fontSize: text.sm,
               }}
@@ -410,7 +410,7 @@ export function EscalatedReferralDetailModal({
                   data-testid="dv-escalation-confirm-approve-submit"
                   style={{
                     ...primaryBtnStyle,
-                    backgroundColor: color.success,
+                    backgroundColor: color.successMid,
                     opacity: submitting ? 0.5 : 1,
                   }}
                 >

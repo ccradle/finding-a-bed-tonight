@@ -256,7 +256,7 @@ function ApiKeysTab() {
                             aria-label={intl.formatMessage({ id: 'apiKey.revokeLabel' }, { label: k.label })}
                             style={{
                               padding: '6px 12px', borderRadius: 6, border: `1px solid ${color.errorBorder}`,
-                              backgroundColor: color.errorBg, color: color.errorMid, fontSize: text.xs,
+                              backgroundColor: color.errorBg, color: color.error, fontSize: text.xs,
                               fontWeight: weight.semibold, cursor: 'pointer', minHeight: 36,
                             }}
                           >
@@ -369,7 +369,7 @@ function ApiKeysTab() {
                 onClick={() => handleRotate(confirmRotate.id)}
                 style={{
                   padding: '10px 20px', borderRadius: 8, border: 'none',
-                  backgroundColor: color.warning, color: color.textInverse, cursor: 'pointer',
+                  backgroundColor: color.warningMid, color: color.warningMidText, cursor: 'pointer',
                   fontSize: text.base, fontWeight: weight.semibold, minHeight: 44,
                 }}
               >

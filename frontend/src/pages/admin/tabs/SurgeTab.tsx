@@ -138,7 +138,7 @@ function SurgeTab() {
       {activeSurge && (
         <div style={{
           padding: 20, borderRadius: 14, marginBottom: 20,
-          background: `linear-gradient(135deg, ${color.errorMid} 0%, ${color.error} 100%)`, color: color.textInverse,
+          background: `linear-gradient(135deg, transparent 0%, rgba(0,0,0,0.25) 100%), ${color.errorMid}`, color: color.textInverse,
         }}>
           <div style={{ fontSize: text.base, fontWeight: weight.extrabold, letterSpacing: '0.06em', marginBottom: 6 }}>
             <FormattedMessage id="surge.banner" />

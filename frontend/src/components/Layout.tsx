@@ -260,7 +260,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
           Object.assign(e.currentTarget.style, {
             position: 'fixed', top: '8px', left: '8px', width: 'auto', height: 'auto',
             clip: 'auto', whiteSpace: 'normal', overflow: 'visible', margin: 0,
-            padding: '12px 20px', backgroundColor: color.primary, color: color.headerText,
+            padding: '12px 20px', backgroundColor: color.primary, color: color.textInverse,
             borderRadius: '8px', zIndex: '9999', fontSize: text.base, fontWeight: weight.bold,
           });
         }}

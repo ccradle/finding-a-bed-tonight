@@ -24,9 +24,9 @@ interface TestResult {
 }
 
 const STATUS_COLORS: Record<SubscriptionStatus, { bg: string; text: string }> = {
-  ACTIVE: { bg: color.successBg, text: color.successBright },
+  ACTIVE: { bg: color.successBg, text: color.success },
   PAUSED: { bg: color.warningBg, text: color.warning },
-  FAILING: { bg: color.errorBg, text: color.errorMid },
+  FAILING: { bg: color.errorBg, text: color.error },
   DEACTIVATED: { bg: color.errorBg, text: color.error },
   CANCELLED: { bg: color.bgSecondary, text: color.textMuted },
 };
@@ -242,7 +242,7 @@ function SubscriptionsTab() {
                     <td style={tdStyle(i)}>
                       <SubStatusBadge status={s.status} />
                       {s.consecutiveFailures > 0 && (
-                        <div style={{ fontSize: text.xs, color: color.errorMid, marginTop: 4 }}>
+                        <div style={{ fontSize: text.xs, color: color.error, marginTop: 4 }}>
                           {s.consecutiveFailures} <FormattedMessage id="subscription.failures" />
                         </div>
                       )}
@@ -266,7 +266,7 @@ function SubscriptionsTab() {
                             )}
                             style={{
                               padding: '6px 12px', borderRadius: 6, border: `1px solid ${color.borderMedium}`,
-                              backgroundColor: color.bg, color: s.status === 'ACTIVE' ? color.warning : color.successBright,
+                              backgroundColor: color.bg, color: s.status === 'ACTIVE' ? color.warning : color.success,
                               fontSize: text.xs, fontWeight: weight.semibold, cursor: 'pointer', minHeight: 36,
                               opacity: togglingId === s.id ? 0.6 : 1,
                             }}
@@ -315,7 +315,7 @@ function SubscriptionsTab() {
                             aria-label={intl.formatMessage({ id: 'subscription.deleteLabel' }, { eventType: s.eventType })}
                             style={{
                               padding: '6px 12px', borderRadius: 6, border: `1px solid ${color.errorBorder}`,
-                              backgroundColor: color.errorBg, color: color.errorMid, fontSize: text.xs,
+                              backgroundColor: color.errorBg, color: color.error, fontSize: text.xs,
                               fontWeight: weight.semibold, cursor: 'pointer', minHeight: 36,
                             }}
                           >
@@ -367,7 +367,7 @@ function SubscriptionsTab() {
                                     <span style={{
                                       padding: '2px 6px', borderRadius: 4, fontWeight: weight.bold,
                                       backgroundColor: d.statusCode && d.statusCode < 300 ? color.successBg : color.errorBg,
-                                      color: d.statusCode && d.statusCode < 300 ? color.successBright : color.errorMid,
+                                      color: d.statusCode && d.statusCode < 300 ? color.success : color.error,
                                     }}>
                                       {d.statusCode ?? '—'}
                                     </span>

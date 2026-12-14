@@ -240,7 +240,7 @@ export function SurgeTemperatureSettings() {
             marginTop: 12,
             fontSize: text.sm,
             fontWeight: weight.semibold,
-            color: color.successBright,
+            color: color.success,
           }}
         >
           <FormattedMessage id="admin.observability.saved" />

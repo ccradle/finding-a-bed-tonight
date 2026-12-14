@@ -535,7 +535,7 @@ export function LoginPage() {
             <FormattedMessage id="login.contactEmail.prefix" />{' '}
             <a
               href={`mailto:${contactEmail}`}
-              style={{ color: color.primary, textDecoration: 'underline' }}
+              style={{ color: color.primaryText, textDecoration: 'underline' }}
             >
               {contactEmail}
             </a>

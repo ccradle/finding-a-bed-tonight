@@ -295,7 +295,7 @@ function OAuth2ProvidersTab() {
                         borderRadius: 6, background: color.bg, cursor: 'pointer' }}>Edit</button>
                     <button onClick={() => setDeleteConfirm(p.id)}
                       style={{ padding: '4px 10px', fontSize: text.xs, border: `1px solid ${color.errorBorder}`,
-                        borderRadius: 6, background: color.bg, color: color.errorMid, cursor: 'pointer' }}>Delete</button>
+                        borderRadius: 6, background: color.bg, color: color.error, cursor: 'pointer' }}>Delete</button>
                   </td>
                 </tr>
               ))}
