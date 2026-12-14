@@ -8,10 +8,16 @@ import java.util.UUID;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Owns the {@code tenant_key_material} + {@code kid_to_tenant_key} write
@@ -71,33 +77,71 @@ public class KidRegistryService {
      * <p>1-hour TTL because (kid → tenant) is immutable: once a kid is
      * registered, it never re-points. Cache eviction only on tenant
      * hard-delete (Phase F crypto-shred).
+     *
+     * <p>{@code .recordStats()} is REQUIRED for {@link CaffeineCacheMetrics}
+     * to emit non-zero hit/miss counters (see {@code EscalationPolicyService}).
+     * Exported as {@code cache.gets{cache="fabt.security.kid.resolution",result=...}}.
      */
     @TenantUnscopedCache("kid is a globally-unique opaque UUID assigned once at kid_to_tenant_key insert; resolution (kid → tenant, generation) is immutable by design; JWT validate path reads this cache BEFORE TenantContext is bound — cache-site tenant-scoping is impossible at this stage")
     private final Cache<UUID, KidResolution> kidToResolutionCache = Caffeine.newBuilder()
             .maximumSize(100_000)
             .expireAfterWrite(Duration.ofHours(1))
+            .recordStats()
             .build();
 
     /**
      * Short-lived negative cache for {@link #resolveKid} (#232). A forged
-     * bearer token with a well-formed but unknown kid used to cost one
-     * kid_to_tenant_key SELECT per request before the signature check
-     * failed. Repeats of the same unknown kid now stop here.
+     * bearer token with a well-formed but unknown kid costs one
+     * {@code kid_to_tenant_key} SELECT before the signature check fails.
+     * Repeats of the <em>same</em> unknown kid inside the TTL are answered
+     * from memory instead.
      *
-     * <p>TTL is kept to seconds so a kid that gets registered after a miss
-     * is honoured quickly. In practice that shouldn't happen (kids are
-     * random UUIDs nobody can present before they exist), but the short TTL
-     * plus the eviction in {@link #findOrCreateActiveKidWithGeneration} and
-     * {@link #invalidateKidResolution} keep it safe if it ever does.
+     * <p><b>Scope, stated plainly.</b> This removes the SELECT for a repeated
+     * forged kid. It does nothing for a flood of <em>distinct</em> random
+     * kids — each still costs one SELECT plus one cache write — and that
+     * case stays bounded only by the edge limits ({@code api_addr} /
+     * {@code api_global} nginx zones, edge-identity design D7). It also does
+     * not avoid the pool checkout taken by {@code @Transactional} on
+     * {@link #resolveKid}; see #275 for that follow-up.
+     *
+     * <p>10 s {@code expireAfterWrite} (not after-access, so an attacker
+     * cannot keep a stale negative entry alive by touching it). A kid can
+     * only be presented after its {@code kid_to_tenant_key} row is
+     * committed, so no validator can observe a kid before it exists and the
+     * negative entry can only ever be stale for a hand-inserted row (tests,
+     * recovery) — bounded by the TTL plus the explicit evictions in
+     * {@link #findOrCreateActiveKidWithGeneration} (after commit) and
+     * {@link #invalidateKidResolution}.
+     *
+     * <p>Exported as {@code cache.gets{cache="fabt.security.kid.unknown",result="hit|miss"}};
+     * a rising {@code hit} count under a forged-token flood is the proof the
+     * cache is doing its job.
      */
     @TenantUnscopedCache("key is an unregistered kid (globally-unique opaque UUID) and the value is only a marker that it was not found; nothing tenant-specific is stored; read on the JWT validate path before TenantContext is bound")
-    private final Cache<UUID, Boolean> unknownKidCache = Caffeine.newBuilder()
-            .maximumSize(10_000)
-            .expireAfterWrite(Duration.ofSeconds(10))
-            .build();
+    private final Cache<UUID, Boolean> unknownKidCache;
 
-    public KidRegistryService(JdbcTemplate jdbc) {
+    /** Visible for the Ticker-driven TTL test. */
+    static final Duration UNKNOWN_KID_TTL = Duration.ofSeconds(10);
+
+    @Autowired
+    public KidRegistryService(JdbcTemplate jdbc, MeterRegistry meterRegistry) {
+        this(jdbc, meterRegistry, Ticker.systemTicker());
+    }
+
+    /**
+     * Package-private: lets {@code KidRegistryServiceNegativeCacheTest} drive
+     * the negative cache's clock instead of sleeping through the TTL.
+     */
+    KidRegistryService(JdbcTemplate jdbc, MeterRegistry meterRegistry, Ticker ticker) {
         this.jdbc = jdbc;
+        this.unknownKidCache = Caffeine.newBuilder()
+                .maximumSize(10_000)
+                .expireAfterWrite(UNKNOWN_KID_TTL)
+                .ticker(ticker)
+                .recordStats()
+                .build();
+        CaffeineCacheMetrics.monitor(meterRegistry, kidToResolutionCache, "fabt.security.kid.resolution");
+        CaffeineCacheMetrics.monitor(meterRegistry, unknownKidCache, "fabt.security.kid.unknown");
     }
 
     /**
@@ -134,7 +178,20 @@ public class KidRegistryService {
         UUID kid = findOrCreateKid(tenantId, activeGeneration);
         ActiveKid active = new ActiveKid(kid, activeGeneration);
         tenantToActiveKidCache.put(tenantId, active);
-        unknownKidCache.invalidate(kid);
+        // Clear a negative entry for this kid AFTER the registering transaction
+        // commits (#232 review): evicting inside the tx would let a concurrent
+        // miss re-poison the entry before the row is visible. Outside a tx
+        // (direct call in tests) evict immediately.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    unknownKidCache.invalidate(kid);
+                }
+            });
+        } else {
+            unknownKidCache.invalidate(kid);
+        }
         return active;
     }
 
@@ -177,7 +234,9 @@ public class KidRegistryService {
         } catch (EmptyResultDataAccessException notFound) {
             // Caller (decryptForTenant) translates to
             // CrossTenantCiphertextException with sentinel actualTenantId
-            // per C-A3-1. Remember the miss briefly so repeats skip the DB (#232).
+            // per C-A3-1. Remember the miss briefly so repeats of THIS kid
+            // skip the SELECT (#232). The message below must stay identical
+            // to the negative-hit message above: no cached-vs-uncached oracle.
             unknownKidCache.put(kid, Boolean.TRUE);
             throw new NoSuchElementException("kid not registered: " + kid);
         }

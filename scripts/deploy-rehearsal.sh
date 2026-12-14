@@ -1490,6 +1490,37 @@ fi
 
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 8.18: forged-kid negative cache probe (#232) ──
+# A bearer token whose header kid is a random UUID must be refused with an identical 401 every
+# time, and after the first miss the repeats must be served by KidRegistryService's negative
+# cache (cache_gets_total{cache="fabt.security.kid.unknown",result="hit"} rises). Runs before
+# 8.17/8.13 so the stack is still at the generation the env file holds.
+log "=== Step 8.18: forged-kid negative cache probe (#232) ==="
+FK_TOKEN="$("$AUTH_PY" -c 'import base64,json,uuid
+e=lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+h=e(json.dumps({"alg":"HS256","typ":"JWT","kid":str(uuid.uuid4())}).encode())
+p=e(json.dumps({"sub":"00000000-0000-0000-0000-000000000000","tenantId":"00000000-0000-0000-0000-000000000000","type":"access","exp":4102444800}).encode())
+print(h+"."+p+"."+e(b"\x00"*32))')"
+FK_HITS0="$(auth_metric 'cache_gets_total{cache="fabt.security.kid.unknown",result="hit"')"
+FK_CODES=""; FK_BODIES=""
+for _ in $(seq 1 20); do
+    out="$(curl -s -w '|%{http_code}' "$NGX/api/v1/shelters" -H "Authorization: Bearer $FK_TOKEN" -H 'X-Real-IP: 203.0.113.77')"
+    FK_CODES="$FK_CODES ${out##*|}"; FK_BODIES="$FK_BODIES $(printf '%s' "${out%|*}" | sha256sum | cut -c1-12)"
+done
+if [[ "$(echo "$FK_CODES" | tr ' ' '\n' | grep -c '^401$')" -eq 20 && "$(echo "$FK_BODIES" | tr ' ' '\n' | grep -v '^$' | sort -u | wc -l)" -eq 1 ]]; then
+    ok "  20 forged-kid requests: all 401 with one identical body (no cached-vs-uncached oracle)"
+else
+    fail "FORGED_KID_401" "codes [$FK_CODES] bodies-distinct=$(echo "$FK_BODIES" | tr ' ' '\n' | grep -v '^$' | sort -u | wc -l)"
+fi
+FK_HITS1="$(auth_metric 'cache_gets_total{cache="fabt.security.kid.unknown",result="hit"')"
+if [[ $((FK_HITS1 - FK_HITS0)) -ge 19 ]]; then
+    ok "  negative cache served $((FK_HITS1 - FK_HITS0)) repeats (>= 19 of 20; the SELECT ran once)"
+else
+    fail "FORGED_KID_CACHE" "fabt.security.kid.unknown hit delta $((FK_HITS1 - FK_HITS0)) < 19 — repeats are still reaching kid_to_tenant_key (or the cache is not bound to Micrometer)"
+fi
+
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
 # Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI

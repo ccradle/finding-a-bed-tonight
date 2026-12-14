@@ -174,6 +174,30 @@ class JwtServiceV1IntegrationTest extends BaseIntegrationTest {
                 "unknown-kid path uses sentinel actualTenantId per C-A3-1 pattern");
     }
 
+    @Test
+    @DisplayName("#232 — a repeated unknown kid is rejected identically whether or not the negative cache answered")
+    void unknownKidRepeatIsIndistinguishable() throws Exception {
+        // First probe misses both caches and hits kid_to_tenant_key; the second
+        // is served by the negative cache. The caller-visible outcome must be
+        // byte-identical (exception type, kid, sentinel tenant, message) so the
+        // cache does not become a "have I seen this kid before" oracle.
+        UUID forgedKid = UUID.randomUUID();
+        Map<String, String> header = Map.of("alg", "HS256", "typ", "JWT", "kid", forgedKid.toString());
+        String headerB64 = b64(objectMapper.writeValueAsString(header));
+        String payloadB64 = b64(objectMapper.writeValueAsString(baseClaims()));
+        String signingInput = headerB64 + "." + payloadB64;
+        byte[] sig = hmac(new SecretKeySpec(new byte[32], "HmacSHA256"), signingInput.getBytes(StandardCharsets.UTF_8));
+        String token = signingInput + "." + b64(sig);
+
+        CrossTenantJwtException first = assertThrows(CrossTenantJwtException.class, () -> jwtService.validateToken(token));
+        CrossTenantJwtException second = assertThrows(CrossTenantJwtException.class, () -> jwtService.validateToken(token));
+
+        assertEquals(first.getKid(), second.getKid());
+        assertEquals(first.getActualTenantId(), second.getActualTenantId());
+        assertEquals(first.getMessage(), second.getMessage(), "negative-cache hit must not change the message");
+        assertEquals(UUID.fromString("00000000-0000-0000-0000-000000000000"), second.getActualTenantId());
+    }
+
     // ------------------------------------------------------------------
     // T3 — revoked-kid rejection
     // ------------------------------------------------------------------

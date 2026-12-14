@@ -7,24 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Fixed
-- Dark mode: text-tint tokens used as fills in 24 components → `*-mid` fill tokens; contrast test pins every token pair (#229). Sweep covered `color.{success,error,warning}` + white text on buttons (2.37–2.39:1 dark, warning 1.68:1), `color.errorMid`/`successMid`/`successBright`/`primary` used as *text* on page surfaces (2.28–3.57:1), the surge banner gradient whose `--color-error` end stop went pastel in dark mode, and the skip-link (`headerText` on `primary` 4.06:1). `frontend/src/theme/contrast.test.ts` parses `global.css` and asserts AA for 29 (fg, bg) pairs in both schemes.
-- Directions link uses the shelter's street address when present; coordinates only as fallback (#63). Centralised in `frontend/src/utils/directionsUrl.ts`; DV shelters never get a directions link, and the backend already nulls both address and coordinates when redacting a DV location.
-
-### Added
-- CI: every metric named in a Prometheus rule must be exported by a freshly started backend, and `increase()`/`rate()` targets must be born at zero (#245). `scripts/ci/check-rule-metrics-exported.sh` runs in the `dv-canary` job after seed; `deploy/prometheus/rule-metrics.allowlist` carries the 14 names a fresh backend legitimately lacks (3 node-exporter backup gauges, 2 `_created` series Micrometer never emits, 9 lazily registered counters — each a known dead-alert risk until registered at zero; the first CI run on a cold backend found two of them that a warm local backend hides).
-
-### CI
-- Maven dependencies are now seeded once per pom hash by a `maven-deps` job (`scripts/ci/mvn-seed-cache.sh`: go-offline + resolve-plugins for backend incl. `pgaudit-tests`, packaging + build-info, surefire provider, and `e2e/gatling -Pperf`), saved only on success, and every Maven job restores that exact key with `fail-on-cache-miss` — no job asks Maven Central in the hot path (#227). Replaces setup-java's shared `cache: maven`, whose key was seeded by whichever job finished first (a `mvn test` job that never fetched `maven-jar-plugin`), leaving every packaging job to hit Central and its HTTP 429 consumption limit — the cause of eight CI failures 2026-11-29 → 2026-12-13.
-- `mvn-retry.sh` backs off 60 s → 120 s (Central asks consumers not to retry harder) and drops the resolver's cached-failure markers between attempts.
-
-### Changed
-- CI: Playwright E2E runs through the nginx proxy image (security headers, cache headers, SSE buffering now covered on every PR) (#227). The job builds `infra/docker/Dockerfile.frontend` — the same image prod and `dev-start.sh --nginx` use — and runs the `nginx` + `platform` projects against `http://localhost:8081` instead of starting Vite on :5173; the `nginx` project now excludes the platform specs so no spec runs twice.
+### Security
+- Unknown JWT `kid`s are remembered for 10 s in `KidRegistryService` (Caffeine, 10 k entries) so a repeated forged bearer token no longer costs a `kid_to_tenant_key` SELECT per request (#232, from PR #252 by an outside contributor). Scope stated plainly: repeats of one forged kid are served from memory; a flood of distinct random kids still costs one SELECT each and stays bounded by the nginx `api_addr`/`api_global` zones. Both kid caches are now bound to Micrometer (`cache.gets{cache="fabt.security.kid.resolution|fabt.security.kid.unknown"}`); the negative entry is evicted after the registering transaction commits; rehearsal Step 8.18 probes 20 forged tokens and asserts identical 401s plus a rising hit counter. Follow-up #275: `resolveKid` still takes a pool connection per call via `@Transactional`.
 
 ## [v0.63.0] — 2026-12-14 — Bed Maintenance: tenant admins see and release bed holds (#101)
 
 ### Added
 - **Bed Maintenance** top-level page for `COC_ADMIN`: every live hold in the tenant (who, when, expires, state), release one hold or all holds for a shelter+population with a required reason. Release cancels the backing reservation and recomputes `beds_on_hold` through the existing path; `beds_on_hold` is never written directly. New endpoints under `/api/v1/admin/bed-holds`; audit `BED_HOLD_FORCE_RELEASED`; notification `bed_hold.released_by_admin` to the hold creator and a summary to coordinators; `V102` adds `reservation.cancelled_by_user_id` + `cancellation_reason`; My Past Holds shows "Released by your CoC admin". Blocked on the demo by DemoGuard with a friendly message.
+- CI: every metric named in a Prometheus rule must be exported by a freshly started backend, and `increase()`/`rate()` targets must be born at zero (#245). `scripts/ci/check-rule-metrics-exported.sh` runs in the `dv-canary` job after seed; `deploy/prometheus/rule-metrics.allowlist` carries the 14 names a fresh backend legitimately lacks (3 node-exporter backup gauges, 2 `_created` series Micrometer never emits, 9 lazily registered counters — each a known dead-alert risk until registered at zero; the first CI run on a cold backend found two of them that a warm local backend hides).
 
 ### Fixed
 - bucket4j login/refresh minute window now uses `refill-speed: interval`. The greedy default refilled one token every 3 s, so 20 failures spread over more than 3 s never exhausted the window; rehearsal Step 8.15 caught it at ~285 ms/attempt (passed on faster runs only). The spec scenario "21st sequential failure within a minute is 429" now holds regardless of pace; pinned in `AuthRateLimitingTest`.
@@ -32,6 +22,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Dark mode: Bed Maintenance release buttons used a fill token as text (2.75:1); My Past Holds population label on a deep-link-highlighted row was 4.48:1. Both now meet WCAG AA (#229 class, caught by the new axe scans).
 - Playwright: flipping `prefers-color-scheme` in place starts CSS colour transitions; axe scans now wait for animations to finish (`bed-maintenance.spec.ts` helper).
 - Karate: `admin-bed-holds.feature` creates its own shelter per scenario instead of sharing seed shelter 2 with other features.
+- Dark mode: text-tint tokens used as fills in 24 components → `*-mid` fill tokens; contrast test pins every token pair (#229). Sweep covered `color.{success,error,warning}` + white text on buttons (2.37–2.39:1 dark, warning 1.68:1), `color.errorMid`/`successMid`/`successBright`/`primary` used as *text* on page surfaces (2.28–3.57:1), the surge banner gradient whose `--color-error` end stop went pastel in dark mode, and the skip-link (`headerText` on `primary` 4.06:1). `frontend/src/theme/contrast.test.ts` parses `global.css` and asserts AA for 29 (fg, bg) pairs in both schemes.
+- Directions link uses the shelter's street address when present; coordinates only as fallback (#63). Centralised in `frontend/src/utils/directionsUrl.ts`; DV shelters never get a directions link, and the backend already nulls both address and coordinates when redacting a DV location.
+
+### CI
+- Maven dependencies are now seeded once per pom hash by a `maven-deps` job (`scripts/ci/mvn-seed-cache.sh`: go-offline + resolve-plugins for backend incl. `pgaudit-tests`, packaging + build-info, surefire provider, and `e2e/gatling -Pperf`), saved only on success, and every Maven job restores that exact key with `fail-on-cache-miss` — no job asks Maven Central in the hot path (#227). Replaces setup-java's shared `cache: maven`, whose key was seeded by whichever job finished first (a `mvn test` job that never fetched `maven-jar-plugin`), leaving every packaging job to hit Central and its HTTP 429 consumption limit — the cause of eight CI failures 2026-11-29 → 2026-12-13.
+- `mvn-retry.sh` backs off 60 s → 120 s (Central asks consumers not to retry harder) and drops the resolver's cached-failure markers between attempts.
+
+### Changed
+- CI: Playwright E2E runs through the nginx proxy image (security headers, cache headers, SSE buffering now covered on every PR) (#227). The job builds `infra/docker/Dockerfile.frontend` — the same image prod and `dev-start.sh --nginx` use — and runs the `nginx` + `platform` projects against `http://localhost:8081` instead of starting Vite on :5173; the `nginx` project now excludes the platform specs so no spec runs twice.
 
 ## [v0.62.0] — 2026-12-13 — Nightly encrypted off-VM database backups + restore drill (#244) + DV toggle first-paint fix
 
