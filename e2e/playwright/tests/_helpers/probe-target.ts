@@ -6,11 +6,13 @@ import { test } from '@playwright/test';
  * across every spec that depends on nginx (:8081), the observability
  * actuator (:9091), or any other infrastructure that isn't always present.
  *
- * CI's `e2e-tests.yml` job starts only Vite + backend + postgres. Specs
- * that need nginx-set headers, SSE buffering behavior, or actuator
- * metrics call this from a `beforeAll` (or inline at the top of an
- * individual test) so they cleanly skip rather than failing 3× with
- * `ECONNREFUSED`.
+ * CI's `e2e-tests.yml` job runs through the production nginx image on
+ * :8081 since #227, so the nginx-dependent specs execute there; the probe
+ * still matters for local runs against bare Vite and for the actuator
+ * (:9091), which no CI job starts. Specs that need nginx-set headers, SSE
+ * buffering behavior, or actuator metrics call this from a `beforeAll`
+ * (or inline at the top of an individual test) so they cleanly skip
+ * rather than failing 3× with `ECONNREFUSED`.
  *
  * The 2500ms timeout is generous on a cold CI runner (where dev-stack
  * containers are still warming up) but bounded so the probe doesn't

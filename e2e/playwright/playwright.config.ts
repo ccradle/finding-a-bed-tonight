@@ -5,6 +5,8 @@ const isCI = !!process.env.CI;
 
 // Nginx project is opt-in: NGINX=1 npx playwright test --project=nginx
 // Default 'npx playwright test' runs chromium (Vite :5173) + platform.
+// CI (e2e-tests.yml, #227) runs `nginx` + `platform` with BASE_URL=http://localhost:8081
+// against the production nginx image; chromium remains the bare-Vite local default.
 const includeNginx = process.env.NGINX === '1';
 
 // Screenshot-capture specs produce documentation images against the nginx
@@ -57,13 +59,17 @@ export default defineConfig({
     },
     // Nginx proxy project — only included when NGINX=1 env var is set
     // Usage: NGINX=1 npx playwright test --project=nginx
+    // Same spec set as chromium (platform specs excluded for the same TOTP
+    // replay-window reason — run them with
+    // BASE_URL=http://localhost:8081 npx playwright test --project=platform --workers=1,
+    // which is what CI does), so the two projects never run a spec twice.
     ...(includeNginx ? [{
       name: 'nginx',
       use: {
         ...devices['Desktop Chrome'],
         baseURL: 'http://localhost:8081',
       },
-      testIgnore: [CAPTURE_SPECS],
+      testIgnore: [CAPTURE_SPECS, ...PLATFORM_SPECS],
     }] : []),
     // Documentation screenshot capture — opt-in only (CAPTURE=1), nginx stack required.
     ...(includeCapture ? [{

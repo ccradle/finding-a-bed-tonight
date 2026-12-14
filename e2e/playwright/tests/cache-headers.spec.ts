@@ -14,9 +14,9 @@ const BASE_URL = process.env.BASE_URL || 'http://localhost:8081';
  * tests (dangerous headers absent).
  *
  * These assertions verify NGINX's response headers — the dev/prod
- * reverse proxy is the system that owns these headers, not Vite. The
- * suite skips when nginx isn't reachable (e.g. CI runs only Vite +
- * backend; run dev-start.sh --nginx locally to exercise this spec).
+ * reverse proxy is the system that owns these headers, not Vite. CI runs
+ * through the nginx image (#227); locally the suite skips when nginx isn't
+ * reachable (run dev-start.sh --nginx to exercise this spec).
  */
 test.describe('Cache Headers (#45)', () => {
 
