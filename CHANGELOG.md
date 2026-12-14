@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Directions link uses the shelter's street address when present; coordinates only as fallback (#63). Centralised in `frontend/src/utils/directionsUrl.ts`; DV shelters never get a directions link, and the backend already nulls both address and coordinates when redacting a DV location.
+
 ### CI
 - Maven dependencies are now seeded once per pom hash by a `maven-deps` job (`scripts/ci/mvn-seed-cache.sh`: go-offline + resolve-plugins for backend incl. `pgaudit-tests`, packaging + build-info, surefire provider, and `e2e/gatling -Pperf`), saved only on success, and every Maven job restores that exact key with `fail-on-cache-miss` — no job asks Maven Central in the hot path (#227). Replaces setup-java's shared `cache: maven`, whose key was seeded by whichever job finished first (a `mvn test` job that never fetched `maven-jar-plugin`), leaving every packaging job to hit Central and its HTTP 429 consumption limit — the cause of eight CI failures 2026-11-29 → 2026-12-13.
 - `mvn-retry.sh` backs off 60 s → 120 s (Central asks consumers not to retry harder) and drops the resolver's cached-failure markers between attempts.
