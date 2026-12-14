@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.63.1] — 2026-12-14 — Negative cache for unknown JWT kids (#232)
+
 ### Security
 - Unknown JWT `kid`s are remembered for 10 s in `KidRegistryService` (Caffeine, 10 k entries) so a repeated forged bearer token no longer costs a `kid_to_tenant_key` SELECT per request (#232, from PR #252 by an outside contributor). Scope stated plainly: repeats of one forged kid are served from memory; a flood of distinct random kids still costs one SELECT each and stays bounded by the nginx `api_addr`/`api_global` zones. Both kid caches are now bound to Micrometer (`cache.gets{cache="fabt.security.kid.resolution|fabt.security.kid.unknown"}`); the negative entry is evicted after the registering transaction commits; rehearsal Step 8.18 probes 20 forged tokens and asserts identical 401s plus a rising hit counter. Follow-up #275: `resolveKid` still takes a pool connection per call via `@Transactional`.
 
