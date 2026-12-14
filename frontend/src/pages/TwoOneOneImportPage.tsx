@@ -332,7 +332,7 @@ export function TwoOneOneImportPage() {
                   </span>
                 </div>
                 <div>
-                  <span style={{ fontSize: text.xl, fontWeight: weight.bold, color: color.warningMid }}>{importPreview.updated}</span>
+                  <span style={{ fontSize: text.xl, fontWeight: weight.bold, color: color.warning }}>{importPreview.updated}</span>
                   <span style={{ fontSize: text.sm, color: color.textMuted, marginLeft: 4 }}>
                     <FormattedMessage id="import.willUpdate" />
                   </span>
@@ -437,7 +437,7 @@ export function TwoOneOneImportPage() {
                 <p style={{ fontSize: text.sm, color: color.textMuted, margin: 0 }}><FormattedMessage id="import.created" /></p>
               </div>
               <div>
-                <p style={{ fontSize: text['2xl'], fontWeight: weight.bold, color: color.warningMid, margin: 0 }}>
+                <p style={{ fontSize: text['2xl'], fontWeight: weight.bold, color: color.warning, margin: 0 }}>
                   {result.updated}
                 </p>
                 <p style={{ fontSize: text.sm, color: color.textMuted, margin: 0 }}><FormattedMessage id="import.updated" /></p>

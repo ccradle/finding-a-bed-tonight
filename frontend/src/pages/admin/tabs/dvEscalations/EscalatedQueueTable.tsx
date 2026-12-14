@@ -40,7 +40,7 @@ export function EscalatedQueueTable({
   const renderTimeLeft = (minutes: number) => {
     if (minutes <= 0) {
       return (
-        <span style={{ color: color.errorMid, fontWeight: weight.bold }}>
+        <span style={{ color: color.error, fontWeight: weight.bold }}>
           <FormattedMessage id="dvEscalations.queue.expired" />
         </span>
       );

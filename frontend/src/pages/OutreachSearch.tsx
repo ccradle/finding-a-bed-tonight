@@ -629,7 +629,7 @@ export function OutreachSearch() {
       {activeSurge && (
         <div style={{
           padding: '14px 20px', borderRadius: 12, marginBottom: 14,
-          background: `linear-gradient(135deg, ${color.errorMid} 0%, ${color.error} 100%)`,
+          background: `linear-gradient(135deg, transparent 0%, rgba(0,0,0,0.25) 100%), ${color.errorMid}`,
           color: color.textInverse, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           boxShadow: '0 2px 12px rgba(220,38,38,0.3)',
         }}>
@@ -670,7 +670,7 @@ export function OutreachSearch() {
           style={{
             padding: '11px 14px', borderRadius: 10, border: `2px solid ${color.border}`,
             fontSize: text.base, minHeight: 44, backgroundColor: populationType ? color.bgHighlight : color.bg,
-            color: populationType ? color.primary : color.textTertiary, fontWeight: weight.medium, cursor: 'pointer',
+            color: populationType ? color.primaryText : color.textTertiary, fontWeight: weight.medium, cursor: 'pointer',
           }}
         >
           {POPULATION_TYPES.map((pt) => (
@@ -796,7 +796,7 @@ export function OutreachSearch() {
                 padding: '8px 12px', borderRadius: 8, border: `1.5px solid ${color.border}`,
                 fontSize: text.base, minHeight: 40, minWidth: 200,
                 backgroundColor: county ? color.bgHighlight : color.bg,
-                color: county ? color.primary : color.text,
+                color: county ? color.primaryText : color.text,
               }}
             >
               <option value="">
@@ -982,7 +982,7 @@ export function OutreachSearch() {
                         onClick={() => confirmReservation(res.id)}
                         style={{
                           padding: '8px 14px', borderRadius: 8, border: 'none',
-                          backgroundColor: color.success, color: color.textInverse, fontSize: text.sm, fontWeight: weight.bold, cursor: 'pointer',
+                          backgroundColor: color.successMid, color: color.textInverse, fontSize: text.sm, fontWeight: weight.bold, cursor: 'pointer',
                         }}
                       ><FormattedMessage id="reservations.confirm" /></button>
                       <button
@@ -1246,7 +1246,7 @@ export function OutreachSearch() {
             <div style={{ display: 'flex', gap: 10, marginBottom: 24 }}>
               {selectedShelter.shelter.phone && (
                 <a href={`tel:${selectedShelter.shelter.phone}`} style={{
-                  flex: 1, padding: 14, backgroundColor: color.success, color: color.textInverse, borderRadius: 12,
+                  flex: 1, padding: 14, backgroundColor: color.successMid, color: color.textInverse, borderRadius: 12,
                   textAlign: 'center', textDecoration: 'none', fontSize: text.md, fontWeight: weight.bold, minHeight: 50,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                 }}>📞 <FormattedMessage id="search.call" /></a>

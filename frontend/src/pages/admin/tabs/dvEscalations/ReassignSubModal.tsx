@@ -310,7 +310,7 @@ export function ReassignSubModal({ referralId, shelterName, onSuccess, onCancel 
               role="alert"
               style={{
                 padding: 10, marginBottom: 12,
-                backgroundColor: color.errorBg, color: color.errorMid,
+                backgroundColor: color.errorBg, color: color.error,
                 border: `1px solid ${color.errorBorder}`, borderRadius: 6,
                 fontSize: text.sm,
               }}

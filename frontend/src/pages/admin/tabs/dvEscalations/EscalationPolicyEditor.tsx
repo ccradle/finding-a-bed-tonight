@@ -374,7 +374,7 @@ export function EscalationPolicyEditor({ isMobile }: EscalationPolicyEditorProps
                   borderRadius: 6,
                   listStyle: 'disc',
                   fontSize: text.xs,
-                  color: color.errorMid,
+                  color: color.error,
                 }}
               >
                 {tErrors.map((e, idx) => (
@@ -396,7 +396,7 @@ export function EscalationPolicyEditor({ isMobile }: EscalationPolicyEditorProps
                 borderRadius: 6,
                 fontSize: text.xs,
                 fontWeight: weight.semibold,
-                color: color.errorMid,
+                color: color.error,
                 cursor: 'pointer',
                 minHeight: 32,
               }}
@@ -414,7 +414,7 @@ export function EscalationPolicyEditor({ isMobile }: EscalationPolicyEditorProps
           role="alert"
           style={{
             padding: 10, marginBottom: 12,
-            backgroundColor: color.errorBg, color: color.errorMid,
+            backgroundColor: color.errorBg, color: color.error,
             border: `1px solid ${color.errorBorder}`, borderRadius: 6,
             fontSize: text.sm,
           }}

@@ -325,7 +325,7 @@ export default function PlatformDashboard() {
             marginBottom: '1.5rem',
             borderRadius: '8px',
             backgroundColor: result.type === 'success' ? color.successBg : color.errorBg,
-            color: result.type === 'success' ? color.successMid : color.error,
+            color: result.type === 'success' ? color.success : color.error,
             border: `1px solid ${result.type === 'success' ? color.successBorder : color.errorBorder}`,
             fontWeight: 600,
             display: 'flex',

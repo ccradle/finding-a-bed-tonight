@@ -152,7 +152,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
             display: 'inline-block', padding: '4px 10px', borderRadius: 12,
             fontSize: text.xs, fontWeight: weight.semibold,
             backgroundColor: isDeactivated ? color.errorBg : color.successBg,
-            color: isDeactivated ? color.errorMid : color.success,
+            color: isDeactivated ? color.error : color.success,
           }}>
             {isDeactivated
               ? intl.formatMessage({ id: 'admin.user.statusDeactivated' })
@@ -266,7 +266,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
 
           {/* Error / Success */}
           {error && (
-            <div style={{ backgroundColor: color.errorBg, color: color.errorMid, padding: '10px 14px', borderRadius: 8, marginBottom: 12, fontSize: text.sm }}>
+            <div style={{ backgroundColor: color.errorBg, color: color.error, padding: '10px 14px', borderRadius: 8, marginBottom: 12, fontSize: text.sm }}>
               {error}
             </div>
           )}
@@ -298,7 +298,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
               disabled={statusChanging}
               data-testid="user-reactivate-button"
               style={{
-                padding: '10px 16px', backgroundColor: color.success, color: color.textInverse,
+                padding: '10px 16px', backgroundColor: color.successMid, color: color.textInverse,
                 border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: text.sm,
                 fontWeight: weight.semibold, minHeight: 44,
               }}
@@ -310,7 +310,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
               onClick={() => setShowDeactivateConfirm(true)}
               data-testid="user-deactivate-button"
               style={{
-                padding: '10px 16px', backgroundColor: 'transparent', color: color.errorMid,
+                padding: '10px 16px', backgroundColor: 'transparent', color: color.error,
                 border: `1px solid ${color.errorMid}`, borderRadius: 6, cursor: 'pointer',
                 fontSize: text.sm, fontWeight: weight.semibold, minHeight: 44,
               }}
