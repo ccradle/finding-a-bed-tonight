@@ -80,7 +80,9 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/age.tgz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
-          echo "$(curl -fsSL https://api.github.com/repos/FiloSottile/age/releases/tags/v1.4.0 | jq -r '.assets[] | select(.name=="age-v1.4.0-linux-amd64.tar.gz") | .digest' | sed 's/^sha256://')  /tmp/age.tgz" | sha256sum -c -
+          # Digest pinned from the v1.4.0 release asset (verified 2026-12-14 via `gh api`). An unauthenticated
+          # api.github.com lookup here hit the 60/h anonymous rate limit (403) and broke an unrelated PR.
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  /tmp/age.tgz" | sha256sum -c -
           tar -xzf /tmp/age.tgz -C /tmp age/age age/age-keygen && sudo install -m 755 /tmp/age/age /tmp/age/age-keygen /usr/local/bin/
           age --version
       - name: Run db-backup self-test
