@@ -791,7 +791,7 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
                     padding: '10px 20px',
                     borderRadius: '8px',
                     border: 'none',
-                    backgroundColor: color.error,
+                    backgroundColor: color.errorMid,
                     color: color.textInverse,
                     cursor: 'pointer',
                     fontSize: text.base,
@@ -854,7 +854,7 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
                   ? `2px solid ${color.primaryText}`
                   : `1px solid ${color.borderMedium}`,
                 backgroundColor: populationTypesServed.includes(type) ? color.primaryLight : color.bg,
-                color: populationTypesServed.includes(type) ? color.primary : color.textSecondary,
+                color: populationTypesServed.includes(type) ? color.primaryText : color.textSecondary,
                 cursor: 'pointer',
                 fontSize: text.sm,
                 fontWeight: weight.medium,

@@ -297,7 +297,7 @@ export function ObservabilityActionCard({ action, currentValue, onSaved }: Props
               marginTop: 0,
               marginBottom: '0.75rem',
               fontSize: '0.875rem',
-              color: color.successBright,
+              color: color.success,
               fontWeight: 600,
             }}
           >

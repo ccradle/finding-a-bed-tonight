@@ -67,7 +67,7 @@ export function ConnectionStatusBanner({ connected }: ConnectionStatusBannerProp
         data-testid="connection-status-reconnected"
         style={{
           padding: '8px 20px',
-          backgroundColor: color.success,
+          backgroundColor: color.successMid,
           color: color.textInverse,
           fontSize: text.sm,
           fontWeight: weight.semibold,
