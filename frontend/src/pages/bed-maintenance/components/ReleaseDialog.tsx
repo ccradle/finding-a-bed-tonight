@@ -49,7 +49,7 @@ export function ReleaseDialog({ intent, busy, onCancel, onConfirm }: {
           {isAll
             ? <FormattedMessage id="bedMaintenance.dialog.releaseAllTitle"
                 values={{ count: intent.count, shelterName: intent.shelterName }} />
-            : <FormattedMessage id="bedMaintenance.dialog.releaseTitle" />}
+            : <FormattedMessage id="bedMaintenance.dialog.releaseTitle" values={{ shelterName: intent.shelterName }} />}
         </h2>
         <p id="bed-maintenance-release-body"
           style={{ margin: '12px 0 0', fontSize: text.base, color: color.text, lineHeight: 1.5 }}>

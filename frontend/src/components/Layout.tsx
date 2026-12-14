@@ -616,6 +616,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
             {visibleNavItems.map((item) => (
               <button
                 key={item.path}
+                data-testid={`nav-${item.path.replace(/^\//, '').replace(/\//g, '-')}`}
                 onClick={() => navigate(item.path)}
                 style={{
                   display: 'block',
@@ -702,6 +703,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
           {visibleNavItems.map((item) => (
             <button
               key={item.path}
+              data-testid={`nav-mobile-${item.path.replace(/^\//, '').replace(/\//g, '-')}`}
               onClick={() => navigate(item.path)}
               style={{
                 flex: 1,

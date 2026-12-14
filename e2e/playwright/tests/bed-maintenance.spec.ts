@@ -56,7 +56,8 @@ async function expectNoSeriousAxeViolations(page: import('@playwright/test').Pag
 
 test.describe('Bed Maintenance (COC_ADMIN)', () => {
   let shelterId: string;
-  let reservationId: string;
+  let holdA: string;
+  let holdB: string;
   let worker: Awaited<ReturnType<typeof createIsolatedUser>>;
   let admin: Awaited<ReturnType<typeof createIsolatedUser>>;
 
@@ -64,71 +65,94 @@ test.describe('Bed Maintenance (COC_ADMIN)', () => {
     admin = await createIsolatedUser({ roles: ['COC_ADMIN'], label: 'bedmaint-admin' });
     worker = await createIsolatedUser({ roles: ['OUTREACH_WORKER'], label: 'bedmaint-worker' });
     shelterId = await createShelter(admin.accessToken, Date.now().toString(36));
-    reservationId = await placeHold(worker.accessToken, shelterId);
+    holdA = await placeHold(worker.accessToken, shelterId);
+    holdB = await placeHold(worker.accessToken, shelterId);
   });
 
-  test('outreach worker sees no Bed Maintenance nav and is redirected from the route', async ({ browser, baseURL }) => {
+  test('outreach worker sees no Bed Maintenance nav and the route renders nothing for them', async ({ browser, baseURL }) => {
     const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['OUTREACH_WORKER'], label: 'bedmaint-nonav' });
     try {
       await page.goto('/outreach');
-      await expect(page.getByRole('link', { name: /bed maintenance/i })).toHaveCount(0);
+      await expect(page.getByTestId('nav-outreach')).toBeVisible();
+      await expect(page.getByTestId('nav-bed-maintenance')).toHaveCount(0);
       await page.goto('/bed-maintenance');
       await expect(page.getByTestId('bed-maintenance-page')).toHaveCount(0);
     } finally { await close(); }
   });
 
-  test('admin lists the live hold, releases it with a reason, and the worker sees attribution', async ({ browser, baseURL }) => {
+  test('admin sees both holds, releases one with a reason, then releases all; worker sees attribution', async ({ browser, baseURL }) => {
     const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['COC_ADMIN'], label: 'bedmaint-admin-ui' });
     try {
       await page.goto('/outreach');
-      await page.getByRole('link', { name: /bed maintenance/i }).click();
+      await page.getByTestId('nav-bed-maintenance').click();
       await expect(page).toHaveURL(/\/bed-maintenance$/);
       await expect(page.getByTestId('bed-maintenance-heading')).toHaveText(/bed maintenance/i);
 
-      const row = page.getByTestId(`bed-maintenance-hold-${reservationId}`);
-      await expect(row).toBeVisible();
-      await expect(page.getByTestId(`bed-maintenance-state-${reservationId}`)).toHaveAttribute('data-state', 'ACTIVE');
-      await expectNoSeriousAxeViolations(page, 'bed maintenance list');
+      const rowA = page.getByTestId(`bed-maintenance-hold-${holdA}`);
+      const rowB = page.getByTestId(`bed-maintenance-hold-${holdB}`);
+      await expect(rowA).toBeVisible();
+      await expect(rowB).toBeVisible();
+      await expect(page.getByTestId(`bed-maintenance-state-${holdA}`)).toHaveAttribute('data-state', 'ACTIVE');
+      const pairBadge = page.getByTestId(`bed-maintenance-state-${shelterId}-SINGLE_ADULT`);
+      await expect(pairBadge).toHaveAttribute('data-state', 'CONSISTENT');
+      await expectNoSeriousAxeViolations(page, 'list (light)');
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expectNoSeriousAxeViolations(page, 'list (dark)');
+      await page.emulateMedia({ colorScheme: 'light' });
 
-      await page.getByTestId(`bed-maintenance-release-${reservationId}`).click();
+      // Dialog: reason required, Escape closes without releasing.
+      await page.getByTestId(`bed-maintenance-release-${holdA}`).click();
       const dialog = page.getByTestId('bed-maintenance-release-dialog');
       await expect(dialog).toBeVisible();
       await expect(page.getByTestId('bed-maintenance-release-reason')).toBeFocused();
       await expect(page.getByTestId('bed-maintenance-release-confirm')).toBeDisabled();
-      await expectNoSeriousAxeViolations(page, 'release dialog');
-
-      // Escape closes without releasing.
+      await expectNoSeriousAxeViolations(page, 'dialog (light)');
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await expectNoSeriousAxeViolations(page, 'dialog (dark)');
+      await page.emulateMedia({ colorScheme: 'light' });
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
-      await expect(row).toBeVisible();
+      await expect(rowA).toBeVisible();
 
-      await page.getByTestId(`bed-maintenance-release-${reservationId}`).click();
+      // Release A with a reason.
+      await page.getByTestId(`bed-maintenance-release-${holdA}`).click();
       await page.getByTestId('bed-maintenance-release-reason').fill('E2E: worker off shift, bed needed tonight');
       await expect(page.getByTestId('bed-maintenance-release-confirm')).toBeEnabled();
       await page.getByTestId('bed-maintenance-release-confirm').click();
-
       await expect(page.getByTestId('bed-maintenance-status')).toContainText(/released/i);
-      await expect(row).toHaveCount(0);
+      await expect(rowA).toHaveCount(0);
+      await expect(rowB).toBeVisible();
+
+      // Release all for the pair (only B remains).
+      await page.getByTestId(`bed-maintenance-release-all-${shelterId}-SINGLE_ADULT`).click();
+      await expect(dialog).toContainText(/release all 1 hold/i);
+      await page.getByTestId('bed-maintenance-release-reason').fill('E2E: shelter closed early');
+      await page.getByTestId('bed-maintenance-release-confirm').click();
+      await expect(page.getByTestId('bed-maintenance-status')).toContainText(/1 hold released/i);
+      await expect(rowB).toHaveCount(0);
+      await expect(page.getByTestId(`bed-maintenance-release-all-${shelterId}-SINGLE_ADULT`)).toHaveCount(0);
     } finally { await close(); }
 
     // Backend state: cancelled with attribution.
     const r = await api<{ status: string; cancelledByUserId: string | null; cancellationReason: string | null }>(
-      `/api/v1/reservations/${reservationId}`, worker.accessToken);
+      `/api/v1/reservations/${holdA}`, worker.accessToken);
     expect(r.status).toBe('CANCELLED');
     expect(r.cancelledByUserId).toBeTruthy();
     expect(r.cancellationReason).toBe('E2E: worker off shift, bed needed tonight');
 
-    // Worker's My Past Holds shows the attribution line with the reason. The hold
-    // belongs to `worker`, so open a context carrying that user's token.
+    // Worker's My Past Holds shows the attribution line with the reason (light + dark axe).
     const origin = new URL(baseURL!).origin;
     const ctx = await browser.newContext({
       storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: 'fabt_access_token', value: worker.accessToken }] }] },
     });
     try {
       const wp = await ctx.newPage();
-      await wp.goto(`/outreach/my-holds?reservationId=${reservationId}`);
-      await expect(wp.getByTestId(`my-holds-released-by-admin-${reservationId}`))
+      await wp.goto(`/outreach/my-holds?reservationId=${holdA}`);
+      await expect(wp.getByTestId(`my-holds-released-by-admin-${holdA}`))
         .toContainText(/released by your coc admin.*worker off shift/i);
+      await expectNoSeriousAxeViolations(wp, 'my past holds with attribution (light)');
+      await wp.emulateMedia({ colorScheme: 'dark' });
+      await expectNoSeriousAxeViolations(wp, 'my past holds with attribution (dark)');
     } finally { await ctx.close(); }
   });
 });

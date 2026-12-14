@@ -51,7 +51,8 @@ import { CoordinatorDashboard } from './pages/CoordinatorDashboard';
 import { OutreachSearch } from './pages/OutreachSearch';
 import { MyPastHoldsPage } from './pages/MyPastHoldsPage';
 import { AdminPanel } from './pages/admin/AdminPanel';
-import { BedMaintenancePage } from './pages/bed-maintenance/BedMaintenancePage';
+// bed-maintenance (#101): admin-only page, lazy so outreach/coordinator bundles do not pay for it.
+const BedMaintenancePage = lazy(() => import('./pages/bed-maintenance/BedMaintenancePage').then((m) => ({ default: m.BedMaintenancePage })));
 import { ShelterForm } from './pages/ShelterForm';
 import { ShelterEditPage } from './pages/ShelterEditPage';
 import { HsdsImportPage } from './pages/HsdsImportPage';
@@ -125,7 +126,9 @@ function AppRoutes({ locale, onLocaleChange }: { locale: string; onLocaleChange:
         element={
           <AuthGuard allowedRoles={['COC_ADMIN']}>
             <Layout locale={locale} onLocaleChange={onLocaleChange}>
-              <BedMaintenancePage />
+              <Suspense fallback={<div role="status" aria-live="polite" data-testid="bed-maintenance-suspense" style={{ padding: 24 }}>…</div>}>
+                <BedMaintenancePage />
+              </Suspense>
             </Layout>
           </AuthGuard>
         }

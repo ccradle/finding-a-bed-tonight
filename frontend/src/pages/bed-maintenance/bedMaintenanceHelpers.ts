@@ -99,3 +99,22 @@ export function classifyReleaseError(err: unknown): ReleaseOutcome {
   }
   return 'failed';
 }
+
+export type HoldSortKey = 'oldest' | 'shelter' | 'population';
+
+/** Stable sort for the holds table (design D4). 'oldest' = createdAt ascending (the server order). */
+export function sortHolds(holds: HoldView[], key: HoldSortKey): HoldView[] {
+  const out = [...holds];
+  const byCreated = (a: HoldView, b: HoldView) => a.createdAt.localeCompare(b.createdAt);
+  switch (key) {
+    case 'shelter':
+      out.sort((a, b) => (a.shelterName ?? '').localeCompare(b.shelterName ?? '') || byCreated(a, b));
+      break;
+    case 'population':
+      out.sort((a, b) => a.populationType.localeCompare(b.populationType) || byCreated(a, b));
+      break;
+    default:
+      out.sort(byCreated);
+  }
+  return out;
+}

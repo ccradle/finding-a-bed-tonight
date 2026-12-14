@@ -10,7 +10,7 @@ import { Spinner } from '../admin/components/Spinner';
 import { StateBadge } from './components/StateBadge';
 import { ReleaseDialog, type ReleaseIntent } from './components/ReleaseDialog';
 import {
-  classifyReleaseError, groupHoldsByPair, pairKey, sourceLabelId,
+  classifyReleaseError, groupHoldsByPair, pairKey, sortHolds, sourceLabelId, type HoldSortKey,
   type BedHoldsResponse, type HoldView, type PairView, type ReleaseAllResponse,
 } from './bedMaintenanceHelpers';
 
@@ -30,6 +30,7 @@ export function BedMaintenancePage() {
   const [intent, setIntent] = useState<ReleaseIntent | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ tone: 'ok' | 'warn' | 'error'; node: React.ReactNode } | null>(null);
+  const [sortKey, setSortKey] = useState<HoldSortKey>('oldest');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -46,6 +47,7 @@ export function BedMaintenancePage() {
   useEffect(() => { void load(); }, [load]);
 
   const groups = useMemo(() => groupHoldsByPair(data?.holds ?? []), [data]);
+  const sortedHolds = useMemo(() => sortHolds(data?.holds ?? [], sortKey), [data, sortKey]);
 
   const confirmRelease = async (reason: string) => {
     if (!intent) return;
@@ -99,6 +101,16 @@ export function BedMaintenancePage() {
         <span style={{ fontSize: text.xs, color: color.textTertiary }} data-testid="bed-maintenance-generated-at">
           {data && <FormattedMessage id="bedMaintenance.generatedAt" values={{ time: fmtTime(data.generatedAt) }} />}
         </span>
+        <label style={{ fontSize: text.sm, color: color.text, display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+          <FormattedMessage id="bedMaintenance.sort.label" />
+          <select value={sortKey} onChange={(e) => setSortKey(e.target.value as HoldSortKey)} data-testid="bed-maintenance-sort"
+            style={{ minHeight: 44, padding: '6px 10px', borderRadius: 8, border: `2px solid ${color.border}`, backgroundColor: color.bg,
+              color: color.text, fontSize: text.sm }}>
+            <option value="oldest">{intl.formatMessage({ id: 'bedMaintenance.sort.oldest' })}</option>
+            <option value="shelter">{intl.formatMessage({ id: 'bedMaintenance.sort.shelter' })}</option>
+            <option value="population">{intl.formatMessage({ id: 'bedMaintenance.sort.population' })}</option>
+          </select>
+        </label>
         <button type="button" onClick={() => void load()} disabled={loading} data-testid="bed-maintenance-refresh"
           style={{ padding: '8px 16px', minHeight: 44, borderRadius: 8, border: `2px solid ${color.border}`,
             backgroundColor: color.bg, color: color.text, fontSize: text.sm, fontWeight: weight.semibold, cursor: 'pointer' }}>
@@ -145,7 +157,7 @@ export function BedMaintenancePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.holds.map((h: HoldView, i) => (
+                  {sortedHolds.map((h: HoldView, i) => (
                     <tr key={h.reservationId} data-testid={`bed-maintenance-hold-${h.reservationId}`}>
                       <td style={tdStyle(i)}>{h.shelterName ?? '—'}</td>
                       <td style={tdStyle(i)}>{getPopulationTypeLabel(h.populationType, intl)}</td>

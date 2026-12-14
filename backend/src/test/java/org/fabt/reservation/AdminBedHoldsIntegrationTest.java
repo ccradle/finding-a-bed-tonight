@@ -264,6 +264,7 @@ class AdminBedHoldsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void release_all_with_no_holds_is_a_noop() {
+        int auditBefore = auditCount();
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 "/api/v1/admin/bed-holds/shelters/" + shelterId + "/SINGLE_ADULT/release-all",
                 HttpMethod.POST,
@@ -271,6 +272,64 @@ class AdminBedHoldsIntegrationTest extends BaseIntegrationTest {
                 new ParameterizedTypeReference<>() {});
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().get("released")).isEqualTo(0);
+        assertThat(auditCount() - auditBefore).as("no audit row for an empty pair").isZero();
+    }
+
+    // ---------------------------------------------------------------- rbac
+
+    @Test
+    void platform_operator_is_forbidden_on_all_three_endpoints() {
+        String reservationId = createHold();
+        HttpHeaders platform = authHelper.platformOperatorHeaders("bed-maintenance rbac matrix test");
+        assertThat(get(platform).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(release(platform, reservationId, "{\"reason\": \"x\"}").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<Map<String, Object>> all = restTemplate.exchange(
+                "/api/v1/admin/bed-holds/shelters/" + shelterId + "/SINGLE_ADULT/release-all", HttpMethod.POST,
+                new HttpEntity<>("{\"reason\": \"x\"}", json(platform)), new ParameterizedTypeReference<>() {});
+        assertThat(all.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(reservationRepository.countActiveByShelterId(shelterId, "SINGLE_ADULT")).isEqualTo(1);
+    }
+
+    @Test
+    void coordinator_and_outreach_worker_forbidden_on_release_all() {
+        for (HttpHeaders h : List.of(authHelper.coordinatorHeaders(), authHelper.outreachWorkerHeaders())) {
+            ResponseEntity<Map<String, Object>> all = restTemplate.exchange(
+                    "/api/v1/admin/bed-holds/shelters/" + shelterId + "/SINGLE_ADULT/release-all", HttpMethod.POST,
+                    new HttpEntity<>("{\"reason\": \"x\"}", json(h)), new ParameterizedTypeReference<>() {});
+            assertThat(all.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    // ------------------------------------------------------------------ dv
+
+    @Test
+    void dv_shelter_hold_is_hidden_from_admin_without_dv_access_and_release_reads_404() {
+        User dvAdmin = authHelper.setupUserWithDvAccess("dvadmin-bedmaint@test.fabt.org", "DV Admin", new String[] {"COC_ADMIN"});
+        User dvWorker = authHelper.setupUserWithDvAccess("dvworker-bedmaint@test.fabt.org", "DV Worker", new String[] {"OUTREACH_WORKER"});
+        HttpHeaders dvAdminHeaders = authHelper.headersForUser(dvAdmin);
+        UUID dvShelterId = createDvShelter(dvAdminHeaders);
+        assignCoordinator(dvShelterId, coordinatorId);
+        // DV coordinator path for availability: use the dv admin (COC_ADMIN) headers.
+        submitAvailability(dvShelterId, dvAdminHeaders, "DV_SURVIVOR", 10, 2, 0);
+        String body = """
+                {"shelterId": "%s", "populationType": "DV_SURVIVOR", "notes": "dv hold"}
+                """.formatted(dvShelterId);
+        ResponseEntity<Map<String, Object>> created = restTemplate.exchange("/api/v1/reservations", HttpMethod.POST,
+                new HttpEntity<>(body, json(authHelper.headersForUser(dvWorker))), new ParameterizedTypeReference<>() {});
+        assertThat(created.getStatusCode()).as("dv worker places a hold on the dv shelter").isEqualTo(HttpStatus.CREATED);
+        String dvReservationId = (String) created.getBody().get("id");
+
+        // Plain COC_ADMIN (no dv_access): hold absent from the list, release reads as 404.
+        List<Map<String, Object>> holds = list(get(authHelper.cocAdminHeaders()).getBody(), "holds");
+        assertThat(holds).noneMatch(h -> dvReservationId.equals(h.get("reservationId")));
+        assertThat(release(authHelper.cocAdminHeaders(), dvReservationId, "{\"reason\": \"probe\"}").getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        // COC_ADMIN with dv_access sees and can release it.
+        List<Map<String, Object>> dvHolds = list(get(dvAdminHeaders).getBody(), "holds");
+        assertThat(dvHolds).anyMatch(h -> dvReservationId.equals(h.get("reservationId")));
+        assertThat(release(dvAdminHeaders, dvReservationId, "{\"reason\": \"dv admin release\"}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
     }
 
     // ------------------------------------------------------------- helpers
@@ -354,6 +413,32 @@ class AdminBedHoldsIntegrationTest extends BaseIntegrationTest {
         ResponseEntity<ShelterResponse> response = restTemplate.exchange("/api/v1/shelters", HttpMethod.POST,
                 new HttpEntity<>(body, json(headers)), ShelterResponse.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return response.getBody().id();
+    }
+
+    private UUID createDvShelter(HttpHeaders headers) {
+        String body = """
+                {
+                    "name": "Admin Bed Holds DV Shelter %s",
+                    "addressStreet": "2 Maintenance Way",
+                    "addressCity": "Raleigh",
+                    "addressState": "NC",
+                    "addressZip": "27601",
+                    "phone": "919-555-0102",
+                    "latitude": 35.7796,
+                    "longitude": -78.6382,
+                    "dvShelter": true,
+                    "constraints": {
+                        "sobrietyRequired": false, "idRequired": false, "referralRequired": false,
+                        "petsAllowed": true, "wheelchairAccessible": true,
+                        "populationTypesServed": ["DV_SURVIVOR"]
+                    },
+                    "capacities": [ {"populationType": "DV_SURVIVOR", "bedsTotal": 10} ]
+                }
+                """.formatted(UUID.randomUUID().toString().substring(0, 8));
+        ResponseEntity<ShelterResponse> response = restTemplate.exchange("/api/v1/shelters", HttpMethod.POST,
+                new HttpEntity<>(body, json(headers)), ShelterResponse.class);
+        assertThat(response.getStatusCode()).as("dv shelter create").isEqualTo(HttpStatus.CREATED);
         return response.getBody().id();
     }
 
