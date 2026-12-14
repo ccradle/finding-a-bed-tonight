@@ -166,6 +166,20 @@ jobs:
           "
           PGOPTIONS='-c fabt.seed_force=1' PGPASSWORD=fabt psql -h localhost -U fabt -d fabt < infra/scripts/seed-data.sql
 
+      # Dead-alert guard (#245, after #234): every fabt_* metric a Prometheus rule
+      # names must be exported by this freshly started backend, and every
+      # increase()/rate() > 0 target must be born at zero. Runs here because this
+      # is the first job with a seeded backend up from the JAR. The lite,dev CI
+      # backend has no separate management port, so /actuator/prometheus sits
+      # behind JWT on :8080 — the script logs in with the seed admin.
+      - name: Rule metrics exported + born at zero (#245)
+        env:
+          METRICS_URL: http://localhost:8080/actuator/prometheus
+          METRICS_LOGIN_EMAIL: admin@dev.fabt.org
+          METRICS_LOGIN_PASSWORD: admin123
+          METRICS_LOGIN_TENANT: dev-coc
+        run: bash scripts/ci/check-rule-metrics-exported.sh
+
       - name: Run DV canary tests
         working-directory: e2e/karate
         run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" test -Dtest="KarateRunnerTest" -Dkarate.options="classpath:features/dv-access" --batch-mode --no-transfer-progress

@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- CI: every metric named in a Prometheus rule must be exported by a freshly started backend, and `increase()`/`rate()` targets must be born at zero (#245). `scripts/ci/check-rule-metrics-exported.sh` runs in the `dv-canary` job after seed; `deploy/prometheus/rule-metrics.allowlist` carries the 14 names a fresh backend legitimately lacks (3 node-exporter backup gauges, 2 `_created` series Micrometer never emits, 9 lazily registered counters — each a known dead-alert risk until registered at zero; the first CI run on a cold backend found two of them that a warm local backend hides).
 ### Fixed
 - Directions link uses the shelter's street address when present; coordinates only as fallback (#63). Centralised in `frontend/src/utils/directionsUrl.ts`; DV shelters never get a directions link, and the backend already nulls both address and coordinates when redacting a DV location.
 
