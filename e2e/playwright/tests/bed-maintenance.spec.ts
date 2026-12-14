@@ -47,6 +47,20 @@ async function placeHold(token: string, shelterId: string): Promise<string> {
   return r.id;
 }
 
+/** Scan the current state in light AND dark. Flipping prefers-color-scheme in place starts CSS
+ *  colour transitions; axe samples computed colours, so wait for every running animation to
+ *  finish before each scan (a mid-transition blend was reported as a contrast failure). */
+async function expectAxeCleanBothSchemes(page: import('@playwright/test').Page, label: string) {
+  const settle = () => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await settle();
+  await expectNoSeriousAxeViolations(page, `${label} (light)`);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await settle();
+  await expectNoSeriousAxeViolations(page, `${label} (dark)`);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await settle();
+}
+
 async function expectNoSeriousAxeViolations(page: import('@playwright/test').Page, label: string) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
@@ -95,10 +109,7 @@ test.describe('Bed Maintenance (COC_ADMIN)', () => {
       await expect(page.getByTestId(`bed-maintenance-state-${holdA}`)).toHaveAttribute('data-state', 'ACTIVE');
       const pairBadge = page.getByTestId(`bed-maintenance-state-${shelterId}-SINGLE_ADULT`);
       await expect(pairBadge).toHaveAttribute('data-state', 'CONSISTENT');
-      await expectNoSeriousAxeViolations(page, 'list (light)');
-      await page.emulateMedia({ colorScheme: 'dark' });
-      await expectNoSeriousAxeViolations(page, 'list (dark)');
-      await page.emulateMedia({ colorScheme: 'light' });
+      await expectAxeCleanBothSchemes(page, 'list');
 
       // Dialog: reason required, Escape closes without releasing.
       await page.getByTestId(`bed-maintenance-release-${holdA}`).click();
@@ -106,10 +117,7 @@ test.describe('Bed Maintenance (COC_ADMIN)', () => {
       await expect(dialog).toBeVisible();
       await expect(page.getByTestId('bed-maintenance-release-reason')).toBeFocused();
       await expect(page.getByTestId('bed-maintenance-release-confirm')).toBeDisabled();
-      await expectNoSeriousAxeViolations(page, 'dialog (light)');
-      await page.emulateMedia({ colorScheme: 'dark' });
-      await expectNoSeriousAxeViolations(page, 'dialog (dark)');
-      await page.emulateMedia({ colorScheme: 'light' });
+      await expectAxeCleanBothSchemes(page, 'dialog');
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
       await expect(rowA).toBeVisible();
@@ -134,8 +142,10 @@ test.describe('Bed Maintenance (COC_ADMIN)', () => {
     } finally { await close(); }
 
     // Backend state: cancelled with attribution.
-    const r = await api<{ status: string; cancelledByUserId: string | null; cancellationReason: string | null }>(
-      `/api/v1/reservations/${holdA}`, worker.accessToken);
+    const mine = await api<Array<{ id: string; status: string; cancelledByUserId: string | null; cancellationReason: string | null }>>(
+      `/api/v1/reservations?status=CANCELLED`, worker.accessToken);
+    const r = mine.find((x) => x.id === holdA);
+    if (!r) throw new Error(`hold ${holdA} not in the worker's CANCELLED list`);
     expect(r.status).toBe('CANCELLED');
     expect(r.cancelledByUserId).toBeTruthy();
     expect(r.cancellationReason).toBe('E2E: worker off shift, bed needed tonight');
@@ -150,9 +160,9 @@ test.describe('Bed Maintenance (COC_ADMIN)', () => {
       await wp.goto(`/outreach/my-holds?reservationId=${holdA}`);
       await expect(wp.getByTestId(`my-holds-released-by-admin-${holdA}`))
         .toContainText(/released by your coc admin.*worker off shift/i);
-      await expectNoSeriousAxeViolations(wp, 'my past holds with attribution (light)');
-      await wp.emulateMedia({ colorScheme: 'dark' });
-      await expectNoSeriousAxeViolations(wp, 'my past holds with attribution (dark)');
+      // The deep link smooth-scrolls the row into view; scan once it is in the viewport.
+      await expect(wp.getByTestId(`my-holds-row-${holdA}`)).toBeInViewport();
+      await expectAxeCleanBothSchemes(wp, 'my past holds with attribution');
     } finally { await ctx.close(); }
   });
 });

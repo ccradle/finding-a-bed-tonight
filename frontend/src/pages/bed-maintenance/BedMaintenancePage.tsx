@@ -174,7 +174,7 @@ export function BedMaintenancePage() {
                         <button type="button" data-testid={`bed-maintenance-release-${h.reservationId}`}
                           onClick={() => setIntent({ kind: 'single', reservationId: h.reservationId, shelterName: h.shelterName ?? '' })}
                           style={{ padding: '6px 14px', minHeight: 40, borderRadius: 8, border: `1px solid ${color.errorMid}`,
-                            backgroundColor: color.bg, color: color.errorMid, fontSize: text.xs, fontWeight: weight.bold, cursor: 'pointer' }}>
+                            backgroundColor: color.bg, color: color.error, fontSize: text.xs, fontWeight: weight.bold, cursor: 'pointer' }}>
                           <FormattedMessage id="bedMaintenance.action.release" />
                         </button>
                       </td>
@@ -218,7 +218,7 @@ export function BedMaintenancePage() {
                               onClick={() => setIntent({ kind: 'all', shelterId: p.shelterId, populationType: p.populationType,
                                 shelterName: p.shelterName ?? '', count: live })}
                               style={{ padding: '6px 14px', minHeight: 40, borderRadius: 8, border: `1px solid ${color.errorMid}`,
-                                backgroundColor: color.bg, color: color.errorMid, fontSize: text.xs, fontWeight: weight.bold, cursor: 'pointer' }}>
+                                backgroundColor: color.bg, color: color.error, fontSize: text.xs, fontWeight: weight.bold, cursor: 'pointer' }}>
                               <FormattedMessage id="bedMaintenance.action.releaseAll" />
                             </button>
                           )}

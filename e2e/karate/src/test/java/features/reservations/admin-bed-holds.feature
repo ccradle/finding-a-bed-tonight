@@ -2,7 +2,15 @@ Feature: Bed Maintenance — COC_ADMIN lists and releases bed holds (#101)
 
   Background:
     * url baseUrl
-    * def shelterId = 'd0000000-0000-0000-0000-000000000002'
+    # Own shelter per scenario: the shared seed shelter carries holds left by other features,
+    # which skews beds_on_hold and release-all counts (feedback_isolated_test_data).
+    * configure headers = { Authorization: '#(cocadminAuthHeader)' }
+    * def shelterName = 'Karate BedMaint ' + java.util.UUID.randomUUID().toString().substring(0, 8)
+    Given path '/api/v1/shelters'
+    And request { "name": "#(shelterName)", "addressStreet": "1 Maintenance Way", "addressCity": "Raleigh", "addressState": "NC", "addressZip": "27601", "dvShelter": false }
+    When method POST
+    Then status 201
+    * def shelterId = response.id
 
   Scenario: Admin lists the hold, releases it with a reason, and beds_on_hold recomputes
     # Set availability
