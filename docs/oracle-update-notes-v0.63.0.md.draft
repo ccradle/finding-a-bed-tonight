@@ -182,7 +182,7 @@ docker compose \
 ### 5.6. Wait for backend readiness; Flyway applies V102
 ```bash
 until curl -fsS http://localhost:9091/actuator/health 2>/dev/null | grep -q '"status":"UP"'; do echo "waiting..."; sleep 3; done; echo "backend is UP"
-docker logs fabt-backend 2>&1 | grep -E 'Migrating schema .* to version "102|Successfully applied 1 migration' | tail -2    # both lines present
+docker logs fabt-backend 2>&1 | grep -E 'Migrating schema .* to version "102|Successfully applied 1 migration' | tail -2    # "102 - reservation admin release" + "Successfully applied 1 migration" (v0.60.0 record shape)
 docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -tAc "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1"   # 102|t
 docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -tAc "\d reservation" | grep -E 'cancelled_by_user_id|cancellation_reason'   # 2 rows
 docker exec fabt-frontend nginx -t 2>&1 | tail -1                                                      # syntax is ok
@@ -217,7 +217,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://findabed.org/api/v1/admin/bed-h
 # COC_ADMIN of a demo tenant (login with the seed admin; token not echoed)
 T=$(curl -s -X POST https://findabed.org/api/v1/auth/login -H 'Content-Type: application/json' \
      -d '{"tenantSlug":"<demo-tenant-slug>","email":"<demo coc admin email>","password":"<seed pw>"}' | jq -r .accessToken)
-curl -s -H "Authorization: Bearer $T" https://findabed.org/api/v1/admin/bed-holds | jq '{generatedAt, holds: (.holds|length), pairs: (.pairs|length), states: [.holds[].state] | unique}'
+curl -s -H "Authorization: Bearer $T" https://findabed.org/api/v1/admin/bed-holds | jq '{generatedAt, holds: (.holds|length), pairs: (.pairs|length), holdStates: [.holds[].state] | unique, pairStates: [.pairs[].state] | unique}'   # holdStates ⊆ [ACTIVE, OVERDUE]; pairStates ⊆ [CONSISTENT, UNBACKED]
 # Coordinator / outreach token → 403 on the same GET
 ```
 In a browser (incognito, as the demo COC_ADMIN): the **Bed Maintenance** nav item is present; `/bed-maintenance` renders the heading and either the empty state or the live holds; a coordinator login shows no such nav item and `/bed-maintenance` renders nothing for them.

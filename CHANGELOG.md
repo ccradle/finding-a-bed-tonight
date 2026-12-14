@@ -17,6 +17,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Bed Maintenance** top-level page for `COC_ADMIN`: every live hold in the tenant (who, when, expires, state), release one hold or all holds for a shelter+population with a required reason. Release cancels the backing reservation and recomputes `beds_on_hold` through the existing path; `beds_on_hold` is never written directly. New endpoints under `/api/v1/admin/bed-holds`; audit `BED_HOLD_FORCE_RELEASED`; notification `bed_hold.released_by_admin` to the hold creator and a summary to coordinators; `V102` adds `reservation.cancelled_by_user_id` + `cancellation_reason`; My Past Holds shows "Released by your CoC admin". Blocked on the demo by DemoGuard with a friendly message.
 
+### Fixed
+- Dark mode: Bed Maintenance release buttons used a fill token as text (2.75:1); My Past Holds population label on a deep-link-highlighted row was 4.48:1. Both now meet WCAG AA (#229 class, caught by the new axe scans).
+- Playwright: flipping `prefers-color-scheme` in place starts CSS colour transitions; axe scans now wait for animations to finish (`bed-maintenance.spec.ts` helper).
+- Karate: `admin-bed-holds.feature` creates its own shelter per scenario instead of sharing seed shelter 2 with other features.
+
 ## [v0.62.0] — 2026-12-13 — Nightly encrypted off-VM database backups + restore drill (#244) + DV toggle first-paint fix
 
 **Added**
