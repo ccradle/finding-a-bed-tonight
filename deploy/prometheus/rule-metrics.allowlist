@@ -42,3 +42,11 @@ fabt_audit_system_insert_count_total            # AuditEventService.java:134, SY
 fabt_audit_rls_rejected_count_total             # AuditEventService.java:164, RLS-rejection catch path only
 fabt_audit_detached_failed_count_total          # DetachedAuditPersister.java:130, detached-persist failure path only
 fabt_platform_action_without_justification_total  # PlatformAdminLogger.java:489 emitWithoutJustificationMetric, defense-in-depth path only
+
+# --- lazily registered, per-label counters (found by the first CI run, 2026-12-14) -
+# Present on a warm local backend only because traffic had created the label
+# sets; a fresh CI backend exports neither. Thresholds are non-zero (> 20 / > 50,
+# * 60 > 10) so born-at-zero does not apply, but the first event per label set
+# still never counts toward increase()/rate().
+fabt_auth_login_cooldown_count_total            # LoginThrottleService.java:188 counter(METRIC_LOGIN_COOLDOWN, "tenant", ...) on cooldown only
+fabt_dv_referrals_total                         # ObservabilityMetrics.java:230 dvReferralCreateCounter(sourceIp) — fabt.dv.referrals.created, per source_ip, on referral create only
