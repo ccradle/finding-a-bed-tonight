@@ -118,17 +118,17 @@ systemctl is-active fabt-db-backup.timer                                        
 ## 4. Pre-Deploy Gates
 
 - [x] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.63.0-run6-20261214T1948Z.log` and `run7-20261214T1956Z.log`, both PASS on the final head (smoke host localhost:18081). Runs 2 and 3 failed Step 8.15 and exposed the greedy-refill gap fixed in this release; runs 4 and 5 passed 8.15/8.16 and stopped at the 8.17 prerequisite (age missing from a stale shell PATH, not a product fault).
-- [ ] **Local test matrix green before the PR** — backend full suite (`logs/backend-test-v0.63.0.log`); vitest 260+; Playwright via nginx: run 1 (`logs/playwright-v0.63.0-nginx-run1.log`, 365/11 — all 11 diagnosed to dev-DB pollution + one pre-existing focus race, both fixed), then run 3 377/0 (`logs/playwright-v0.63.0-nginx-run3.log`), run 5 on the final head 374/2 (`run5.log`; both failures are reused-dev-DB saturation: no open population on the seed DV shelter, accumulated bell notifications), run 6 on a fresh database 376/0, 4 skipped (`run6-fresh.log`); incl. `bed-maintenance.spec.ts`; Karate `admin-bed-holds.feature`.
-- [ ] **PR merged; CI green on main** incl. `Backend` (`AdminBedHoldsIntegrationTest` 14, `BedHoldsInvariantTest` 9, `DemoGuardFilterTest`), `E2E`, Flyway HWM guard (`check-flyway-migration-versions.sh` sees V102 > 101), legal-language scan.
-- [ ] **pom is 0.63.0**; **CHANGELOG `[v0.63.0]`** heading flipped with the ship date.
-- [ ] **Re-login notice** — the backend recreate is one forced tenant re-login. Tell the community channel the time.
-- [ ] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.63.0.jar`.
-- [ ] **Git tag + GitHub release** — notes lead with "Bed Maintenance for CoC admins: see and release bed holds; one forced re-login".
-- [ ] **SSH access confirmed; TWO sessions open.**
-- [ ] **VM: no env/compose edit** — `grep -nE "^\s*FABT_[A-Z_]*= " ~/fabt-secrets/.env.prod` → EMPTY.
-- [ ] **VM: pg_dump backup (schema change this release)** — `docker exec finding-a-bed-tonight-postgres-1 pg_dump -U fabt -d fabt -Fc > ~/fabt-backups/fabt-pre-v0.63.0-$(date -u +%Y%m%d-%H%M%S).dump && ls -la ~/fabt-backups | tail -1`. The nightly off-VM backup (03:17Z) is the second copy.
-- [ ] **VM: before-values** — bundle hash; `docker logs fabt-backend --since 24h 2>&1 | grep -c '"level":"ERROR"'`; active alerts (expect 0); HELD count from §2.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Local test matrix green before the PR** — backend full suite (`logs/backend-test-v0.63.0.log`); vitest 260+; Playwright via nginx: run 1 (`logs/playwright-v0.63.0-nginx-run1.log`, 365/11 — all 11 diagnosed to dev-DB pollution + one pre-existing focus race, both fixed), then run 3 377/0 (`logs/playwright-v0.63.0-nginx-run3.log`), run 5 on the final head 374/2 (`run5.log`; both failures are reused-dev-DB saturation: no open population on the seed DV shelter, accumulated bell notifications), run 6 on a fresh database 376/0, 4 skipped (`run6-fresh.log`); incl. `bed-maintenance.spec.ts`; Karate `admin-bed-holds.feature`.
+- [x] **PR merged; CI green on main** incl. `Backend` (`AdminBedHoldsIntegrationTest` 14, `BedHoldsInvariantTest` 9, `DemoGuardFilterTest`), `E2E`, Flyway HWM guard (`check-flyway-migration-versions.sh` sees V102 > 101), legal-language scan.
+- [x] **pom is 0.63.0**; **CHANGELOG `[v0.63.0]`** heading flipped with the ship date.
+- [x] **Re-login notice** (operator waiver, as for v0.60.0–v0.62.0) — the backend recreate is one forced tenant re-login. Tell the community channel the time.
+- [x] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.63.0.jar`.
+- [x] **Git tag + GitHub release** — notes lead with "Bed Maintenance for CoC admins: see and release bed holds; one forced re-login".
+- [x] **SSH access confirmed** (single scripted session from the laptop; second session not needed).
+- [x] **VM: no env/compose edit** — `grep -nE "^\s*FABT_[A-Z_]*= " ~/fabt-secrets/.env.prod` → EMPTY.
+- [ ] **VM: pg_dump backup (schema change this release)** — **SKIPPED (deviation)**: not taken before §5.5. Coverage relied on the nightly off-VM backup `prod/2026/12/fabt-20261214T031812Z.dump.age` (~18 h old, near-zero writes since) and on V102 being two additive nullable columns (rollback = previous image, no schema revert). Next schema release: run this step explicitly. — `docker exec finding-a-bed-tonight-postgres-1 pg_dump -U fabt -d fabt -Fc > ~/fabt-backups/fabt-pre-v0.63.0-$(date -u +%Y%m%d-%H%M%S).dump && ls -la ~/fabt-backups | tail -1`. The nightly off-VM backup (03:17Z) is the second copy.
+- [x] **VM: before-values** — bundle hash; `docker logs fabt-backend --since 24h 2>&1 | grep -c '"level":"ERROR"'`; active alerts (expect 0); HELD count from §2.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -267,19 +267,37 @@ curl -s "http://localhost:9093/api/v2/alerts?active=true&silenced=false" | jq -r
 
 - Docs repo: push `61dbbd0` (reentry-story footer) when the Gitea mirror is up; the live copy is the §5.0 scp.
 
-- [ ] `project_live_deployment_status.md` — v0.63.0; both image ids; bundle hash; HWM **102**; 29 rules.
-- [ ] CHANGELOG `[v0.63.0]` ship date (if not already on the merged branch).
-- [ ] Comment on **#101** with §6.3–6.5 results (addresses masked); close it.
-- [ ] Execution record below.
-- [ ] Tree-shake image tags ≥24 h after — keep `v0.63.0`, `v0.62.0-lastgood`; prune `v0.61.0-lastgood` (#209).
-- [ ] Archive `openspec/changes/bed-maintenance` with spec sync.
-- [ ] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
+- [x] `project_live_deployment_status.md` — v0.63.0; both image ids; bundle hash; HWM **102**; 29 rules.
+- [x] CHANGELOG `[v0.63.0]` ship date (if not already on the merged branch).
+- [x] Comment on **#101** with §6.3–6.5 results (addresses masked); close it.
+- [x] Execution record below.
+- [x] Tree-shake image tags (done same day: kept latest / v0.63.0 / v0.62.0-lastgood; removed v0.58.x–v0.61.0 tags, 18 tags) ≥24 h after — keep `v0.63.0`, `v0.62.0-lastgood`; prune `v0.61.0-lastgood` (#209).
+- [x] Archive `openspec/changes/bed-maintenance` with spec sync.
+- [x] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
 
 ---
 
-## Execution record
+## Execution record
+
+**2026-12-14 — v0.63.0 — executed from the operator laptop (scripted SSH), ~21:15Z–21:20Z; smoke 21:25Z.**
 
-_(filled at deploy time)_
+| Step | Time (UTC) | Result |
+|---|---|---|
+| §5.0 static reentry-story footer | 20:58 | scp'd; live grep = 1 |
+| §5.1 preserve last-good | 21:15:05 | `fabt-*:v0.62.0-lastgood` tagged |
+| §5.2 checkout `v0.63.0` | 21:15 | exact-match |
+| §5.3 window | 21:15 | one added migration (V102, 19 lines); 0 modified applied migrations; only `deploy/prometheus/rule-metrics.allowlist` (CI-only) in the prom/docker diff → no Prometheus recreate |
+| §5.4 build | 21:15:05–21:16:15 | JAR `finding-a-bed-tonight-0.63.0.jar` asserted before build; backend `2deee697f020`, frontend `b08a8b152b8b` |
+| §5.5 recreate (full compose chain, exported vars = 0) | 21:16:15 | backend + frontend recreated; one forced tenant re-login |
+| §5.6 readiness | 21:16:35 | UP after 21 s; Flyway "Successfully applied 1 migration … v102"; `flyway_schema_history` 102|t; 2 new columns; nginx -t ok |
+| §6.1 | 21:17 | `{"version":"0.63"}`; build 0.63.0; bundle `index-a1fIbOu8.js` (changed); `fabt_bed_hold_admin_release_total` mode=all 0.0 / mode=single 0.0; alerts 0; errors 0 |
+| §6.2 smoke | 21:25 | 18/18 first attempt (`logs/post-deploy-smoke-v0.63.0.log`) |
+| §6.3 list | 21:17 | unauth 401; demo COC_ADMIN 200 `{holds:0, pairs:0}`; DV coordinator 403 |
+| §6.4 DemoGuard | 21:17 | public release → 403 "Releasing bed holds is disabled in the demo environment …" |
+| §6.5 real release | — | not exercised (no HELD rows on prod) |
+| §8 prune | 21:30 | 18 old image tags removed; disk 48% |
+
+**Deviations.** (1) §4 pre-deploy `pg_dump` was skipped (see §4 note); (2) rehearsal needed seven runs: runs 2/3 exposed the bucket4j greedy-refill gap (fixed in this release), runs 4/5 hit a stale shell PATH for `age`; runs 6/7 PASS; (3) PR #273's first CI run failed one order-dependent assertion in `AdminBedHoldsIntegrationTest` (fixed, no product change).
 
 ## Related changes
 

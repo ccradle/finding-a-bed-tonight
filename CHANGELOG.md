@@ -9,10 +9,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - Dark mode: text-tint tokens used as fills in 24 components → `*-mid` fill tokens; contrast test pins every token pair (#229). Sweep covered `color.{success,error,warning}` + white text on buttons (2.37–2.39:1 dark, warning 1.68:1), `color.errorMid`/`successMid`/`successBright`/`primary` used as *text* on page surfaces (2.28–3.57:1), the surge banner gradient whose `--color-error` end stop went pastel in dark mode, and the skip-link (`headerText` on `primary` 4.06:1). `frontend/src/theme/contrast.test.ts` parses `global.css` and asserts AA for 29 (fg, bg) pairs in both schemes.
+- Directions link uses the shelter's street address when present; coordinates only as fallback (#63). Centralised in `frontend/src/utils/directionsUrl.ts`; DV shelters never get a directions link, and the backend already nulls both address and coordinates when redacting a DV location.
+
 ### Added
 - CI: every metric named in a Prometheus rule must be exported by a freshly started backend, and `increase()`/`rate()` targets must be born at zero (#245). `scripts/ci/check-rule-metrics-exported.sh` runs in the `dv-canary` job after seed; `deploy/prometheus/rule-metrics.allowlist` carries the 14 names a fresh backend legitimately lacks (3 node-exporter backup gauges, 2 `_created` series Micrometer never emits, 9 lazily registered counters — each a known dead-alert risk until registered at zero; the first CI run on a cold backend found two of them that a warm local backend hides).
-### Fixed
-- Directions link uses the shelter's street address when present; coordinates only as fallback (#63). Centralised in `frontend/src/utils/directionsUrl.ts`; DV shelters never get a directions link, and the backend already nulls both address and coordinates when redacting a DV location.
 
 ### CI
 - Maven dependencies are now seeded once per pom hash by a `maven-deps` job (`scripts/ci/mvn-seed-cache.sh`: go-offline + resolve-plugins for backend incl. `pgaudit-tests`, packaging + build-info, surefire provider, and `e2e/gatling -Pperf`), saved only on success, and every Maven job restores that exact key with `fail-on-cache-miss` — no job asks Maven Central in the hot path (#227). Replaces setup-java's shared `cache: maven`, whose key was seeded by whichever job finished first (a `mvn test` job that never fetched `maven-jar-plugin`), leaving every packaging job to hit Central and its HTTP 429 consumption limit — the cause of eight CI failures 2026-11-29 → 2026-12-13.
@@ -21,8 +21,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - CI: Playwright E2E runs through the nginx proxy image (security headers, cache headers, SSE buffering now covered on every PR) (#227). The job builds `infra/docker/Dockerfile.frontend` — the same image prod and `dev-start.sh --nginx` use — and runs the `nginx` + `platform` projects against `http://localhost:8081` instead of starting Vite on :5173; the `nginx` project now excludes the platform specs so no spec runs twice.
 
-
-## [v0.63.0] — planned — Bed Maintenance: tenant admins see and release bed holds (#101)
+## [v0.63.0] — 2026-12-14 — Bed Maintenance: tenant admins see and release bed holds (#101)
 
 ### Added
 - **Bed Maintenance** top-level page for `COC_ADMIN`: every live hold in the tenant (who, when, expires, state), release one hold or all holds for a shelter+population with a required reason. Release cancels the backing reservation and recomputes `beds_on_hold` through the existing path; `beds_on_hold` is never written directly. New endpoints under `/api/v1/admin/bed-holds`; audit `BED_HOLD_FORCE_RELEASED`; notification `bed_hold.released_by_admin` to the hold creator and a summary to coordinators; `V102` adds `reservation.cancelled_by_user_id` + `cancellation_reason`; My Past Holds shows "Released by your CoC admin". Blocked on the demo by DemoGuard with a friendly message.
