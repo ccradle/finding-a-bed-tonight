@@ -117,8 +117,8 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.63.0-run*.log` (two PASS on the tagged commit; smoke host localhost:18081).
-- [ ] **Local test matrix green before the PR** — backend full suite (`logs/backend-test-v0.63.0.log`); vitest 260+; Playwright via nginx: run 1 (`logs/playwright-v0.63.0-nginx-run1.log`, 365/11 — all 11 diagnosed to dev-DB pollution + one pre-existing focus race, both fixed), then run 2 and run 3 green (`logs/playwright-v0.63.0-nginx-run{2,3}.log`), incl. `bed-maintenance.spec.ts`; Karate `admin-bed-holds.feature`.
+- [x] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.63.0-run6-20261214T1948Z.log` and `run7-20261214T1956Z.log`, both PASS on the final head (smoke host localhost:18081). Runs 2 and 3 failed Step 8.15 and exposed the greedy-refill gap fixed in this release; runs 4 and 5 passed 8.15/8.16 and stopped at the 8.17 prerequisite (age missing from a stale shell PATH, not a product fault).
+- [ ] **Local test matrix green before the PR** — backend full suite (`logs/backend-test-v0.63.0.log`); vitest 260+; Playwright via nginx: run 1 (`logs/playwright-v0.63.0-nginx-run1.log`, 365/11 — all 11 diagnosed to dev-DB pollution + one pre-existing focus race, both fixed), then run 3 377/0 (`logs/playwright-v0.63.0-nginx-run3.log`), run 5 on the final head 374/2 (`run5.log`; both failures are reused-dev-DB saturation: no open population on the seed DV shelter, accumulated bell notifications), run 6 on a fresh database 376/0, 4 skipped (`run6-fresh.log`); incl. `bed-maintenance.spec.ts`; Karate `admin-bed-holds.feature`.
 - [ ] **PR merged; CI green on main** incl. `Backend` (`AdminBedHoldsIntegrationTest` 14, `BedHoldsInvariantTest` 9, `DemoGuardFilterTest`), `E2E`, Flyway HWM guard (`check-flyway-migration-versions.sh` sees V102 > 101), legal-language scan.
 - [ ] **pom is 0.63.0**; **CHANGELOG `[v0.63.0]`** heading flipped with the ship date.
 - [ ] **Re-login notice** — the backend recreate is one forced tenant re-login. Tell the community channel the time.
