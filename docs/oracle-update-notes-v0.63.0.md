@@ -1,11 +1,5 @@
 # Oracle VM update notes — v0.63.0 — Bed Maintenance: tenant admins see and release bed holds (#101)
 
-> [!WARNING]
-> **This draft is generated** by `/opsx-runbook-draft`. Refine every citation
-> and every gate before committing. Remove this warning callout once the
-> runbook is reviewer-ready. The CI check `ci-runbook-consulted-check` will
-> refuse to merge a runbook that still contains this warning.
-
 > Steps inherited from v0.61.0 (the last full backend + frontend rebuild). Adjust for the one new migration (`V102`), the HWM move 101 → 102, and the new gates in §6. No new env vars, no compose change.
 
 **From:** `v0.62.0` (backend image still `0.61.0`; Flyway HWM 101; 29 rules). **To:** `v0.63.0` — backend `0.63.0`, frontend rebuilt, `V102` applied (HWM 102). **Release class:** full (backend + frontend + one migration). **Re-login:** one forced tenant re-login at the backend recreate.
@@ -13,6 +7,10 @@
 ## What's new in v0.63.0 (one-paragraph summary)
 
 CoC administrators get a top-level **Bed Maintenance** page: every live hold in the tenant (who placed it, when, when it expires, ACTIVE/OVERDUE) plus the per-shelter `beds_on_hold` snapshot (CONSISTENT/UNBACKED), with **Release** (one hold) and **Release all** (a shelter+population) behind a required reason. Release cancels the backing reservation(s) through the existing recompute path (never a direct `beds_on_hold` write), stamps `cancelled_by_user_id` + `cancellation_reason` (`V102`), writes a `BED_HOLD_FORCE_RELEASED` audit row, increments `fabt_bed_hold_admin_release_total{mode}`, notifies the hold's creator (ACTION_REQUIRED, deep link to My Past Holds) and sends coordinators one INFO summary per call. `COC_ADMIN` only; both POSTs are DemoGuard-blocked on the public demo. Also in the window: the CI Maven seed-once cache (#227, no prod effect) and the first laptop restore drill record (#244).
+
+**Also in this build (found by the #101 full Playwright runs):** the coordinator dashboard's notification deep link could skip the referral-row focus when the shelter list was reloading at the moment the link resolved (readiness now waits for the cards); and the directions link on shelter cards prefers the street address over coordinates (#63, merged to main today). Static: the reentry-story page's footer text moves from slate-500 to slate-400 on the dark footer (axe color-contrast 3.75:1 → 7.0:1), shipped by scp in §5.0.
+
+---
 
 ## 1. Consulted Memories
 
@@ -83,8 +81,8 @@ consulted:
 **In scope**
 - Backend `v0.63.0`: `V102__reservation_admin_release.sql` (two nullable columns on `reservation`, FK to `app_user`); `AdminBedHoldsController` (`GET /api/v1/admin/bed-holds`, `POST .../{reservationId}/release`, `POST .../shelters/{shelterId}/{populationType}/release-all`, all `hasRole('COC_ADMIN')`); `ReservationService.releaseHeldByAdmin` / `publishAdminReleaseSummary`; `AuditEventType.BED_HOLD_FORCE_RELEASED`; counter `fabt.bed.hold.admin_release.total{mode}`; `NotificationEventListener` handlers for `bed_hold.released_by_admin` and `.summary`; `DemoGuardFilter` block message for both POSTs.
 - Frontend `v0.63.0`: `/bed-maintenance` route (lazy, `AuthGuard COC_ADMIN`) + nav item; `BedMaintenancePage`, `ReleaseDialog`, `StateBadge`; My Past Holds attribution line; two notification kinds; en/es keys; nav buttons carry `data-testid="nav-<path>"`.
-- Docs: `FOR-COC-ADMINS.md` Bed Maintenance section; DBML; AsyncAPI; FOR-DEVELOPERS.
-- CI only (no prod effect): Maven seed-once cache + retry (#227).
+- Docs: `FOR-COC-ADMINS.md` Bed Maintenance section; DBML; AsyncAPI; FOR-DEVELOPERS. Static docs site: `demo/reentry-story.html` footer contrast (§5.0).
+- CI only (no prod effect): Maven seed-once cache + retry, Playwright through the nginx image (#227); rule-metric existence guard (#245); age digest pin; Playwright global teardown for reused local DBs.
 
 **Out of scope**
 - `.env.prod`, prod compose files, Prometheus rules (29), Alertmanager, Postgres container, host nginx, Cloudflare, ufw, KEK, backup timer.
@@ -120,7 +118,7 @@ systemctl is-active fabt-db-backup.timer                                        
 ## 4. Pre-Deploy Gates
 
 - [ ] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.63.0-run*.log` (two PASS on the tagged commit; smoke host localhost:18081).
-- [ ] **Local test matrix green before the PR** — backend full suite (`logs/backend-test-v0.63.0.log`); vitest 260+; Playwright via nginx ×2 (`logs/playwright-v0.63.0-nginx-run{1,2}.log`), incl. `bed-maintenance.spec.ts`; Karate `admin-bed-holds.feature`.
+- [ ] **Local test matrix green before the PR** — backend full suite (`logs/backend-test-v0.63.0.log`); vitest 260+; Playwright via nginx: run 1 (`logs/playwright-v0.63.0-nginx-run1.log`, 365/11 — all 11 diagnosed to dev-DB pollution + one pre-existing focus race, both fixed), then run 2 and run 3 green (`logs/playwright-v0.63.0-nginx-run{2,3}.log`), incl. `bed-maintenance.spec.ts`; Karate `admin-bed-holds.feature`.
 - [ ] **PR merged; CI green on main** incl. `Backend` (`AdminBedHoldsIntegrationTest` 14, `BedHoldsInvariantTest` 9, `DemoGuardFilterTest`), `E2E`, Flyway HWM guard (`check-flyway-migration-versions.sh` sees V102 > 101), legal-language scan.
 - [ ] **pom is 0.63.0**; **CHANGELOG `[v0.63.0]`** heading flipped with the ship date.
 - [ ] **Re-login notice** — the backend recreate is one forced tenant re-login. Tell the community channel the time.
@@ -135,6 +133,15 @@ systemctl is-active fabt-db-backup.timer                                        
 ---
 
 ## 5. Deploy Steps
+
+### 5.0. Static content (docs site) — ship the reentry-story footer fix FIRST
+Static content is served from `/var/www/findabed-docs/` on the VM via `try_files`; no restart. Content-only, so it goes before the image swap. `FABT_VM_IP` is set out-of-band (never in git).
+```bash
+# From the operator laptop (Git Bash). Docs repo commit 61dbbd0.
+scp -i ~/.ssh/fabt-oracle /c/Development/findABed/demo/reentry-story.html ubuntu@${FABT_VM_IP}:/var/www/findabed-docs/demo/
+# Verify from anywhere:
+curl -s https://findabed.org/demo/reentry-story.html | grep -c 'color: #94a3b8; /\* slate-400'   # 1
+```
 
 ### 5.1. Preserve last-good image tags
 ```bash
@@ -257,6 +264,8 @@ curl -s "http://localhost:9093/api/v2/alerts?active=true&silenced=false" | jq -r
 ---
 
 ## 8. Post-Deploy Housekeeping
+
+- Docs repo: push `61dbbd0` (reentry-story footer) when the Gitea mirror is up; the live copy is the §5.0 scp.
 
 - [ ] `project_live_deployment_status.md` — v0.63.0; both image ids; bundle hash; HWM **102**; 29 rules.
 - [ ] CHANGELOG `[v0.63.0]` ship date (if not already on the merged branch).
