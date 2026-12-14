@@ -14,20 +14,32 @@ set -euo pipefail
 # Central answers 429 under load (main run 18fa292: spring-boot-starter-parent:pom (absent) on attempt 1).
 MVN=(bash "$(cd "$(dirname "$0")" && pwd)/mvn-retry.sh" --batch-mode --no-transfer-progress)
 
+# Surefire fetches its JUnit-platform provider lazily at test time, and `test -Dtest=__none__` returns before
+# that happens (main d7cf1ee: the DV canary asked Central for surefire-junit-platform:3.5.2 and got a 404).
+# Resolve it explicitly, at the surefire version the module's effective POM binds.
+seed_surefire_provider() {  # run inside the module dir
+  local v
+  "${MVN[@]}" -q help:effective-pom -Doutput=/tmp/seed-effective-pom.xml >/dev/null
+  v="$(grep -A1 '<artifactId>maven-surefire-plugin</artifactId>' /tmp/seed-effective-pom.xml \
+        | grep -oE '<version>[0-9][0-9.]*</version>' | head -1 | sed -E 's#</?version>##g')"
+  [[ -n "$v" ]] || { echo "::error::could not determine the surefire version from the effective POM"; return 1; }
+  echo "surefire $v -> resolving surefire-junit-platform:$v (+ transitives)"
+  "${MVN[@]}" dependency:get -Dartifact="org.apache.maven.surefire:surefire-junit-platform:$v" -Dtransitive=true
+}
+
 echo "::group::backend: dependencies + plugins (default + pgaudit-tests profiles)"
 ( cd backend
   "${MVN[@]}" -P pgaudit-tests dependency:go-offline dependency:resolve-plugins
   # Packaging + build-info pull plugin dependencies go-offline does not (jar/spring-boot plugins).
   "${MVN[@]}" -DskipTests spring-boot:build-info package
-  # Surefire's JUnit-platform provider is fetched lazily at test time: run surefire with no tests.
-  "${MVN[@]}" -Dtest='__none__' -Dsurefire.failIfNoSpecifiedTests=false test
+  seed_surefire_provider
 )
 echo "::endgroup::"
 
 echo "::group::e2e/karate: dependencies + plugins (surefire 3.5.2 pinned here, not in backend)"
 ( cd e2e/karate
   "${MVN[@]}" dependency:go-offline dependency:resolve-plugins
-  "${MVN[@]}" -Dtest='__none__' -Dsurefire.failIfNoSpecifiedTests=false test
+  seed_surefire_provider
 )
 echo "::endgroup::"
 
