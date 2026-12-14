@@ -1493,7 +1493,7 @@ fi
 # ── Step 8.18: forged-kid negative cache probe (#232) ──
 # A bearer token whose header kid is a random UUID must be refused with an identical 401 every
 # time, and after the first miss the repeats must be served by KidRegistryService's negative
-# cache (cache_gets_total{cache="fabt.security.kid.unknown",result="hit"} rises). Runs before
+# cache (cache_gets_total{application=...,cache="fabt.security.kid.unknown",result="hit"} rises). Runs before
 # 8.17/8.13 so the stack is still at the generation the env file holds.
 log "=== Step 8.18: forged-kid negative cache probe (#232) ==="
 FK_TOKEN="$("$AUTH_PY" -c 'import base64,json,uuid
@@ -1501,7 +1501,10 @@ e=lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 h=e(json.dumps({"alg":"HS256","typ":"JWT","kid":str(uuid.uuid4())}).encode())
 p=e(json.dumps({"sub":"00000000-0000-0000-0000-000000000000","tenantId":"00000000-0000-0000-0000-000000000000","type":"access","exp":4102444800}).encode())
 print(h+"."+p+"."+e(b"\x00"*32))')"
-FK_HITS0="$(auth_metric 'cache_gets_total{cache="fabt.security.kid.unknown",result="hit"')"
+fk_hits() {  # negative-cache hit counter; MetricsConfig's common tag puts application= before cache=, so match labels individually
+    curl -sf "$METRICS" 2>/dev/null | awk '/^cache_gets_total\{/ && index($0, "cache=\"fabt.security.kid.unknown\"") && index($0, "result=\"hit\"") {s += $NF} END {printf "%d", s}'
+}
+FK_HITS0="$(fk_hits)"
 FK_CODES=""; FK_BODIES=""
 for _ in $(seq 1 20); do
     out="$(curl -s -w '|%{http_code}' "$NGX/api/v1/shelters" -H "Authorization: Bearer $FK_TOKEN" -H 'X-Real-IP: 203.0.113.77')"
@@ -1512,7 +1515,7 @@ if [[ "$(echo "$FK_CODES" | tr ' ' '\n' | grep -c '^401$')" -eq 20 && "$(echo "$
 else
     fail "FORGED_KID_401" "codes [$FK_CODES] bodies-distinct=$(echo "$FK_BODIES" | tr ' ' '\n' | grep -v '^$' | sort -u | wc -l)"
 fi
-FK_HITS1="$(auth_metric 'cache_gets_total{cache="fabt.security.kid.unknown",result="hit"')"
+FK_HITS1="$(fk_hits)"
 if [[ $((FK_HITS1 - FK_HITS0)) -ge 19 ]]; then
     ok "  negative cache served $((FK_HITS1 - FK_HITS0)) repeats (>= 19 of 20; the SELECT ran once)"
 else
