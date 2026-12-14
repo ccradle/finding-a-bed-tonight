@@ -12,6 +12,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `mvn-retry.sh` backs off 60 s → 120 s (Central asks consumers not to retry harder) and drops the resolver's cached-failure markers between attempts.
 
 
+## [v0.63.0] — planned — Bed Maintenance: tenant admins see and release bed holds (#101)
+
+### Added
+- **Bed Maintenance** top-level page for `COC_ADMIN`: every live hold in the tenant (who, when, expires, state), release one hold or all holds for a shelter+population with a required reason. Release cancels the backing reservation and recomputes `beds_on_hold` through the existing path; `beds_on_hold` is never written directly. New endpoints under `/api/v1/admin/bed-holds`; audit `BED_HOLD_FORCE_RELEASED`; notification `bed_hold.released_by_admin` to the hold creator and a summary to coordinators; `V102` adds `reservation.cancelled_by_user_id` + `cancellation_reason`; My Past Holds shows "Released by your CoC admin". Blocked on the demo by DemoGuard with a friendly message.
+
 ## [v0.62.0] — 2026-12-13 — Nightly encrypted off-VM database backups + restore drill (#244) + DV toggle first-paint fix
 
 **Added**
