@@ -82,6 +82,43 @@ class DemoGuardFilterTest {
         assertThat(response.getContentAsString()).contains("User management is disabled");
     }
 
+    // bed-maintenance (#101): admin hold release removes other visitors' holds from
+    // the shared demo → both POSTs blocked with a specific message; the GET list stays open.
+    @Test
+    void post_admin_bed_hold_release_blocked_with_specific_message() throws ServletException, IOException {
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/admin/bed-holds/123e4567-e89b-12d3-a456-426614174000/release");
+
+        filter.doFilterInternal(request, response, chain);
+
+        verifyNoInteractions(chain);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("Releasing bed holds is disabled in the demo environment");
+    }
+
+    @Test
+    void post_admin_bed_hold_release_all_blocked_with_specific_message() throws ServletException, IOException {
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/admin/bed-holds/shelters/123e4567-e89b-12d3-a456-426614174000/SINGLE_ADULT/release-all");
+
+        filter.doFilterInternal(request, response, chain);
+
+        verifyNoInteractions(chain);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).contains("Releasing bed holds is disabled in the demo environment");
+    }
+
+    @Test
+    void get_admin_bed_holds_allowed() throws ServletException, IOException {
+        request.setMethod("GET");
+        request.setRequestURI("/api/v1/admin/bed-holds");
+
+        filter.doFilterInternal(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     @Test
     void put_shelter_blocked() throws ServletException, IOException {
         request.setMethod("PUT");

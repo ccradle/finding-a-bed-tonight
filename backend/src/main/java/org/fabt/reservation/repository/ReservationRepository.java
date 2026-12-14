@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
 import java.util.UUID;
 
 import org.fabt.reservation.domain.Reservation;
@@ -52,6 +53,8 @@ public class ReservationRepository {
             r.setCreatedAt(createdAt != null ? createdAt.toInstant() : null);
             r.setNotes(rs.getString("notes"));
             r.setIdempotencyKey(rs.getString("idempotency_key"));
+            r.setCancelledByUserId(rs.getObject("cancelled_by_user_id", UUID.class));
+            r.setCancellationReason(rs.getString("cancellation_reason"));
 
             // V93 PII fields — decrypt only if both column and tenant_id present.
             // tenant_id should always be non-null per the table NOT NULL constraint
@@ -325,6 +328,73 @@ public class ReservationRepository {
         return jdbcTemplate.query(
                 "SELECT * FROM reservation WHERE status = 'HELD'",
                 rowMapper
+        );
+    }
+
+    /**
+     * Bed Maintenance list row (bed-maintenance #101, design D4): a HELD
+     * reservation plus the creator's display name, joined at the SQL level so
+     * this module does not import auth domain types (same posture as the
+     * availability drift query). Encrypted client fields are deliberately not
+     * selected.
+     */
+    public record HeldRow(UUID reservationId, UUID shelterId, String populationType,
+                          UUID createdByUserId, String createdByDisplayName,
+                          Instant createdAt, Instant expiresAt, String notes,
+                          boolean hasClientAttribution) {}
+
+    public List<HeldRow> findHeldRowsByTenantId(UUID tenantId) {
+        return jdbcTemplate.query(
+                """
+                SELECT r.id, r.shelter_id, r.population_type, r.user_id, u.display_name,
+                       r.created_at, r.expires_at, r.notes,
+                       (r.held_for_client_name_encrypted IS NOT NULL
+                        OR r.hold_notes_encrypted IS NOT NULL) AS has_client_attribution
+                FROM reservation r
+                LEFT JOIN app_user u ON u.id = r.user_id
+                WHERE r.tenant_id = ? AND r.status = 'HELD'
+                ORDER BY r.created_at ASC
+                """,
+                (rs, n) -> new HeldRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("shelter_id", UUID.class),
+                        rs.getString("population_type"),
+                        rs.getObject("user_id", UUID.class),
+                        rs.getString("display_name"),
+                        rs.getTimestamp("created_at").toInstant(),
+                        rs.getTimestamp("expires_at").toInstant(),
+                        rs.getString("notes"),
+                        rs.getBoolean("has_client_attribution")),
+                tenantId
+        );
+    }
+
+    /**
+     * Every HELD reservation in a tenant, oldest first — the Bed Maintenance
+     * list (bed-maintenance #101, design D4). RLS additionally scopes the rows;
+     * the explicit tenant predicate keeps the query index-friendly and makes the
+     * intent visible in the SQL.
+     */
+    public List<Reservation> findHeldByTenantId(UUID tenantId) {
+        return jdbcTemplate.query(
+                "SELECT * FROM reservation WHERE tenant_id = ? AND status = 'HELD' "
+                        + "ORDER BY created_at ASC",
+                rowMapper,
+                tenantId
+        );
+    }
+
+    /**
+     * Admin release (bed-maintenance #101, design D1): HELD → CANCELLED with
+     * attribution. Same guard as {@link #updateStatus} — only a HELD row
+     * transitions, so a concurrent confirm/cancel/expiry wins and this returns 0.
+     */
+    public int cancelByAdmin(UUID id, UUID actorUserId, String reason) {
+        return jdbcTemplate.update(
+                "UPDATE reservation SET status = 'CANCELLED', cancelled_at = NOW(), "
+                        + "cancelled_by_user_id = ?, cancellation_reason = ? "
+                        + "WHERE id = ? AND status = 'HELD'",
+                actorUserId, reason, id
         );
     }
 

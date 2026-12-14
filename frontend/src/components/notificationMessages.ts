@@ -111,6 +111,11 @@ export function getNotificationMessageId(notification: Notification): string {
       return 'notifications.surgeDeactivated';
     case 'reservation.expired':
       return 'notifications.reservationExpired';
+    // bed-maintenance (#101): a CoC admin released the recipient's hold / summary to coordinators
+    case 'bed_hold.released_by_admin':
+      return 'notifications.bedHoldReleasedByAdmin';
+    case 'bed_hold.released_by_admin.summary':
+      return 'notifications.bedHoldsReleasedByAdminSummary';
     case 'escalation.1h':
       return 'notifications.escalation1h';
     case 'escalation.2h':
@@ -164,7 +169,9 @@ export function getNotificationMessageValues(
   return {
     shelterName: String(data.shelterName || payload.shelterName || ''),
     status: String(data.status || payload.status || ''),
-    count: String(data.count || ''),
+    count: String(data.count || payload.count || ''),
+    actorName: String(data.actorName || payload.actorName || ''),
+    populationType: String(data.populationType || payload.populationType || ''),
     reason: rawReason,
     localizedReason,
   };
@@ -303,6 +310,15 @@ export function getNavigationPath(
       return reservationId
         ? `/outreach/my-holds?reservationId=${reservationId}`
         : '/outreach';
+
+    // bed-maintenance (#101): creator lands on My Past Holds with the row highlighted;
+    // coordinators' summary lands on the shelter.
+    case 'bed_hold.released_by_admin':
+      return reservationId
+        ? `/outreach/my-holds?reservationId=${reservationId}`
+        : '/outreach/my-holds';
+    case 'bed_hold.released_by_admin.summary':
+      return shelterId ? `/shelters/${shelterId}` : '/shelters';
 
     // Outreach worker — their held reservation expired on its own.
     case 'reservation.expired':

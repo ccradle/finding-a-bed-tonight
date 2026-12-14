@@ -46,6 +46,9 @@ interface Reservation {
   confirmedAt: string | null;
   cancelledAt: string | null;
   notes: string | null;
+  /** bed-maintenance (#101): set only when a CoC admin released the hold. */
+  cancelledByUserId?: string | null;
+  cancellationReason?: string | null;
 }
 
 /** Statuses the page fetches. HELD first for the "Active" group, then terminals. */
@@ -328,6 +331,13 @@ export function MyPastHoldsPage() {
             <FormattedMessage id={statusLabelId(r.status)} />
           </span>
         </div>
+        {/* bed-maintenance (#101): attribution so the worker knows an admin, not they, ended the hold. */}
+        {r.status === 'CANCELLED' && r.cancelledByUserId && (
+          <div data-testid={`my-holds-released-by-admin-${r.id}`}
+            style={{ fontSize: text.xs, color: color.textSecondary, fontStyle: 'italic' }}>
+            <FormattedMessage id="myHolds.releasedByAdmin" values={{ reason: r.cancellationReason || 'none' }} />
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <DataAge dataAgeSeconds={createdAgeSeconds} />
           {r.status === 'HELD' && (

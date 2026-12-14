@@ -1,0 +1,134 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { createIsolatedUser, newIsolatedUserPage } from '../helpers/test-users';
+
+/**
+ * Bed Maintenance (OpenSpec `bed-maintenance`, #101) — COC_ADMIN view of live
+ * holds with admin release.
+ *
+ * Creates its own data (feedback_isolated_test_data): a fresh shelter, an
+ * isolated OUTREACH_WORKER who places a hold, and an isolated COC_ADMIN who
+ * releases it through the UI. Asserts through the real nginx wire:
+ *  - nav + page gated to COC_ADMIN (outreach worker sees neither)
+ *  - hold row renders with state badge; release dialog requires a reason
+ *  - release removes the row, status region announces, worker's My Past Holds
+ *    shows "Released by your CoC admin" with the reason
+ *  - axe: page and open dialog have no serious/critical violations
+ */
+const API_URL = process.env.API_URL || 'http://localhost:8080';
+
+async function api<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+  });
+  if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path} → ${res.status} ${await res.text()}`);
+  return res.status === 204 ? (undefined as T) : (res.json() as Promise<T>);
+}
+
+async function createShelter(token: string, label: string): Promise<string> {
+  const body = {
+    name: `E2E Bed Maintenance ${label}`,
+    addressStreet: '1 Maintenance Way', addressCity: 'Raleigh', addressState: 'NC', addressZip: '27601',
+    phone: '919-555-0101', latitude: 35.7796, longitude: -78.6382, dvShelter: false,
+    constraints: { sobrietyRequired: false, idRequired: false, referralRequired: false, petsAllowed: true,
+      wheelchairAccessible: true, populationTypesServed: ['SINGLE_ADULT'] },
+    capacities: [{ populationType: 'SINGLE_ADULT', bedsTotal: 20 }],
+  };
+  const created = await api<{ id: string }>('/api/v1/shelters', token, { method: 'POST', body: JSON.stringify(body) });
+  await api(`/api/v1/shelters/${created.id}/availability`, token, { method: 'PATCH',
+    body: JSON.stringify({ populationType: 'SINGLE_ADULT', bedsTotal: 20, bedsOccupied: 5, bedsOnHold: 0, acceptingNewGuests: true }) });
+  return created.id;
+}
+
+async function placeHold(token: string, shelterId: string): Promise<string> {
+  const r = await api<{ id: string }>('/api/v1/reservations', token, { method: 'POST',
+    body: JSON.stringify({ shelterId, populationType: 'SINGLE_ADULT', notes: 'bed-maintenance e2e' }) });
+  return r.id;
+}
+
+async function expectNoSeriousAxeViolations(page: import('@playwright/test').Page, label: string) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  if (serious.length) console.log(`axe (${label}):`, JSON.stringify(serious.map((v) => ({ id: v.id, nodes: v.nodes.length })), null, 0));
+  expect(serious, `serious/critical axe violations on ${label}`).toEqual([]);
+}
+
+test.describe('Bed Maintenance (COC_ADMIN)', () => {
+  let shelterId: string;
+  let reservationId: string;
+  let worker: Awaited<ReturnType<typeof createIsolatedUser>>;
+  let admin: Awaited<ReturnType<typeof createIsolatedUser>>;
+
+  test.beforeAll(async () => {
+    admin = await createIsolatedUser({ roles: ['COC_ADMIN'], label: 'bedmaint-admin' });
+    worker = await createIsolatedUser({ roles: ['OUTREACH_WORKER'], label: 'bedmaint-worker' });
+    shelterId = await createShelter(admin.accessToken, Date.now().toString(36));
+    reservationId = await placeHold(worker.accessToken, shelterId);
+  });
+
+  test('outreach worker sees no Bed Maintenance nav and is redirected from the route', async ({ browser, baseURL }) => {
+    const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['OUTREACH_WORKER'], label: 'bedmaint-nonav' });
+    try {
+      await page.goto('/outreach');
+      await expect(page.getByRole('link', { name: /bed maintenance/i })).toHaveCount(0);
+      await page.goto('/bed-maintenance');
+      await expect(page.getByTestId('bed-maintenance-page')).toHaveCount(0);
+    } finally { await close(); }
+  });
+
+  test('admin lists the live hold, releases it with a reason, and the worker sees attribution', async ({ browser, baseURL }) => {
+    const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['COC_ADMIN'], label: 'bedmaint-admin-ui' });
+    try {
+      await page.goto('/outreach');
+      await page.getByRole('link', { name: /bed maintenance/i }).click();
+      await expect(page).toHaveURL(/\/bed-maintenance$/);
+      await expect(page.getByTestId('bed-maintenance-heading')).toHaveText(/bed maintenance/i);
+
+      const row = page.getByTestId(`bed-maintenance-hold-${reservationId}`);
+      await expect(row).toBeVisible();
+      await expect(page.getByTestId(`bed-maintenance-state-${reservationId}`)).toHaveAttribute('data-state', 'ACTIVE');
+      await expectNoSeriousAxeViolations(page, 'bed maintenance list');
+
+      await page.getByTestId(`bed-maintenance-release-${reservationId}`).click();
+      const dialog = page.getByTestId('bed-maintenance-release-dialog');
+      await expect(dialog).toBeVisible();
+      await expect(page.getByTestId('bed-maintenance-release-reason')).toBeFocused();
+      await expect(page.getByTestId('bed-maintenance-release-confirm')).toBeDisabled();
+      await expectNoSeriousAxeViolations(page, 'release dialog');
+
+      // Escape closes without releasing.
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(row).toBeVisible();
+
+      await page.getByTestId(`bed-maintenance-release-${reservationId}`).click();
+      await page.getByTestId('bed-maintenance-release-reason').fill('E2E: worker off shift, bed needed tonight');
+      await expect(page.getByTestId('bed-maintenance-release-confirm')).toBeEnabled();
+      await page.getByTestId('bed-maintenance-release-confirm').click();
+
+      await expect(page.getByTestId('bed-maintenance-status')).toContainText(/released/i);
+      await expect(row).toHaveCount(0);
+    } finally { await close(); }
+
+    // Backend state: cancelled with attribution.
+    const r = await api<{ status: string; cancelledByUserId: string | null; cancellationReason: string | null }>(
+      `/api/v1/reservations/${reservationId}`, worker.accessToken);
+    expect(r.status).toBe('CANCELLED');
+    expect(r.cancelledByUserId).toBeTruthy();
+    expect(r.cancellationReason).toBe('E2E: worker off shift, bed needed tonight');
+
+    // Worker's My Past Holds shows the attribution line with the reason. The hold
+    // belongs to `worker`, so open a context carrying that user's token.
+    const origin = new URL(baseURL!).origin;
+    const ctx = await browser.newContext({
+      storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: 'fabt_access_token', value: worker.accessToken }] }] },
+    });
+    try {
+      const wp = await ctx.newPage();
+      await wp.goto(`/outreach/my-holds?reservationId=${reservationId}`);
+      await expect(wp.getByTestId(`my-holds-released-by-admin-${reservationId}`))
+        .toContainText(/released by your coc admin.*worker off shift/i);
+    } finally { await ctx.close(); }
+  });
+});

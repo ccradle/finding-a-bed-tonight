@@ -51,6 +51,7 @@ import { CoordinatorDashboard } from './pages/CoordinatorDashboard';
 import { OutreachSearch } from './pages/OutreachSearch';
 import { MyPastHoldsPage } from './pages/MyPastHoldsPage';
 import { AdminPanel } from './pages/admin/AdminPanel';
+import { BedMaintenancePage } from './pages/bed-maintenance/BedMaintenancePage';
 import { ShelterForm } from './pages/ShelterForm';
 import { ShelterEditPage } from './pages/ShelterEditPage';
 import { HsdsImportPage } from './pages/HsdsImportPage';
@@ -114,6 +115,17 @@ function AppRoutes({ locale, onLocaleChange }: { locale: string; onLocaleChange:
                 <Route index element={<OutreachSearch />} />
                 <Route path="my-holds" element={<MyPastHoldsPage />} />
               </Routes>
+            </Layout>
+          </AuthGuard>
+        }
+      />
+      {/* bed-maintenance (#101): COC_ADMIN only — no platform-operator view by founder decision. */}
+      <Route
+        path="/bed-maintenance"
+        element={
+          <AuthGuard allowedRoles={['COC_ADMIN']}>
+            <Layout locale={locale} onLocaleChange={onLocaleChange}>
+              <BedMaintenancePage />
             </Layout>
           </AuthGuard>
         }

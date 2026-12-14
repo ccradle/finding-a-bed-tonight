@@ -598,6 +598,8 @@ Table "reservation" {
   "created_at" timestamp [not null, default: `now()`]
   "notes" "character varying(500)"
   "idempotency_key" "character varying(36)"
+  "cancelled_by_user_id" uuid [note: 'V102 (bed-maintenance #101): COC_ADMIN who released this hold via /api/v1/admin/bed-holds. NULL for creator cancel, expiry, and shelter-deactivation cascade.']
+  "cancellation_reason" text [note: 'V102: operator-supplied reason (1-500 chars) for an admin release. Operational text, not client PII.']
   "held_for_client_name_encrypted" text [note: 'Base64 v1 EncryptionEnvelope of the third-party client name (when an outreach worker / navigator holds a bed on behalf of someone who is not a platform user). Encrypted via SecretEncryptionService.encryptForTenant(tenantId, KeyPurpose.RESERVATION_PII, name). Spring Batch purges 24h post-resolution per design D4.']
   "held_for_client_dob_encrypted" text [note: 'Base64 v1 EncryptionEnvelope of the third-party client date of birth (ISO-8601 string format before encryption). Used for shelter check-in confirmation. Same purge schedule as held_for_client_name_encrypted.']
   "hold_notes_encrypted" text [note: 'Base64 v1 EncryptionEnvelope of free-text coordination notes from navigator to shelter coordinator. May contain names and contact information of supervision officers. Same purge schedule as held_for_client_name_encrypted — NOT a permanent record.']
@@ -878,6 +880,8 @@ Ref "reservation_shelter_id_fkey":"shelter"."id" < "reservation"."shelter_id" [d
 Ref "reservation_tenant_id_fkey":"tenant"."id" < "reservation"."tenant_id" [delete: cascade]
 
 Ref "reservation_user_id_fkey":"app_user"."id" < "reservation"."user_id"
+
+Ref "reservation_cancelled_by_user_id_fkey":"app_user"."id" < "reservation"."cancelled_by_user_id"
 
 Ref "shelter_constraints_shelter_id_fkey":"shelter"."id" < "shelter_constraints"."shelter_id" [delete: cascade]
 

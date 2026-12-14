@@ -118,6 +118,8 @@ Slice G-0 (issue #98) typed the `action` field from `String` to `AuditEventType`
 
 **Adding a new case**: add the enum case in `AuditEventType.java` with a Javadoc block describing the emitter, the details JSON payload, and actor/target convention. `AuditEventTypeTest`'s `@EnumSource` exhaustiveness check + the per-family pin tests cover contract stability automatically.
 
+**Operator-driven rows carry the operator as actor**: `BED_HOLD_FORCE_RELEASED` (bed-maintenance, #101) is written once per hold a CoC admin releases, with `actor_user_id` = the admin and payload `{reservation_id, shelter_id, population_type, created_by_user_id, reason, state_at_release, hold_age_seconds, release_mode}`. Contrast `BED_HOLDS_RECONCILED`, which is system-driven (`actor_user_id` null). Both go through `ApplicationEventPublisher` from a controller-initiated path; only the batch tasklet writes via the repository directly (see its Javadoc for why).
+
 **Test-only rows**: use `AuditEventType.TEST_PROBE` for synthetic audit rows fabricated by tests exercising audit plumbing (RLS binding, orphan-path fallback, counter deltas). Pair with a UUID probe token in the details payload for row isolation. Never reuse a business case like `BED_HOLDS_RECONCILED` for test rows — it pollutes operator-facing counters + audit-trail semantics.
 
 **Wire-name stability is a hard contract**. The `.name()` of each enum case is what's stored in `audit_events.action`, what external compliance queries filter on, and what Phase G chain hashing ingests. Renaming a case requires a data migration of historical rows and any external system consuming them.
@@ -1825,6 +1827,7 @@ finding-a-bed-tonight/
 - [x] `NotificationService`: ConcurrentHashMap per-user emitters, domain event listener, tenant-scoped filtering
 - [x] `SseTokenFilter`: JWT extraction from query parameter (EventSource API limitation)
 - [x] Event types: `dv-referral.responded` (outreach workers), `dv-referral.requested` (DV coordinators), `availability.updated` (all users in tenant)
+- [x] Bed Maintenance (#101, v0.63.0): `bed_hold.released_by_admin` (ACTION_REQUIRED to the hold's creator, carries the admin's reason, deep-links to My Past Holds) and `bed_hold.released_by_admin.summary` (one INFO per release call to tenant coordinators, creators excluded)
 - [x] DV safety: referral response SSE payloads contain status only, never shelter name or address
 - [x] 30-second keepalive heartbeat (SSE comment), prevents proxy/LB idle timeout
 - [x] Metrics: `fabt.sse.connections.active` gauge, `fabt.sse.events.sent.count` counter (tagged by eventType)

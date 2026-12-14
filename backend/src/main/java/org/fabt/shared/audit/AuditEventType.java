@@ -69,6 +69,18 @@ public enum AuditEventType {
      */
     BED_HOLDS_RECONCILED,
 
+    /**
+     * A CoC admin released a HELD reservation through Bed Maintenance
+     * (bed-maintenance #101, design D7). One row per released hold.
+     *
+     * <p>Payload: {@code reservation_id, shelter_id, population_type,
+     * created_by_user_id, reason, state_at_release (ACTIVE|OVERDUE),
+     * hold_age_seconds, release_mode (single|all)}.</p>
+     *
+     * <p>Actor: the COC_ADMIN.</p>
+     */
+    BED_HOLD_FORCE_RELEASED,
+
     // ─── coc-admin-escalation: CoC admin actions on DV referrals ───
 
     /**
