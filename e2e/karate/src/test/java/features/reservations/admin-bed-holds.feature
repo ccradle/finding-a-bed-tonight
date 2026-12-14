@@ -16,7 +16,7 @@ Feature: Bed Maintenance — COC_ADMIN lists and releases bed holds (#101)
     # Set availability
     * configure headers = { Authorization: '#(cocadminAuthHeader)' }
     Given path '/api/v1/shelters', shelterId, 'availability'
-    And request { "populationType": "FAMILY_WITH_CHILDREN", "bedsTotal": 30, "bedsOccupied": 20, "bedsOnHold": 0, "acceptingNewGuests": true }
+    And request { "populationType": "FAMILY_WITH_CHILDREN", "bedsTotal": 4, "bedsOccupied": 1, "bedsOnHold": 0, "acceptingNewGuests": true }
     When method PATCH
     Then status 200
 
@@ -80,10 +80,17 @@ Feature: Bed Maintenance — COC_ADMIN lists and releases bed holds (#101)
     * def fam = karate.filter(response.availability, function(a){ return a.populationType == 'FAMILY_WITH_CHILDREN' })
     And match fam[0].bedsOnHold == 0
 
+    # Teardown: hide this scenario's shelter from the capped (20) search so it cannot crowd other suites' results
+    * configure headers = { Authorization: '#(cocadminAuthHeader)' }
+    Given path '/api/v1/shelters', shelterId, 'deactivate'
+    And request { "reason": "TEMPORARY_CLOSURE", "confirmDv": false }
+    When method PATCH
+    Then status 200
+
   Scenario: Release-all cancels every hold for the pair in one call
     * configure headers = { Authorization: '#(cocadminAuthHeader)' }
     Given path '/api/v1/shelters', shelterId, 'availability'
-    And request { "populationType": "FAMILY_WITH_CHILDREN", "bedsTotal": 30, "bedsOccupied": 20, "bedsOnHold": 0, "acceptingNewGuests": true }
+    And request { "populationType": "FAMILY_WITH_CHILDREN", "bedsTotal": 4, "bedsOccupied": 1, "bedsOnHold": 0, "acceptingNewGuests": true }
     When method PATCH
     Then status 200
 
@@ -104,3 +111,10 @@ Feature: Bed Maintenance — COC_ADMIN lists and releases bed holds (#101)
     Then status 200
     And match response.released == 2
     And match response.failed == '#[0]'
+
+    # Teardown: hide this scenario's shelter from the capped (20) search so it cannot crowd other suites' results
+    * configure headers = { Authorization: '#(cocadminAuthHeader)' }
+    Given path '/api/v1/shelters', shelterId, 'deactivate'
+    And request { "reason": "TEMPORARY_CLOSURE", "confirmDv": false }
+    When method PATCH
+    Then status 200

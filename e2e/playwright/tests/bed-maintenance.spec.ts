@@ -37,7 +37,7 @@ async function createShelter(token: string, label: string): Promise<string> {
   };
   const created = await api<{ id: string }>('/api/v1/shelters', token, { method: 'POST', body: JSON.stringify(body) });
   await api(`/api/v1/shelters/${created.id}/availability`, token, { method: 'PATCH',
-    body: JSON.stringify({ populationType: 'SINGLE_ADULT', bedsTotal: 20, bedsOccupied: 5, bedsOnHold: 0, acceptingNewGuests: true }) });
+    body: JSON.stringify({ populationType: 'SINGLE_ADULT', bedsTotal: 4, bedsOccupied: 1, bedsOnHold: 0, acceptingNewGuests: true }) });
   return created.id;
 }
 
@@ -81,6 +81,16 @@ test.describe('Bed Maintenance (COC_ADMIN)', () => {
     shelterId = await createShelter(admin.accessToken, Date.now().toString(36));
     holdA = await placeHold(worker.accessToken, shelterId);
     holdB = await placeHold(worker.accessToken, shelterId);
+  });
+
+  // The outreach search is capped at 20 results ordered by free beds; a leftover shelter
+  // with many free beds would crowd other specs' shelters out of the list on a reused dev DB.
+  test.afterAll(async () => {
+    if (!shelterId || !admin) return;
+    await fetch(`${process.env.BASE_URL ?? 'http://localhost:8081'}/api/v1/shelters/${shelterId}/deactivate`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${admin.accessToken}` },
+      body: JSON.stringify({ reason: 'TEMPORARY_CLOSURE', confirmDv: false }),
+    }).catch(() => undefined);
   });
 
   test('outreach worker sees no Bed Maintenance nav and the route renders nothing for them', async ({ browser, baseURL }) => {

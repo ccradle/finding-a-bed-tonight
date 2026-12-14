@@ -379,6 +379,12 @@ export function CoordinatorDashboard() {
     resolved: ResolvedTarget<ReferralDetailResponse>,
   ): boolean => {
     if (detailLoading) return false;
+    // The screening rows live inside the shelter cards, which unmount while the
+    // shelter list reloads (fetchShelters sets loading=true). If the hook reached
+    // 'done' during such a reload, the one-shot focus effect found no row and the
+    // S-2 focus never landed (seen as a deterministic Playwright failure once the
+    // dev stack had SSE catch-up traffic). Wait for the cards to be mounted.
+    if (loading) return false;
     if (!resolved.resolvedShelterId) return false;
     if (expandedId !== resolved.resolvedShelterId) return false;
     if (resolved.detail) {
@@ -387,7 +393,7 @@ export function CoordinatorDashboard() {
     }
     // shelterId-only path — expansion alone is sufficient.
     return true;
-  }, [detailLoading, expandedId, pendingReferrals]);
+  }, [detailLoading, loading, expandedId, pendingReferrals]);
 
   const { state: dlState, confirm: dlConfirm } = useDeepLink<ReferralDetailResponse>({
     searchParams,
