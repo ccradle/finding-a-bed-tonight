@@ -125,6 +125,8 @@ class AuthRateLimitingTest extends BaseIntegrationTest {
         assertThat(environment.getProperty("bucket4j.filters[0].url")).isEqualTo("/api/v1/auth/(login|refresh)");
         assertThat(environment.getProperty("bucket4j.filters[0].rate-limits[0].bandwidths[0].capacity")).isEqualTo("20");
         assertThat(environment.getProperty("bucket4j.filters[0].rate-limits[0].bandwidths[0].unit")).isEqualTo("minutes");
+        assertThat(environment.getProperty("bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed"))
+                .as("interval refill so 21 sequential failures within a minute always trip (greedy refills 1 token per 3 s)").isEqualTo("interval");
         assertThat(environment.getProperty("bucket4j.filters[0].rate-limits[0].bandwidths[1].capacity")).isEqualTo("100");
         assertThat(environment.getProperty("bucket4j.filters[0].rate-limits[0].bandwidths[1].unit")).isEqualTo("hours");
         assertThat(environment.getProperty("bucket4j.filters[0].rate-limits[0].post-execute-condition")).as("binds on the rate-limit entry, not the filter").isEqualTo("getStatus() ge 400");
