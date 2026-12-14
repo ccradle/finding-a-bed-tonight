@@ -24,6 +24,8 @@ const CAPTURE_SPECS = '**/capture-*.spec.ts';
 const PLATFORM_SPECS = ['**/platform-*.spec.ts', '**/observability.spec.ts'];
 
 export default defineConfig({
+  // Retires test-created shelters after the run; see global-teardown.ts for why.
+  globalTeardown: './global-teardown.ts',
   testDir: './tests',
   fullyParallel: true,
   forbidOnly: isCI,
