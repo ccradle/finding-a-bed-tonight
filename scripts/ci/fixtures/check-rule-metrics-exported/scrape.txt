@@ -1,0 +1,17 @@
+# HELP fabt_fx_exact_total Fixture counter registered at zero
+# TYPE fabt_fx_exact_total counter
+fabt_fx_exact_total{application="fixture",tenant="t1"} 0.0
+# HELP fabt_fx_timer_seconds Fixture timer
+# TYPE fabt_fx_timer_seconds histogram
+fabt_fx_timer_seconds_count{application="fixture"} 3.0
+fabt_fx_timer_seconds_sum{application="fixture"} 0.4
+# TYPE fabt_fx_timer_seconds_max gauge
+fabt_fx_timer_seconds_max{application="fixture"} 0.2
+# HELP fabt_fx_stale_gauge Present even though the fixture allowlist lists it
+# TYPE fabt_fx_stale_gauge gauge
+fabt_fx_stale_gauge 1.0
+# TYPE fabt_fx_only_in_annotation gauge
+fabt_fx_only_in_annotation 1.0
+# TYPE jvm_threads_live_threads gauge
+jvm_threads_live_threads{application="fixture"} 42.0
+# EOF

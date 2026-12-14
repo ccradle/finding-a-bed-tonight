@@ -459,7 +459,7 @@ The Karate runner is the `karate-junit5` engine; results appear in `e2e/karate/t
 - **Trusting seed data.** The same rule as integration tests: if your scenario assumes "user X exists with role Y and flag Z", another scenario can mutate that. Create your own user inline with a UUID-suffixed email.
 - **Asserting only on status codes.** `Then status 200` tells you the call returned. It tells you nothing about the body. Add `match response.field == 'expected'` for any field that matters to the contract.
 - **Forgetting to URL-encode IDs in paths.** Karate's `path '/api/v1/shelters', dvShelterId` handles this for you — use that form, not string concatenation.
-- **Running Karate against bare Vite (`:5173`).** Karate needs the backend at `:8080` or the nginx proxy at `:8081`. The dev-start `--nginx` flag is the safe default — it's what CI runs against (see [`feedback_check_ports_before_assuming.md`](../docs/) memory).
+- **Running Karate against bare Vite (`:5173`).** Karate needs the backend at `:8080` or the nginx proxy at `:8081`. The dev-start `--nginx` flag is the safe default (see [`feedback_check_ports_before_assuming.md`](../docs/) memory). In CI (`.github/workflows/e2e-tests.yml`) Karate talks to the backend JAR on `:8080` directly, and the Playwright suite runs through the production nginx image built from `infra/docker/Dockerfile.frontend` on `:8081` (`nginx` project + `platform` project with `BASE_URL=http://localhost:8081`), so header, cache and SSE-buffering specs gate every PR (#227).
 - **`Background` doing too much.** If every scenario re-runs an expensive setup, the suite gets slow. Push that to `karate-config.js` (once-per-run) or into a single `Scenario:` that other scenarios link to.
 
 ---

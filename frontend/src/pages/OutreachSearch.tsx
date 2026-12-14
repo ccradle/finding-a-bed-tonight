@@ -7,6 +7,7 @@ import { DataAge } from '../components/DataAge';
 import { text, weight, leading } from '../theme/typography';
 import { color } from '../theme/colors';
 import { getPopulationTypeLabel } from '../utils/populationTypeLabels';
+import { directionsUrl } from '../utils/directionsUrl';
 import { SSE_REFERRAL_UPDATE, SSE_AVAILABILITY_UPDATE } from '../hooks/useNotifications';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useAuth } from '../auth/useAuth';
@@ -583,11 +584,6 @@ export function OutreachSearch() {
     return r.shelterName.toLowerCase().includes(q) ||
       (r.address && r.address.toLowerCase().includes(q));
   });
-
-  const mapsUrl = (r: BedSearchResult) =>
-    r.latitude && r.longitude
-      ? `https://maps.google.com/?q=${r.latitude},${r.longitude}`
-      : `https://maps.google.com/?q=${encodeURIComponent(r.address)}`;
 
   const totalBedsAvailable = (r: BedSearchResult) =>
     r.availability.reduce((sum, a) => sum + a.bedsAvailable, 0);
@@ -1251,28 +1247,18 @@ export function OutreachSearch() {
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                 }}>📞 <FormattedMessage id="search.call" /></a>
               )}
-              {/* Hide directions for DV shelters — address shared verbally only (FVPSA) */}
-              {!selectedShelter.shelter.dvShelter && (
-                <a href={mapsUrl({
-                  shelterId: selectedShelter.shelter.id, shelterName: selectedShelter.shelter.name,
-                  address: [selectedShelter.shelter.addressStreet, selectedShelter.shelter.addressCity].filter(Boolean).join(', '),
-                  phone: selectedShelter.shelter.phone, latitude: selectedShelter.shelter.latitude,
-                  longitude: selectedShelter.shelter.longitude, availability: [], dataAgeSeconds: null,
-                  dataFreshness: 'UNKNOWN', distanceMiles: null,
-                  constraints: { petsAllowed: false, wheelchairAccessible: false, sobrietyRequired: false, idRequired: false, referralRequired: false },
-                  surgeActive: false,
-                  dvShelter: false,
-                  // Slice 4 §8/§9 prereq additions — mapsUrl ignores
-                  // these but the BedSearchResult shape requires them.
-                  shelterType: null,
-                  county: null,
-                  requiresVerificationCall: false,
-                })} target="_blank" rel="noopener noreferrer" style={{
-                  flex: 1, padding: 14, backgroundColor: color.primary, color: color.textInverse, borderRadius: 12,
-                  textAlign: 'center', textDecoration: 'none', fontSize: text.md, fontWeight: weight.bold, minHeight: 50,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                }}>🗺️ <FormattedMessage id="search.directions" /></a>
-              )}
+              {/* #63: street address first, coordinates only as fallback; null for
+                  DV shelters (address shared verbally only, FVPSA) or when no location. */}
+              {(() => {
+                const url = directionsUrl(selectedShelter.shelter);
+                return url && (
+                  <a href={url} data-testid="shelter-directions-link" target="_blank" rel="noopener noreferrer" style={{
+                    flex: 1, padding: 14, backgroundColor: color.primary, color: color.textInverse, borderRadius: 12,
+                    textAlign: 'center', textDecoration: 'none', fontSize: text.md, fontWeight: weight.bold, minHeight: 50,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                  }}>🗺️ <FormattedMessage id="search.directions" /></a>
+                );
+              })()}
             </div>
 
             {/* Availability */}
