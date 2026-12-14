@@ -206,4 +206,83 @@ public class NotificationEventListener {
                     userId, reservationId);
         });
     }
+    /**
+     * bed-maintenance (#101, design D8): a CoC admin released this hold →
+     * ACTION_REQUIRED to the hold's creator with the reason, deep-linking to
+     * My Past Holds. One per released hold.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onBedHoldReleasedByAdmin(DomainEvent event) {
+        if (!"bed_hold.released_by_admin".equals(event.type())) return;
+        UUID tenantId = event.tenantId();
+        Map<String, Object> payload = event.payload();
+        String reservationId = (String) payload.get("reservation_id");
+        String shelterId = (String) payload.get("shelter_id");
+        String userId = (String) payload.get("user_id");
+        String actorId = (String) payload.get("actor_user_id");
+        String reason = (String) payload.get("reason");
+        if (userId == null || shelterId == null) {
+            log.warn("bed_hold.released_by_admin event missing user_id or shelter_id for reservation {}", reservationId);
+            return;
+        }
+        TenantContext.runWithContext(tenantId, true, () -> {
+            String shelterName = shelterService.findById(UUID.fromString(shelterId))
+                    .map(s -> s.getName()).orElse("Unknown shelter");
+            String actorName = actorId == null ? null
+                    : userService.findById(UUID.fromString(actorId)).map(u -> u.getDisplayName()).orElse(null);
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("reservationId", reservationId);
+            p.put("shelterId", shelterId);
+            p.put("shelterName", shelterName);
+            p.put("reason", reason);
+            p.put("actorName", actorName);
+            notificationPersistenceService.send(UUID.fromString(userId),
+                    "bed_hold.released_by_admin", "ACTION_REQUIRED", toJson(p));
+            log.info("Admin hold-release notification sent to creator {} for reservation {}", userId, reservationId);
+        });
+    }
+
+    /**
+     * bed-maintenance (#101, design D8): one INFO summary per release call to
+     * the tenant's coordinators, excluding anyone who was a creator of a
+     * released hold (they already received the ACTION_REQUIRED above).
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @SuppressWarnings("unchecked")
+    public void onBedHoldReleasedByAdminSummary(DomainEvent event) {
+        if (!"bed_hold.released_by_admin.summary".equals(event.type())) return;
+        UUID tenantId = event.tenantId();
+        Map<String, Object> payload = event.payload();
+        String shelterId = (String) payload.get("shelter_id");
+        String populationType = (String) payload.get("population_type");
+        String actorId = (String) payload.get("actor_user_id");
+        Object releasedObj = payload.get("released");
+        int released = releasedObj instanceof Number n ? n.intValue() : 0;
+        List<String> creators = payload.get("creator_user_ids") instanceof List<?> l
+                ? l.stream().map(String::valueOf).toList() : List.of();
+        if (shelterId == null || released == 0) return;
+        TenantContext.runWithContext(tenantId, true, () -> {
+            List<User> coordinators = userService.findActiveByRole(tenantId, "COORDINATOR");
+            if (coordinators.isEmpty()) return;
+            String shelterName = shelterService.findById(UUID.fromString(shelterId))
+                    .map(s -> s.getName()).orElse("Unknown shelter");
+            String actorName = actorId == null ? null
+                    : userService.findById(UUID.fromString(actorId)).map(u -> u.getDisplayName()).orElse(null);
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("shelterId", shelterId);
+            p.put("shelterName", shelterName);
+            p.put("populationType", populationType);
+            p.put("count", released);
+            p.put("actorName", actorName);
+            String json = toJson(p);
+            int sent = 0;
+            for (User c : coordinators) {
+                if (creators.contains(c.getId().toString())) continue;
+                notificationPersistenceService.send(c.getId(), "bed_hold.released_by_admin.summary", "INFO", json);
+                sent++;
+            }
+            log.info("Admin hold-release summary ({} holds at {}) sent to {} coordinators", released, shelterId, sent);
+        });
+    }
 }
+

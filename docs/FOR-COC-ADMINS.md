@@ -21,6 +21,7 @@ The platform is functional today with these capabilities:
 - **Manage shelters and users** -- create shelter profiles, assign coordinators, manage accounts
 - **Real-time bed availability** -- coordinators update counts; workers search and filter by population type, constraints (pets, wheelchair, sobriety), and location
 - **Bed holds** -- outreach workers hold a bed while transporting a client (default 90 minutes, configurable per tenant; hospital discharge planners can use 2-3 hour holds)
+- **Bed Maintenance** -- see every live hold in your CoC and release one that is blocking a bed (see [Bed Maintenance](#bed-maintenance) below)
 - **Surge events** -- activate White Flag or emergency overflow with one action
 - **DV opaque referrals** -- privacy-preserving referral flow for domestic violence shelters (zero client PII, address never stored)
 - **HMIS bridge** -- async data push to HMIS vendors (Clarity, WellSky, ClientTrack) with DV aggregation
@@ -28,6 +29,47 @@ The platform is functional today with these capabilities:
 - **HIC/PIT export** -- available through the analytics dashboard, designed to align with HUD export format
 - **Multi-language** -- English and Spanish interface
 - **Observability** -- Grafana dashboards, structured logging, health monitoring
+
+---
+
+## Bed Maintenance
+
+**Who:** CoC administrators only. Coordinators and outreach workers do not see this page.
+
+**Where:** the **Bed Maintenance** item in the main navigation.
+
+A bed hold keeps a bed out of the search results while an outreach worker brings someone in. Most holds end on their own: the worker confirms arrival, cancels, or the hold expires. Occasionally a hold outlives its purpose, for example a worker goes off shift with a hold still open and a bed is needed tonight. Bed Maintenance is where you see those holds and end them.
+
+### What the page shows
+
+- **Live holds** -- one row per active hold: shelter, population, who placed it, when it was placed, when it expires, and how it was placed (app, navigator, or manual).
+- **Shelter snapshots** -- one row per shelter and population with a count on hold: the number the search results use, next to the number of live holds backing it.
+
+Each row carries a state badge:
+
+| Badge | Meaning | What to do |
+|---|---|---|
+| **Active** | A live hold inside its window. | Nothing, unless it is blocking a bed you need. |
+| **Overdue** | Past its expiry; the system clears these every 30 seconds. | Nothing. It will disappear on its own. |
+| **Consistent** | Beds on hold equals the live hold count. | Nothing. |
+| **Unbacked** | The snapshot and the live count disagree; reconciliation corrects this within 5 minutes. | Nothing. Refresh in a few minutes. |
+
+Overdue and Unbacked are diagnostic only. There is no button for them because the system repairs them itself.
+
+### Releasing a hold
+
+**Release** ends one hold. **Release all** ends every live hold for that shelter and population. Both ask for a reason (up to 500 characters) before anything happens. The reason is shared with the person who placed the hold, so keep it operational and do not include anything about the client.
+
+When you release a hold:
+
+- The hold is cancelled and the bed returns to the search results right away.
+- The person who placed it gets a notification with your reason, and their **My Past Holds** page shows "Released by your CoC admin" with the reason, so they know they did not cancel it themselves.
+- For **Release all**, the shelter's coordinators also receive one summary.
+- An audit record is written with who released it, why, and the state of the hold at the time.
+
+Holds placed for domestic violence shelters appear only to administrators who have DV access. Without it, those holds are not listed and cannot be released from this page.
+
+In the public demo, releasing holds is turned off so one visitor cannot remove another visitor's holds.
 
 ---
 

@@ -735,7 +735,8 @@ full description in `docs/security/authentication-controls.md`):
 1. **Container nginx `auth_ip` zone** (edge change, v0.59): per-address request rate on `/api/v1/auth/*`,
    answered before the backend. Signals: access-log `lr=` field, `by zone "auth_ip"` in the error log.
 2. **bucket4j volumetric backstop** on `/api/v1/auth/(login|refresh)`: **20 failures per minute and 100 per
-   hour per true client address** (`getRemoteAddr()` after the RemoteIpValve), consumed only on 4xx/5xx
+   hour per true client address** (`getRemoteAddr()` after the RemoteIpValve; the minute window uses
+   interval refill since v0.63.0, so a slow attacker at one failure every 3 s is still cut off at 20), consumed only on 4xx/5xx
    responses so successful logins never count. Rejection is `429` with the JSON `rate_limited` body,
    `Retry-After: 60` and `X-Rate-Limit-Retry-After-Seconds`. Forgot-password (3/h), verify-totp (20/15 min)
    and platform login (5/15 min) keep their own all-attempts filters.

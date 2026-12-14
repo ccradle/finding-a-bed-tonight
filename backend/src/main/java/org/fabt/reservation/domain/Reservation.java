@@ -18,6 +18,10 @@ public class Reservation {
     private Instant createdAt;
     private String notes;
     private String idempotencyKey;
+    /** V102 (bed-maintenance #101): COC_ADMIN who released this hold; null for creator cancel / expiry. */
+    private UUID cancelledByUserId;
+    /** V102: operator reason for an admin release; null otherwise. */
+    private String cancellationReason;
 
     /**
      * Third-party navigator hold attribution (transitional-reentry-support
@@ -112,6 +116,10 @@ public class Reservation {
 
     public Instant getCancelledAt() { return cancelledAt; }
     public void setCancelledAt(Instant cancelledAt) { this.cancelledAt = cancelledAt; }
+    public UUID getCancelledByUserId() { return cancelledByUserId; }
+    public void setCancelledByUserId(UUID cancelledByUserId) { this.cancelledByUserId = cancelledByUserId; }
+    public String getCancellationReason() { return cancellationReason; }
+    public void setCancellationReason(String cancellationReason) { this.cancellationReason = cancellationReason; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

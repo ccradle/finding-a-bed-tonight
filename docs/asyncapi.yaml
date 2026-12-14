@@ -117,6 +117,36 @@ channels:
       reservationExpiredMessage:
         $ref: '#/components/messages/ReservationEventMessage'
 
+  bedHoldReleasedByAdmin:
+    address: bed_hold.released_by_admin
+    title: Bed Hold Released By Admin
+    description: |
+      Published when a CoC admin releases another user's HELD reservation from
+      the Bed Maintenance view (bed-maintenance #101). One event per released
+      hold; the backing reservation is CANCELLED with cancelled_by_user_id and
+      cancellation_reason set, beds_on_hold is recomputed, and a
+      BED_HOLD_FORCE_RELEASED audit row is written. Consumers: the notification
+      listener sends ACTION_REQUIRED to the hold's creator.
+    x-security:
+      dv-access-control: |
+        Events where payload.population_type = DV_SURVIVOR MUST only be
+        consumed by services holding the DV_REFERRAL authorization role.
+    messages:
+      bedHoldReleasedByAdminMessage:
+        $ref: '#/components/messages/BedHoldReleasedByAdminMessage'
+
+  bedHoldReleasedByAdminSummary:
+    address: bed_hold.released_by_admin.summary
+    title: Bed Holds Released By Admin (summary)
+    description: |
+      Published once per Bed Maintenance release call (single or release-all)
+      when at least one hold was released. Consumers: the notification listener
+      sends one INFO summary to the tenant's coordinators, excluding creators who
+      already received the per-hold ACTION_REQUIRED.
+    messages:
+      bedHoldReleasedByAdminSummaryMessage:
+        $ref: '#/components/messages/BedHoldReleasedByAdminSummaryMessage'
+
   surgeActivated:
     address: surge.activated
     title: Surge Activated
@@ -452,6 +482,22 @@ operations:
     messages:
       - $ref: '#/channels/reservationExpired/messages/reservationExpiredMessage'
 
+  onBedHoldReleasedByAdmin:
+    action: receive
+    channel:
+      $ref: '#/channels/bedHoldReleasedByAdmin'
+    summary: Receive admin hold-release events (per hold)
+    messages:
+      - $ref: '#/channels/bedHoldReleasedByAdmin/messages/bedHoldReleasedByAdminMessage'
+
+  onBedHoldReleasedByAdminSummary:
+    action: receive
+    channel:
+      $ref: '#/channels/bedHoldReleasedByAdminSummary'
+    summary: Receive admin hold-release summaries (per call)
+    messages:
+      - $ref: '#/channels/bedHoldReleasedByAdminSummary/messages/bedHoldReleasedByAdminSummaryMessage'
+
   onSurgeActivated:
     action: receive
     channel:
@@ -629,6 +675,41 @@ components:
       contentType: application/json
       payload:
         $ref: '#/components/schemas/AvailabilityUpdatedEvent'
+
+    BedHoldReleasedByAdminMessage:
+      name: BedHoldReleasedByAdmin
+      title: Bed hold released by admin
+      contentType: application/json
+      payload:
+        type: object
+        required: [reservation_id, shelter_id, tenant_id, population_type, user_id, actor_user_id, reason, release_mode]
+        properties:
+          reservation_id: { type: string, format: uuid }
+          shelter_id: { type: string, format: uuid }
+          tenant_id: { type: string, format: uuid }
+          population_type: { type: string }
+          user_id: { type: string, format: uuid, description: The hold's creator (notification recipient) }
+          actor_user_id: { type: string, format: uuid, description: The COC_ADMIN who released }
+          reason: { type: string, maxLength: 500 }
+          release_mode: { type: string, enum: [single, all] }
+
+    BedHoldReleasedByAdminSummaryMessage:
+      name: BedHoldReleasedByAdminSummary
+      title: Bed holds released by admin (summary)
+      contentType: application/json
+      payload:
+        type: object
+        required: [shelter_id, tenant_id, population_type, actor_user_id, reason, released, creator_user_ids]
+        properties:
+          shelter_id: { type: string, format: uuid }
+          tenant_id: { type: string, format: uuid }
+          population_type: { type: string }
+          actor_user_id: { type: string, format: uuid }
+          reason: { type: string, maxLength: 500 }
+          released: { type: integer, minimum: 1 }
+          creator_user_ids:
+            type: array
+            items: { type: string, format: uuid }
 
     ReservationEventMessage:
       name: ReservationEventMessage

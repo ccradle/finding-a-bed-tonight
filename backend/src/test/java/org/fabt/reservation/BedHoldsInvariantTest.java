@@ -86,6 +86,46 @@ class BedHoldsInvariantTest extends BaseIntegrationTest {
         assertInvariantHolds("after cancel");
     }
 
+    // bed-maintenance (#101): admin release goes through the same recompute path.
+    @Test
+    void invariant_after_admin_release() {
+        ResponseEntity<Map<String, Object>> created = createReservation(shelterId, "SINGLE_ADULT");
+        String reservationId = (String) created.getBody().get("id");
+        assertInvariantHolds("after create (pre-admin-release)");
+
+        HttpHeaders h = new HttpHeaders();
+        h.putAll(authHelper.cocAdminHeaders());
+        h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        ResponseEntity<Map<String, Object>> released = restTemplate.exchange(
+                "/api/v1/admin/bed-holds/" + reservationId + "/release",
+                HttpMethod.POST,
+                new HttpEntity<>("{\"reason\": \"invariant test\"}", h),
+                new ParameterizedTypeReference<Map<String, Object>>() {}
+        );
+        assertThat(released.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertInvariantHolds("after admin release");
+    }
+
+    @Test
+    void invariant_after_admin_release_all() {
+        createReservation(shelterId, "SINGLE_ADULT");
+        createReservation(shelterId, "SINGLE_ADULT");
+        assertInvariantHolds("after two creates (pre-release-all)");
+
+        HttpHeaders h = new HttpHeaders();
+        h.putAll(authHelper.cocAdminHeaders());
+        h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        ResponseEntity<Map<String, Object>> released = restTemplate.exchange(
+                "/api/v1/admin/bed-holds/shelters/" + shelterId + "/SINGLE_ADULT/release-all",
+                HttpMethod.POST,
+                new HttpEntity<>("{\"reason\": \"invariant test\"}", h),
+                new ParameterizedTypeReference<Map<String, Object>>() {}
+        );
+        assertThat(released.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(released.getBody().get("released")).isEqualTo(2);
+        assertInvariantHolds("after admin release-all");
+    }
+
     @Test
     void invariant_after_expire() {
         ResponseEntity<Map<String, Object>> created = createReservation(shelterId, "SINGLE_ADULT");

@@ -46,6 +46,9 @@ interface Reservation {
   confirmedAt: string | null;
   cancelledAt: string | null;
   notes: string | null;
+  /** bed-maintenance (#101): set only when a CoC admin released the hold. */
+  cancelledByUserId?: string | null;
+  cancellationReason?: string | null;
 }
 
 /** Statuses the page fetches. HELD first for the "Active" group, then terminals. */
@@ -309,7 +312,10 @@ export function MyPastHoldsPage() {
             <div style={{ fontSize: text.base, fontWeight: weight.bold, color: color.text }}>
               {r.shelterName ?? intl.formatMessage({ id: 'myHolds.shelterNameMissing' })}
             </div>
-            <div style={{ fontSize: text.xs, color: color.textTertiary, marginTop: 2 }}>
+            {/* textTertiary (#94a3b8 dark) on the deep-link bgHighlight (#1e3a5f) = 4.48:1 — fails
+                WCAG AA at 12px. Same fix as CoordinatorDashboard per-hold rows: textSecondary on
+                the highlighted row only. Caught by bed-maintenance.spec.ts dark axe scan. */}
+            <div style={{ fontSize: text.xs, color: isHighlighted ? color.textSecondary : color.textTertiary, marginTop: 2 }}>
               {getPopulationTypeLabel(r.populationType, intl)}
             </div>
           </div>
@@ -328,6 +334,13 @@ export function MyPastHoldsPage() {
             <FormattedMessage id={statusLabelId(r.status)} />
           </span>
         </div>
+        {/* bed-maintenance (#101): attribution so the worker knows an admin, not they, ended the hold. */}
+        {r.status === 'CANCELLED' && r.cancelledByUserId && (
+          <div data-testid={`my-holds-released-by-admin-${r.id}`}
+            style={{ fontSize: text.xs, color: color.textSecondary, fontStyle: 'italic' }}>
+            <FormattedMessage id="myHolds.releasedByAdmin" values={{ reason: r.cancellationReason || 'none' }} />
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <DataAge dataAgeSeconds={createdAgeSeconds} />
           {r.status === 'HELD' && (

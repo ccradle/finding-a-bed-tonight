@@ -25,6 +25,10 @@ public class ObservabilityMetrics {
         registry.gauge("fabt.shelter.stale.count", staleShelterCount);
         registry.gauge("fabt.dv.canary.pass", dvCanaryPass);
         registry.gauge("fabt.temperature.surge.gap", temperatureSurgeGap);
+        // bed-maintenance #101 (design D7): register both label values at startup so
+        // increase() over a quiet window is 0, not absent (v0.60.0 born-at-one lesson).
+        bedHoldAdminReleaseCounter("single");
+        bedHoldAdminReleaseCounter("all");
     }
 
     // D16 tenant tag: delegates to TenantContext.TenantContext.tenantTag() (shared.web)
@@ -102,6 +106,13 @@ public class ObservabilityMetrics {
 
     public Counter bedHoldReconciliationCorrectionsCounter() {
         return Counter.builder("fabt.bed.hold.reconciliation.corrections.total")
+                .register(registry);
+    }
+
+    // --- Bed Maintenance admin release (bed-maintenance #101) ---
+    public Counter bedHoldAdminReleaseCounter(String mode) {
+        return Counter.builder("fabt.bed.hold.admin_release.total")
+                .tag("mode", mode)
                 .register(registry);
     }
 

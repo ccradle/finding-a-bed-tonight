@@ -200,6 +200,11 @@ public class DemoGuardFilter extends OncePerRequestFilter {
             return "Webhook subscription management is disabled in the demo environment. IT integrators evaluating "
                     + "webhook integration should set up their own dev environment.";
         }
+        // bed-maintenance (#101): admin release of holds removes other visitors' holds
+        // from the shared demo, so both POSTs stay off the allowlist with a friendly message.
+        if (path.matches("/api/v1/admin/bed-holds/.+/release(-all)?")) {
+            return "Releasing bed holds is disabled in the demo environment — would remove other visitors' holds.";
+        }
         if (path.startsWith("/api/v1/users")) return "User management is disabled in the demo environment.";
         // Manual offline holds have cross-visitor impact (a held bed disappears from
         // other visitors' bed search results), so they are intentionally not allowlisted

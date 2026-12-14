@@ -27,6 +27,22 @@ class ObservabilityMetricsTest {
         assertNotNull(registry.find("fabt.dv.canary.pass").gauge());
     }
 
+    // bed-maintenance (#101): both admin-release series must exist at 0 from construction
+    // (feedback_counter_born_at_one_increase_zero — a lazily created counter is born at 1
+    // and `increase()` never fires the alert for the first event).
+    @Test
+    void bedHoldAdminReleaseCounter_bothModesBornAtZero() {
+        Counter single = registry.find("fabt.bed.hold.admin_release.total").tag("mode", "single").counter();
+        Counter all = registry.find("fabt.bed.hold.admin_release.total").tag("mode", "all").counter();
+        assertNotNull(single);
+        assertNotNull(all);
+        assertEquals(0.0, single.count());
+        assertEquals(0.0, all.count());
+        metrics.bedHoldAdminReleaseCounter("single").increment();
+        assertEquals(1.0, single.count());
+        assertEquals(0.0, all.count());
+    }
+
     @Test
     void surgeActive_togglesCorrectly() {
         Gauge gauge = registry.find("fabt.surge.active").gauge();

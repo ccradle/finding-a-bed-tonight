@@ -129,6 +129,14 @@ async function getFirstPopulationType(token: string, shelterId: string): Promise
   if (capacities.length === 0) {
     throw new Error(`Shelter ${shelterId} has no capacities — cannot determine a valid populationType for the manual-hold request`);
   }
+  // Prefer a population type that currently has an effective bed free. On a reused
+  // local dev DB, earlier runs' HELD rows (hold duration is tenant-configurable and
+  // other specs raise it) can exhaust capacities[0]; the hold path then answers 409
+  // "No beds available" — correct behaviour, not the #102 regression this guards.
+  // CI starts from an empty DB, where capacities[0] is always open.
+  const availability: Array<{ populationType: string; bedsAvailable?: number; overflowBeds?: number | null }> = detail.availability ?? [];
+  const open = availability.find((a) => (a.bedsAvailable ?? 0) + (a.overflowBeds ?? 0) > 0);
+  if (open) return open.populationType;
   return capacities[0].populationType;
 }
 

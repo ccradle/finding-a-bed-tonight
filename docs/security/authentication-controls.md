@@ -106,7 +106,7 @@ zone (`edge-identity-and-rate-limits`) sits in front of both.
 
 | Path | Budget | Counts |
 |---|---|---|
-| `/api/v1/auth/(login\|refresh)` | 20 per minute **and** 100 per hour | responses with status ≥ 400 only |
+| `/api/v1/auth/(login\|refresh)` | 20 per minute (interval refill: the whole budget returns at once each minute, so the 21st failure inside a minute is always 429) **and** 100 per hour | responses with status ≥ 400 only |
 | `/api/v1/auth/forgot-password` | 3 per hour | every request (the response is always 200) |
 | `/api/v1/auth/verify-totp` | 20 per 15 minutes | every request |
 | `/api/v1/auth/platform/login` | 5 per 15 minutes | every request (not matched by the login\|refresh filter) |

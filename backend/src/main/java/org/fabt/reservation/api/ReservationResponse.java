@@ -63,7 +63,11 @@ public record ReservationResponse(
         @Schema(description = "Optional PII; encrypted at rest with per-tenant DEK (purpose RESERVATION_PII); purged no later than 25h after terminal status. Returned only when tenant.config.features.reentryMode=true (v0.55 §16.B serialization gate); null otherwise.")
         LocalDate heldForClientDob,
         @Schema(description = "Optional PII; encrypted at rest with per-tenant DEK (purpose RESERVATION_PII); purged no later than 25h after terminal status. Returned only when tenant.config.features.reentryMode=true (v0.55 §16.B serialization gate); null otherwise.")
-        String holdNotes
+        String holdNotes,
+        @Schema(description = "COC_ADMIN who released this hold via Bed Maintenance (bed-maintenance #101); null for creator cancel or expiry")
+        UUID cancelledByUserId,
+        @Schema(description = "Operator reason given for an admin release; null otherwise")
+        String cancellationReason
 ) {
     /**
      * Build a response without shelter enrichment. shelterName and
@@ -87,7 +91,8 @@ public record ReservationResponse(
                 r.getPopulationType(), r.getStatus().name(),
                 r.getExpiresAt(), r.remainingSeconds(),
                 r.getCreatedAt(), r.getConfirmedAt(), r.getCancelledAt(), r.getNotes(),
-                clientName, clientDob, hNotes
+                clientName, clientDob, hNotes,
+                r.getCancelledByUserId(), r.getCancellationReason()
         );
     }
 }

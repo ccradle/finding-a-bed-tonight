@@ -390,6 +390,106 @@ public class ReservationService implements HeldReservationCleaner {
         return reservation;
     }
 
+    /**
+     * Bed Maintenance (bed-maintenance #101, design D1): a COC_ADMIN ends another
+     * user's HELD reservation with a recorded reason. Same transition as
+     * {@link #cancelReservation} minus the creator check, plus attribution
+     * ({@code cancelled_by_user_id}, {@code cancellation_reason}), an audit row,
+     * a counter, and the {@code bed_hold.released_by_admin} domain event. The
+     * {@code beds_on_hold} cache is only ever touched through {@link #applyRecompute}.
+     *
+     * @param releaseMode {@code "single"} or {@code "all"} — audit + metric label only
+     * @throws NoSuchElementException  not found in the caller's tenant (RLS also hides
+     *                                 DV shelters' holds from callers without dv_access)
+     * @throws IllegalStateException   not HELD (409)
+     * @throws IllegalArgumentException reason missing or over 500 chars (400)
+     */
+    @Transactional
+    public Reservation releaseHeldByAdmin(UUID reservationId, UUID actorUserId, String reason, String releaseMode) {
+        if (reason == null || reason.isBlank() || reason.length() > 500) {
+            throw new IllegalArgumentException("A reason of 1-500 characters is required to release a hold");
+        }
+        UUID tenantId = TenantContext.getTenantId();
+        Reservation reservation = reservationRepository.findByIdAndActiveTenantId(reservationId, tenantId)
+                .orElseThrow(() -> new NoSuchElementException("Reservation not found: " + reservationId));
+        if (!reservation.isHeld()) {
+            throw new IllegalStateException("Reservation has " + reservation.getStatus().name().toLowerCase());
+        }
+        Instant now = Instant.now();
+        String stateAtRelease = reservation.getExpiresAt() != null && reservation.getExpiresAt().isBefore(now)
+                ? "OVERDUE" : "ACTIVE";
+        int updated = reservationRepository.cancelByAdmin(reservationId, actorUserId, reason.trim());
+        if (updated == 0) {
+            throw new IllegalStateException("Reservation already transitioned");
+        }
+        applyRecompute(reservation.getShelterId(), reservation.getPopulationType(),
+                0, "reservation:admin-release", "system:reservation");
+        reservation.setStatus(ReservationStatus.CANCELLED);
+        reservation.setCancelledAt(now);
+        reservation.setCancelledByUserId(actorUserId);
+        reservation.setCancellationReason(reason.trim());
+
+        long ageSeconds = reservation.getCreatedAt() != null
+                ? Math.max(0, java.time.Duration.between(reservation.getCreatedAt(), now).getSeconds()) : 0;
+        Map<String, Object> audit = new HashMap<>();
+        audit.put("reservation_id", reservationId.toString());
+        audit.put("shelter_id", reservation.getShelterId().toString());
+        audit.put("population_type", reservation.getPopulationType());
+        audit.put("created_by_user_id", reservation.getUserId().toString());
+        audit.put("reason", reason.trim());
+        audit.put("state_at_release", stateAtRelease);
+        audit.put("hold_age_seconds", ageSeconds);
+        audit.put("release_mode", releaseMode);
+        auditEventPublisher.publishEvent(new AuditEventRecord(
+                actorUserId, reservation.getUserId(), AuditEventType.BED_HOLD_FORCE_RELEASED, audit, null));
+        metrics.bedHoldAdminReleaseCounter(releaseMode).increment();
+        metrics.reservationCounter("CANCELLED").increment();
+
+        publishEvent("reservation.cancelled", tenantId, reservation);
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("reservation_id", reservationId.toString());
+        payload.put("shelter_id", reservation.getShelterId().toString());
+        payload.put("tenant_id", tenantId.toString());
+        payload.put("population_type", reservation.getPopulationType());
+        payload.put("user_id", reservation.getUserId().toString());
+        payload.put("actor_user_id", actorUserId.toString());
+        payload.put("reason", reason.trim());
+        payload.put("release_mode", releaseMode);
+        eventBus.publish(new DomainEvent("bed_hold.released_by_admin", tenantId, payload));
+        return reservation;
+    }
+
+    /**
+     * Companion to {@link #releaseHeldByAdmin} for release-all (design D2/D8):
+     * one INFO summary to tenant coordinators per call, instead of one per hold.
+     * The controller drives the per-hold loop (each hold its own transaction via
+     * the Spring proxy) and calls this once with the outcome.
+     */
+    @Transactional
+    public void publishAdminReleaseSummary(UUID shelterId, String populationType, UUID actorUserId,
+                                           String reason, int released, List<UUID> creatorUserIds) {
+        UUID tenantId = TenantContext.getTenantId();
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("shelter_id", shelterId.toString());
+        payload.put("tenant_id", tenantId.toString());
+        payload.put("population_type", populationType);
+        payload.put("actor_user_id", actorUserId.toString());
+        payload.put("reason", reason);
+        payload.put("released", released);
+        payload.put("creator_user_ids", creatorUserIds.stream().map(UUID::toString).toList());
+        eventBus.publish(new DomainEvent("bed_hold.released_by_admin.summary", tenantId, payload));
+    }
+
+    /** HELD reservations for one shelter+population in the caller's tenant (RLS-scoped). */
+    public List<Reservation> findHeldByShelterAndPopulation(UUID shelterId, String populationType) {
+        return reservationRepository.findActiveByShelterId(shelterId, populationType);
+    }
+
+    /** Bed Maintenance rows for the caller's tenant (bed-maintenance #101, design D4). */
+    public List<ReservationRepository.HeldRow> findHeldRowsForTenant() {
+        return reservationRepository.findHeldRowsByTenantId(TenantContext.getTenantId());
+    }
+
     @TenantUnscoped("system-scheduled reservation expiry runs platform-wide; tenant context is set from the fetched row")
     @Transactional
     public void expireReservation(UUID reservationId) {

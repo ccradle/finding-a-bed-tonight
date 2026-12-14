@@ -239,6 +239,11 @@ bucket4j:
               capacity: 20
               time: 1
               unit: minutes
+              # interval, not the greedy default: greedy trickles one token back every 3 s,
+              # so 20 failures spread over more than 3 s never exhaust the window and the
+              # spec scenario "21st sequential failure within a minute is 429" only held
+              # when the attempts were fast (rehearsal Step 8.15 failed at ~285 ms/attempt).
+              refill-speed: interval
             - id: hour
               capacity: 100
               time: 1

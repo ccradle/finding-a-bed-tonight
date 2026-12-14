@@ -63,6 +63,8 @@ const NAV_ITEMS: NavItem[] = [
   // /outreach so admins supporting an outreach worker can follow their
   // view.
   { path: '/outreach/my-holds', labelId: 'nav.myHolds', roles: ['OUTREACH_WORKER', 'COC_ADMIN', 'PLATFORM_ADMIN'] },
+  // bed-maintenance (#101): top-level nav, name locked 2026-04-11; COC_ADMIN only (2026-12-13).
+  { path: '/bed-maintenance', labelId: 'nav.bedMaintenance', roles: ['COC_ADMIN'] },
   { path: '/admin', labelId: 'nav.admin', roles: ['COC_ADMIN', 'PLATFORM_ADMIN'] },
 ];
 
@@ -614,6 +616,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
             {visibleNavItems.map((item) => (
               <button
                 key={item.path}
+                data-testid={`nav-${item.path.replace(/^\//, '').replace(/\//g, '-')}`}
                 onClick={() => navigate(item.path)}
                 style={{
                   display: 'block',
@@ -700,6 +703,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
           {visibleNavItems.map((item) => (
             <button
               key={item.path}
+              data-testid={`nav-mobile-${item.path.replace(/^\//, '').replace(/\//g, '-')}`}
               onClick={() => navigate(item.path)}
               style={{
                 flex: 1,
