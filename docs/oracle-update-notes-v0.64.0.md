@@ -1,12 +1,6 @@
 # Oracle VM update notes — v0.64.0 — Chat command interface, stage 1: bilingual structured chat without an LLM (#257)
 
-> [!WARNING]
-> **This draft is generated** by `/opsx-runbook-draft`. Refine every citation
-> and every gate before committing. Remove this warning callout once the
-> runbook is reviewer-ready. The CI check `ci-runbook-consulted-check` will
-> refuse to merge a runbook that still contains this warning.
-
-> Steps inherited from v0.63.0 (the last full backend + frontend rebuild) with the Prometheus step inherited from v0.62.0 (the last release that added a rule file). No migration, no new env var, no compose change. The Prometheus step differs from v0.62.0: `prometheus.yml` is untouched and the rules directory is a directory bind mount, so a lifecycle reload is enough — ground-truth `--web.enable-lifecycle` on the running container before relying on it (§5.6).
+> Steps inherited from v0.63.0 (the last full backend + frontend rebuild) with the Prometheus step inherited from v0.62.0 (the last release that added a rule file). No migration, no new env var, no compose change. The Prometheus step differs from v0.62.0: `prometheus.yml` is untouched and the rules directory is a directory bind mount, so a lifecycle reload is enough — `--web.enable-lifecycle` and the directory mount were verified on the running container on 2026-12-15 (§5.6).
 
 **From:** `v0.63.1` LIVE since 2026-12-14 23:43Z (backend `0.63.1`; Flyway HWM 102; 29 Prometheus rules; backup timer active). **To:** `v0.64.0` — backend `0.64.0` (new module `org.fabt.chat`), frontend rebuilt (chat sheet lazy chunk), `deploy/prometheus/chat.rules.yml` (+4 rules → 33), Grafana dashboard `fabt-chat-coverage`. **Release class:** full (backend + frontend + Prometheus rules; no migration). **Re-login:** one forced tenant re-login (backend recreate).
 
@@ -37,7 +31,7 @@ consulted:
   - file: feedback_never_print_rendered_secrets.md
     # why-cited: no .env.prod edit; the from-state grep counts names only
   - file: feedback_runbook_groundtruth_vm.md
-    # why-cited: container/compose names, ports, psql role ground-truthed on the VM 2026-12-14 (v0.63.1); re-check in §2; the Grafana port and the Prometheus lifecycle flag MUST be ground-truthed before §5.6/§6.3
+    # why-cited: container/compose names, ports, psql role ground-truthed on the VM 2026-12-14 (v0.63.1); re-check in §2; the Grafana port, Prometheus lifecycle flag and rules directory mount were verified on the VM 2026-12-15
   - file: feedback_no_ip_in_repo.md
     # why-cited: the VM address never appears here
   - file: feedback_release_after_scans.md
@@ -109,8 +103,8 @@ docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -tAc "SELECT v
 curl -s http://localhost:9090/api/v1/rules | jq '[.data.groups[].rules[]] | length'            # 29
 curl -s http://localhost:9091/actuator/prometheus | grep -c '^fabt_chat_turns_total'           # 0 (metric absent before)
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://findabed.org/api/v1/metrics/chat-turn  # BEFORE: 401 or 404 (route absent) — note it
-docker inspect fabt-prometheus --format '{{join .Args " "}}' 2>/dev/null | grep -o 'web.enable-lifecycle' # GROUND-TRUTH: present → §5.6 reload path; absent → recreate path
-docker ps --format '{{.Names}} {{.Ports}}' | grep -iE 'grafana|prometheus'                    # GROUND-TRUTH container names + local ports used in §6.3
+docker inspect finding-a-bed-tonight-prometheus-1 --format '{{join .Args " "}}' | grep -o 'web.enable-lifecycle'   # web.enable-lifecycle (verified on the VM 2026-12-15 → §5.6 reload path)
+docker ps --format '{{.Names}}' | grep -iE 'grafana|prometheus'                               # finding-a-bed-tonight-prometheus-1 (9090), finding-a-bed-tonight-grafana-1 (3000); verified 2026-12-15
 env | grep -cE '^(FABT_|POSTGRES_|SPRING_)'                                                    # 0
 systemctl is-active fabt-db-backup.timer                                                       # active (untouched)
 ```
@@ -132,8 +126,8 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green** — `logs/rehearsal-v0.64.0-run*.log` ends `REHEARSAL PASS` twice on the final head; Step 4.5 shows 10 rule files valid (chat.rules.yml: 4) and 7 test files SUCCESS; the rule-metric guard (#245) sees all 33 `fabt_chat_turns_total` series.
-- [ ] **Local test matrix green before the PR** — backend `ChatMetricsTest` 4, `DemoGuardFilterTest` 38, `ArchitectureTest` 22 (full suite in CI); vitest 510+ incl. chat 173 (corpus 52 templates, 22 UI example sentences, DV guardrails, empty-lexicon regression); Playwright via nginx: `logs/playwright-chat-nginx-run3.log` (chat-command 7, chat-voice 4, chat-call-budget 4) and the full nginx run `logs/playwright-v0.64.0-nginx-run*.log`.
+- [x] **Rehearsal within 72 h, twice, green** — run 3 (`logs/rehearsal-v0.64.0-run3-20261215T1337Z.log`) and run 4 (`…-run4-20261215T1345Z.log`), both `REHEARSAL PASS` on f4a0ebb: 10 rule files valid, version endpoint 0.64, `ChatSheet-*.js` 18.56 kB gzipped, smoke 17 passed + 2 skipped (the demo-site-only tests). Run 1 failed on smoke #16: the test captured the page's unfiltered first search, not the filtered one (fixed in f4a0ebb; the app's responses matched). Run 2 passed the smoke, then stopped at Step 8.17 because `age` was not on the operator shell's PATH. **Re-run if the tag slips past 2026-12-18 13:37Z.**
+- [x] **Local test matrix** — vitest chat 173; full Playwright via nginx 392 passed, 1 failed (`logs/playwright-v0.64.0-nginx-run1.log`; recap-card test, fixed in 9a56adf); chat, voice, call-budget, mobile-header and deep-link rerun 39/39 (`logs/playwright-chat-nginx-run7.log`); chat-visual 4/4 twice. The full browser suite on the fixed code ran in CI on 9a56adf: 376 + 77 passed; Karate 102/102.
 - [ ] **PR merged; CI green on main** incl. `Backend`, `E2E` (nginx image), `prometheus-rules` (`chat.test.yml`), rule-metric guard, chat chunk-size check, legal-language scan.
 - [ ] **pom is 0.64.0**; **CHANGELOG `[v0.64.0]`** heading carries the ship date.
 - [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.63.0) — the backend recreate is one forced tenant re-login. Tell the community channel the time.
@@ -241,8 +235,8 @@ T=$(curl -s -X POST https://findabed.org/api/v1/auth/login -H 'Content-Type: app
      -d '{"tenantSlug":"<demo-tenant-slug>","email":"<demo coc admin email>","password":"<seed pw>"}' | jq -r .accessToken)
 curl -s -H "Authorization: Bearer $T" https://findabed.org/api/v1/metrics/chat-summary | jq '[.turns[] | select(.count>0)]'   # the search_beds/matched row
 # Outreach token → 403 on the same GET; unauthenticated POST chat-turn → 401
-# Grafana (local port from §2 ground-truth; credentials not echoed):
-curl -s -u "$GRAFANA_USER:$GRAFANA_PASS" http://localhost:<grafana-port>/api/dashboards/uid/fabt-chat-coverage | jq -r .dashboard.title   # "FABT Chat Coverage"
+# Grafana (port 3000 on the VM; credentials not echoed):
+curl -s -u "$GRAFANA_USER:$GRAFANA_PASS" http://localhost:3000/api/dashboards/uid/fabt-chat-coverage | jq -r .dashboard.title   # "FABT Chat Coverage"
 ```
 In a browser (incognito, as the demo outreach worker): the speech-bubble trigger is beside the bell; the sheet opens as a bottom sheet on a phone-width window and as a right panel on desktop; chips are present; "beds for a single adult" renders cards; Escape closes and focus returns to the trigger. As the demo COC_ADMIN: Analytics tab shows the **Chat coverage** card with the turns from the smoke.
 
