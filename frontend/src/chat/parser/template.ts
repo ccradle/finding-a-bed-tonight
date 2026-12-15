@@ -50,8 +50,10 @@ function slotSource(name: string, spec: SlotSpec | undefined, strict: boolean): 
     case 'lexicon': {
       if (!strict) { inner = LOOSE_SRC; break; }
       const forms = spec.lexicon ? allForms(spec.lexicon) : [];
-      if (forms.length === 0) throw new Error(`Slot {${name}} has an empty lexicon`);
-      inner = `(?:${forms.map(escapeRegex).join('|')})`;
+      // An empty lexicon (counties before the active-county list has loaded, or a
+      // tenant with none configured) must not break the grammar: the slot simply
+      // cannot match until values exist. Throwing here took the whole PWA down.
+      inner = forms.length === 0 ? '(?!x)x' : `(?:${forms.map(escapeRegex).join('|')})`;
       break;
     }
   }

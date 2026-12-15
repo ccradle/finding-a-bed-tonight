@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { useAuth } from '../../auth/useAuth';
 import { chatEnabled } from '../flag';
@@ -8,6 +8,24 @@ import { color } from '../../theme/colors';
 // first time the trigger is pressed (task 6.11); nothing chat-related is in the
 // main bundle beyond this button.
 const ChatSheet = lazy(() => import('./ChatSheet'));
+
+/**
+ * The chat must never take the host page down (design D13): a failed chunk load
+ * or a render error inside the sheet closes the sheet and leaves the app intact.
+ * The trigger stays, so the next press retries.
+ */
+class ChatErrorBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) {
+    console.error('[FABT] chat sheet failed; closing it', error);
+    this.props.onError();
+  }
+  componentDidUpdate(prev: { children: ReactNode }) {
+    if (this.state.failed && prev.children !== this.props.children) this.setState({ failed: false });
+  }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 /** Header trigger beside the notification bell (task 6.7). Hidden when the build flag is off or no one is signed in. */
 export function ChatTrigger() {
@@ -39,9 +57,11 @@ export function ChatTrigger() {
         </svg>
       </button>
       {mounted ? (
-        <Suspense fallback={null}>
-          <ChatSheet open={open} onClose={() => setOpen(false)} returnFocusTo={btnRef} />
-        </Suspense>
+        <ChatErrorBoundary onError={() => setOpen(false)}>
+          <Suspense fallback={null}>
+            <ChatSheet open={open} onClose={() => setOpen(false)} returnFocusTo={btnRef} />
+          </Suspense>
+        </ChatErrorBoundary>
       ) : null}
     </>
   );

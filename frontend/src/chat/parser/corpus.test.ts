@@ -32,7 +32,9 @@ describe('template corpus (deterministic, seeded, ≤ 500 per template)', () => 
         if (e.counts) expect(p!.slots.counts, `counts${where}`).toEqual(e.counts);
         if (e.ordinal !== undefined) expect(p!.slots.ordinal, `ordinal${where}`).toBe(e.ordinal);
       }
-    });
+    // 500 parses of the widest template take ~5 s on a throttled laptop running the
+    // whole suite; the default 5 s budget is a false negative there, not a regression.
+    }, 30_000);
   }
   it('is the same corpus on every run (seeded)', () => {
     const a = expandTemplate(g, CATALOGUE[0], 50, 7).map((s) => s.sentence);
