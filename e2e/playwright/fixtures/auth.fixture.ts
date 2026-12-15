@@ -47,6 +47,28 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * Parallel workers share these files, so a reader must never see a half-written one:
+ * write a temporary file, then rename it over the target. Windows can briefly refuse
+ * the rename while another worker has the target open, hence the retries.
+ */
+function writeStateFile(stateFile: string, state: unknown): void {
+  const tmp = `${stateFile}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+  for (let attempt = 1; ; attempt++) {
+    try {
+      fs.renameSync(tmp, stateFile);
+      return;
+    } catch (e) {
+      if (attempt === 20) {
+        fs.rmSync(tmp, { force: true });
+        throw e;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
 const TOKEN_KEYS = new Set(['fabt_access_token', 'fabt_refresh_token']);
 
 /**
@@ -79,7 +101,7 @@ async function saveStateBack(context: import('@playwright/test').BrowserContext,
         else (cachedOrigin.localStorage ||= []).push({ name: item.name, value: item.value });
       }
     }
-    fs.writeFileSync(stateFile, JSON.stringify(cached, null, 2));
+    writeStateFile(stateFile, cached);
   } catch {
     // Context already closed or page gone: the next fixture use re-validates and re-logs-in if needed.
   }
@@ -147,7 +169,7 @@ async function loginAndSaveState(page: Page, role: Role): Promise<void> {
   await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 10000 });
 
   // Save storage state
-  await page.context().storageState({ path: stateFile });
+  writeStateFile(stateFile, await page.context().storageState());
 }
 
 /**

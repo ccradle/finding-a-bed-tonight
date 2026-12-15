@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.64.5] — 2026-12-15 — Chat lists only active holds (#257)
+
+Frontend only. No migration, no API change, no re-login.
+
 ### Fixed
 - Chat: "My holds" lists only active holds. It also listed holds from the last day whose guest had already arrived, with a Release button that the server refused.
 
