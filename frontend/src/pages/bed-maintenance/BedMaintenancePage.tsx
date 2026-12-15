@@ -123,7 +123,7 @@ export function BedMaintenancePage() {
         {status && (
           <div style={{ padding: '10px 14px', borderRadius: 8, marginBottom: 12, fontSize: text.sm, fontWeight: weight.medium,
             backgroundColor: status.tone === 'ok' ? color.successBg : status.tone === 'warn' ? color.warningBg : color.errorBg,
-            color: status.tone === 'ok' ? color.success : status.tone === 'warn' ? color.warningMidText : color.error,
+            color: status.tone === 'ok' ? color.success : status.tone === 'warn' ? color.warning : color.error,
             border: `1px solid ${status.tone === 'ok' ? color.successBorder : status.tone === 'warn' ? color.warningMid : color.errorBorder}` }}>
             {status.node}
           </div>

@@ -104,6 +104,24 @@ test.describe('Bed Maintenance (COC_ADMIN)', () => {
     } finally { await close(); }
   });
 
+  // Both states are rare and clear by themselves, so the axe scan below meets them only by luck.
+  test('overdue and unbacked badges are readable in light and dark', async ({ browser, baseURL }) => {
+    const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['COC_ADMIN'], label: 'bedmaint-badges' });
+    try {
+      await page.route('**/api/v1/admin/bed-holds', async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        for (const h of body.holds) h.state = 'OVERDUE';
+        for (const p of body.pairs) p.state = 'UNBACKED';
+        await route.fulfill({ response, json: body });
+      });
+      await page.goto('/bed-maintenance');
+      await expect(page.getByTestId(`bed-maintenance-state-${holdA}`)).toHaveAttribute('data-state', 'OVERDUE');
+      await expect(page.getByTestId(`bed-maintenance-state-${shelterId}-SINGLE_ADULT`)).toHaveAttribute('data-state', 'UNBACKED');
+      await expectAxeCleanBothSchemes(page, 'warning badges');
+    } finally { await close(); }
+  });
+
   test('admin sees both holds, releases one with a reason, then releases all; worker sees attribution', async ({ browser, baseURL }) => {
     const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['COC_ADMIN'], label: 'bedmaint-admin-ui' });
     try {

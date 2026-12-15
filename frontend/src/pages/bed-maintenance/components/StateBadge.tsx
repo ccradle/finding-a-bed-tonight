@@ -19,7 +19,7 @@ export function StateBadge({ state, id }: { state: HoldState | PairState; id: st
       style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 6, fontSize: text['2xs'], fontWeight: weight.bold,
         whiteSpace: 'nowrap',
         backgroundColor: steady ? color.successBg : color.warningBg,
-        color: steady ? color.success : color.warningMidText,
+        color: steady ? color.success : color.warning,
         border: `1px solid ${steady ? color.successBorder : color.warningMid}` }}>
       <FormattedMessage id={stateLabelId(state)} />
       {hintId && <span id={`bed-maintenance-hint-${id}`} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden',
