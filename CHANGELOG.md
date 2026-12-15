@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.64.1] — 2026-12-15 — Chat: correct open-bed counts and refused holds (#257)
+
+### Fixed
+- Chat result cards no longer show Hold when a shelter has no beds open.
+- Chat counts temporary beds while a surge is active, as the search page does. Before this, a shelter with only temporary beds showed "No beds open".
+- A chat search that names no group shows the count for each group instead of one combined total.
+- When the server refuses a hold because the shelter is full or closed, chat says so and offers other shelters with beds from the last search. It no longer offers Retry.
+- After a shelter is chosen, chat offers only the groups it has beds for, and skips the question when there is one. Before this it offered every group, so a hold for a single adult at a women-only shelter was refused.
+- The Send button's label is no longer cut off on 320 px screens in Spanish.
+
 ## [v0.64.0] — 2026-12-15 — Chat command interface, stage 1: bilingual structured chat without an LLM (#257)
 
 ### Added

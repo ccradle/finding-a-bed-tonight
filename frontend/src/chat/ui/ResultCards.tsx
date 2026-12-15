@@ -1,6 +1,6 @@
 import { useIntl } from 'react-intl';
 import type { Message, HoldOption } from '../dialogue/types';
-import type { BedSearchResult, ReferralToken, DemandData } from '../actions/actions';
+import type { BedSearchRow, ReferralToken, DemandData } from '../actions/actions';
 import type { Period } from '../parser/recognizers';
 import { color } from '../../theme/colors';
 import { text, weight } from '../../theme/typography';
@@ -23,12 +23,12 @@ export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
   if (r === undefined || r === null) return null;
 
   if (key === 'chat.result.search' && Array.isArray(r)) {
-    const rows = (r as BedSearchResult[]).slice(0, 8);
+    const rows = (r as BedSearchRow[]).slice(0, 8);
     if (rows.length === 0) return null;
     return (
       <ol data-testid="chat-results-beds" style={listStyle} aria-label={intl.formatMessage({ id: 'chat.intent.search_beds' })}>
         {rows.map((s, i) => {
-          const open = s.availability.reduce((n, a) => n + Math.max(0, a.bedsAvailable), 0);
+          const holdable = s.groups.some((g) => g.open > 0);
           const fresh = /fresh/i.test(s.dataFreshness) || (s.dataAgeSeconds !== null && s.dataAgeSeconds < 3600);
           return (
             <li key={s.shelterId} style={cardStyle} data-testid="chat-result-bed">
@@ -37,24 +37,33 @@ export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
                 {s.county ? <span style={{ color: color.textTertiary, fontSize: text.xs }}>{s.county}</span> : null}
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: text.sm, color: color.textSecondary, marginTop: 4 }}>
-                <span>{intl.formatMessage({ id: 'chat.card.beds' }, { n: open })}</span>
+                {s.groups.length === 0 ? <span>{intl.formatMessage({ id: 'chat.card.beds' }, { n: 0 })}</span> : null}
+                {s.groups.map((g) => (
+                  <span key={g.populationType} data-testid="chat-result-open">
+                    {s.groups.length > 1 ? `${intl.formatMessage({ id: `chat.population.${g.populationType}` })}: ` : ''}
+                    {intl.formatMessage({ id: 'chat.card.beds' }, { n: g.open })}
+                    {g.temporary > 0 ? ` ${intl.formatMessage({ id: 'search.includesTemporary' }, { count: g.temporary })}` : ''}
+                  </span>
+                ))}
                 <span>
                   <span aria-hidden="true">{fresh ? '●' : '◐'} </span>
                   {intl.formatMessage({ id: fresh ? 'chat.card.freshness.fresh' : 'chat.card.freshness.stale' })}
                 </span>
                 {s.requiresVerificationCall ? <span>{intl.formatMessage({ id: 'chat.card.callFirst' })}</span> : null}
               </div>
-              <div style={{ marginTop: 8 }}>
-                {s.dvShelter ? (
+              {s.dvShelter ? (
+                <div style={{ marginTop: 8 }}>
                   <button type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach')}>
                     {intl.formatMessage({ id: 'chat.card.requestScreening' })}
                   </button>
-                ) : (
+                </div>
+              ) : holdable ? (
+                <div style={{ marginTop: 8 }}>
                   <button type="button" style={secondaryBtn} data-testid="chat-result-hold" onClick={() => onUtterance(`hold number ${i + 1}`)}>
                     {intl.formatMessage({ id: 'chat.card.hold' })}
                   </button>
-                )}
-              </div>
+                </div>
+              ) : null}
             </li>
           );
         })}

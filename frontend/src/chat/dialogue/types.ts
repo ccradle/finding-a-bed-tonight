@@ -8,7 +8,11 @@ import type { ParsedIntent, ParsedSlots } from '../parser/parser';
 import type { Period } from '../parser/recognizers';
 
 /** A shelter the user can refer to by name or ordinal: last search results or the coordinator's shelters. */
-export interface ShelterOption { id: string; name: string; dvShelter?: boolean; county?: string | null }
+export interface ShelterOption {
+  id: string; name: string; dvShelter?: boolean; county?: string | null;
+  /** beds open per populationType as of the last search; only used to suggest alternatives, never to refuse a hold */
+  open?: Record<string, number>;
+}
 /** One of the user's active holds. */
 export interface HoldOption { id: string; shelterId: string; shelterName: string; populationType: string; expiresAt: string }
 /** Coordinator snapshot for one population at one shelter (from GET /api/v1/shelters/{id}). */

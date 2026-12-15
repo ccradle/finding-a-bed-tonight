@@ -917,6 +917,8 @@
   "chat.error.notAllowed": "Eso no está permitido para tu cuenta.",
   "chat.error.rateLimited": "Vamos despacio. Intenta de nuevo en {seconds} segundos.",
   "chat.error.generic": "No se completó. Intenta de nuevo o abre el formulario.",
+  "chat.hold.refused": "No se pudo reservar una cama en {shelter} para este grupo: {population}. El refugio puede estar lleno o cerrado, o puede que no reciba a este grupo. Puedes buscar otras camas.",
+  "chat.hold.refusedOthers": "No se pudo reservar una cama en {shelter} para este grupo: {population}. El refugio puede estar lleno o cerrado, o puede que no reciba a este grupo. Elige otro refugio.",
   "chat.literal": "{text}",
   "chat.result.search": "{n, plural, =0 {Ninguna cama coincide ahora.} one {Un refugio coincide.} other {# refugios coinciden.}}",
   "chat.result.hold": "Cama reservada en {shelter}.",

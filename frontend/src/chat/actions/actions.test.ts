@@ -12,7 +12,7 @@ vi.mock('../../services/api', () => {
 });
 
 import { api, ApiError } from '../../services/api';
-import { runAction, searchBody, applyCount } from './actions';
+import { runAction, searchBody, applyCount, openGroups, type BedSearchResult } from './actions';
 import type { Context } from '../dialogue/types';
 
 const ctx: Context = {
@@ -36,6 +36,34 @@ describe('search_beds (4.1) — same payload shape as OutreachSearch.fetchBeds',
     const ev = await runAction('search_beds', { county: 'Wake' }, ctx);
     expect(mocked.post).toHaveBeenCalledWith('/api/v1/queries/beds', { county: 'Wake' });
     expect(ev).toMatchObject({ type: 'executed', summary: { key: 'chat.result.search', values: { n: 1 } }, patch: { lastResults: [{ id: 'a', name: 'A', dvShelter: false }] } });
+  });
+});
+
+describe('open beds match the search page, including temporary beds in a surge', () => {
+  const row = (...a: Array<[string, number, number]>) => ({
+    shelterId: 'a', shelterName: 'A', dvShelter: false, county: null,
+    availability: a.map(([populationType, bedsAvailable, overflowBeds]) => ({ populationType, bedsAvailable, overflowBeds, bedsTotal: 10, bedsOnHold: 0 })),
+  }) as unknown as BedSearchResult;
+  it('counts temporary beds only during a surge and never goes below zero', () => {
+    expect(openGroups(row(['SINGLE_ADULT', 0, 4]), false)).toEqual([{ populationType: 'SINGLE_ADULT', open: 0, temporary: 0 }]);
+    expect(openGroups(row(['SINGLE_ADULT', 0, 4]), true)).toEqual([{ populationType: 'SINGLE_ADULT', open: 4, temporary: 4 }]);
+    expect(openGroups(row(['SINGLE_ADULT', -2, 0]), true)[0].open).toBe(0);
+  });
+  it('keeps groups apart, and keeps only the group asked for', () => {
+    const r = row(['SINGLE_ADULT', 0, 0], ['VETERAN', 5, 0]);
+    expect(openGroups(r, false).map((g) => g.open)).toEqual([0, 5]);
+    expect(openGroups(r, false, 'SINGLE_ADULT').map((g) => g.open)).toEqual([0]);
+  });
+  it.each([
+    ['active surge', () => Promise.resolve([{ status: 'DEACTIVATED' }, { status: 'ACTIVE' }]), 4],
+    ['no active surge', () => Promise.resolve([{ status: 'DEACTIVATED' }]), 0],
+    ['surge lookup failed: a real bed is not hidden', () => Promise.reject(new TypeError('network')), 4],
+  ])('search with %s', async (_name, surges, open) => {
+    mocked.post.mockResolvedValue({ results: [row(['SINGLE_ADULT', 0, 4])], totalCount: 1 });
+    mocked.get.mockImplementation(surges);
+    const ev = await runAction('search_beds', { population: 'SINGLE_ADULT' }, ctx);
+    expect(mocked.get).toHaveBeenCalledWith('/api/v1/surge-events');
+    expect(ev).toMatchObject({ type: 'executed', patch: { lastResults: [{ open: { SINGLE_ADULT: open } }] } });
   });
 });
 

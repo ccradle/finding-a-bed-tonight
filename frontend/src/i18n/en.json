@@ -917,6 +917,8 @@
   "chat.error.notAllowed": "That is not allowed for your account.",
   "chat.error.rateLimited": "Slowed down. Try again in {seconds} seconds.",
   "chat.error.generic": "That did not go through. Try again or open the form.",
+  "chat.hold.refused": "No bed could be held at {shelter} for this group: {population}. The shelter may be full or closed, or may not take this group. You can search for other beds.",
+  "chat.hold.refusedOthers": "No bed could be held at {shelter} for this group: {population}. The shelter may be full or closed, or may not take this group. Choose another shelter.",
   "chat.literal": "{text}",
   "chat.result.search": "{n, plural, =0 {No beds match right now.} one {One shelter has a match.} other {# shelters have matches.}}",
   "chat.result.hold": "Bed held at {shelter}.",
