@@ -42,7 +42,14 @@ export interface SpeechState {
 
 export function useSpeechRecognition(onTranscript: (text: string) => void): SpeechState & { start: (lang: 'en' | 'es') => void; stop: () => void } {
   const ctor = getCtor();
-  const [state, setState] = useState<SpeechState>({ supported: ctor !== null, onDevice: null, listening: false, error: null });
+  const [state, setState] = useState<SpeechState>(() => {
+    // Capability probe without starting anything: a browser that exposes
+    // `processLocally` on a fresh recogniser can be asked for on-device processing,
+    // so the control can carry the right label before the first press.
+    let onDevice: boolean | null = null;
+    if (ctor) { try { onDevice = 'processLocally' in new ctor(); } catch { onDevice = null; } }
+    return { supported: ctor !== null, onDevice, listening: false, error: null };
+  });
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const cbRef = useRef(onTranscript);
   cbRef.current = onTranscript;

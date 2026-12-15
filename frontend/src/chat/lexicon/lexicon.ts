@@ -86,8 +86,8 @@ export const POPULATION_LABEL_KEYS: Record<string, string> = POPULATION_TYPE_I18
 
 /** Colloquial synonyms beside the derived labels (design D3). Person-first; no codes. */
 const POPULATION_SYNONYMS: Record<string, string[]> = {
-  SINGLE_ADULT: ['single', 'singles', 'one adult', 'an adult', 'adult', 'adults', 'individual',
-    'soltero', 'soltera', 'solteros', 'un adulto', 'una adulta', 'adulto', 'adultos', 'individuo', 'persona sola'],
+  SINGLE_ADULT: ['single', 'singles', 'single adult', 'one adult', 'an adult', 'adult', 'adults', 'individual',
+    'soltero', 'soltera', 'solteros', 'adulto solo', 'adulta sola', 'un adulto', 'una adulta', 'adulto', 'adultos', 'individuo', 'persona sola'],
   FAMILY_WITH_CHILDREN: ['family', 'families', 'family with children', 'family with kids', 'kids', 'children',
     'familia', 'familias', 'familia con ninos', 'familia con hijos', 'ninos', 'hijos'],
   WOMEN_ONLY: ['women', 'woman', 'women only', 'mujer', 'mujeres', 'solo mujeres'],

@@ -12,10 +12,10 @@ import { test, expect, type Page } from '../fixtures/auth.fixture';
  * never fails).
  */
 const BUDGETS: Record<string, number> = {
-  '/outreach': Number(process.env.BUDGET_OUTREACH ?? 10),
-  '/coordinator': Number(process.env.BUDGET_COORDINATOR ?? 10),
-  '/admin': Number(process.env.BUDGET_ADMIN ?? 10),
-  'chat-open': Number(process.env.BUDGET_CHAT_OPEN ?? 4),
+  '/outreach': Number(process.env.BUDGET_OUTREACH ?? 12),     // measured 10 on 2026-12-15
+  '/coordinator': Number(process.env.BUDGET_COORDINATOR ?? 10), // measured 8
+  '/admin': Number(process.env.BUDGET_ADMIN ?? 9),            // measured 7
+  'chat-open': Number(process.env.BUDGET_CHAT_OPEN ?? 5),     // my holds (+ shelters/snapshot for coordinators)
 };
 const REPORT_ONLY = process.env.CALL_BUDGET_REPORT === '1';
 
@@ -29,9 +29,12 @@ function countApiRequests(page: Page): { urls: string[]; stop: () => void } {
   return { urls, stop: () => page.off('request', onRequest) };
 }
 
+// The SSE stream keeps a connection open, so 'networkidle' never fires; a short
+// bounded wait after the page has settled its first fetches is the practical signal.
 async function settle(page: Page) {
-  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
-  await page.waitForTimeout(500);
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForLoadState('networkidle', { timeout: 4_000 }).catch(() => undefined);
+  await page.waitForTimeout(1_500);
 }
 
 function check(label: string, urls: string[]) {

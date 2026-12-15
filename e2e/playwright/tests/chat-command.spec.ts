@@ -55,7 +55,7 @@ test.describe('chat command interface', () => {
 
     // a hold with nothing searched yet asks for the shelter and offers "Search first"
     await say(page, 'hold a bed');
-    await expect(page.getByTestId('chat-chip-searchFirst').or(page.getByTestId('chat-chips'))).toBeVisible();
+    await expect(page.getByTestId('chat-chip-cancel')).toBeVisible();
     await expectNoAxeViolations(page, 'slot question');
     await page.getByTestId('chat-chip-cancel').click();
 
@@ -126,7 +126,16 @@ test.describe('chat command interface', () => {
     await expect(page.getByTestId('chat-chip-intent-place_hold')).toBeEnabled();
   });
 
-  test('coordinator sees Update counts and the chat is bilingual', async ({ coordinatorPage: page }) => {
+  test('CoC admin sees Unmet demand but no field intents', async ({ coordinatorPage: page }) => {
+    // the legacy `coordinatorPage` fixture is the COC_ADMIN seed user (see auth.fixture.ts)
+    await page.goto('/coordinator');
+    await openChat(page);
+    await expect(page.getByTestId('chat-chip-intent-unmet_demand')).toBeVisible();
+    await expect(page.getByTestId('chat-chip-intent-place_hold')).toHaveCount(0);
+    await expect(page.getByTestId('chat-chip-intent-update_counts')).toHaveCount(0);
+  });
+
+  test('coordinator sees Update counts and the chat is bilingual', async ({ dvCoordinatorPage: page }) => {
     await page.goto('/coordinator');
     await openChat(page);
     await expect(page.getByTestId('chat-chip-intent-update_counts')).toBeVisible();

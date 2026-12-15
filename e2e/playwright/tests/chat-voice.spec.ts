@@ -37,7 +37,8 @@ test.describe('chat voice input', () => {
     await expect(mic).toHaveAttribute('aria-label', 'Speak a command');
     await mic.click();
     await expect(page.getByTestId('chat-msg-user').last()).toContainText('find beds for a single adult');
-    await expect(page.getByTestId('chat-results-beds').or(page.getByTestId('chat-msg-bot').last())).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('chat-working')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('chat-msg-bot').last()).toContainText(/shelter|bed|No /i);
     const rec = await page.evaluate(() => (window as unknown as { __fabtRecognitions: Array<{ lang: string; processLocally?: boolean; interimResults: boolean }> }).__fabtRecognitions.at(-1));
     expect(rec?.lang).toBe('en-US');
     expect(rec?.interimResults).toBe(false);
