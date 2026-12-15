@@ -168,4 +168,16 @@ Errors 0, no new alerts, no 5xx in the frontend log.
 
 ## Execution record
 
-_(fill at deploy time)_
+**2026-12-15 — v0.64.1 — executed from the operator laptop (scripted SSH), 16:54Z–16:55Z; live checks done by 17:00Z.**
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Gates | before 16:54 | PR #283 merged as `8619f37`; main CI green incl. Docker Build and Gatling; two green rehearsals on `711dc03` (runs 3 and 4) |
+| §5.1–5.3 | 16:54 | frontend `13dcf9c2ce78` tagged `v0.64.0-lastgood`; tag checked out; window is `backend/pom.xml` only |
+| §5.4 build | 16:54:43–16:55:23 | frontend `7ba27d94cc17`; chat chunk present with the new code |
+| §5.5 recreate | 16:55:34 | serving after about 2 s; backend container untouched; no re-login |
+| §6.1 | 16:55 | `{"version":"0.64"}`; build 0.64.0 (expected); bundle `index-BBcZwvlu.js`; 0 alerts; 0 errors |
+| §6.2 smoke | 16:59 | 19/19 first attempt (`logs/post-deploy-smoke-v0.64.1.log`) |
+| §6.3 | 16:59 | South Wilmington Haven: "No beds open", no Hold. Onslow Womens Reentry: Hold went straight to a recap for "Women only" (cancelled); a single adult hold was refused with the new message |
+
+**Not observable live:** the surge case, because no surge was active. It is covered by automated tests with stubbed responses.
