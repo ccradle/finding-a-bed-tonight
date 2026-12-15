@@ -7,8 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.64.4] — 2026-12-15 — Shelter form keeps curfew and longest stay
+
+Frontend only. No migration, no API change, no re-login.
+
 ### Fixed
 - Saving the shelter form no longer clears the curfew and longest stay. Both can now be entered on the form. Values cleared by earlier saves cannot be restored: check these two fields for each shelter.
+- Bed Maintenance: the Overdue and Unbacked badges, and the page's warning message, can be read in dark mode.
 
 ## [v0.64.3] — 2026-12-15 — Chat: buttons that work and fewer dead ends (#257)
 
