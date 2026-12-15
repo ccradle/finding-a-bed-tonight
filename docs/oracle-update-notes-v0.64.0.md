@@ -276,7 +276,23 @@ curl -s "http://localhost:9093/api/v2/alerts?active=true&silenced=false" | jq -r
 
 ## Execution record
 
-_(fill at deploy time)_
+**2026-12-15 — v0.64.0 — executed from the operator laptop (scripted SSH), 14:48Z–14:50Z; smoke and live checks done by 14:54Z.**
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Merge and tag | 14:28–14:47 | PR #281 merged as `abdb94e`; main CI green incl. Docker Build and Gatling; tag `v0.64.0` |
+| §5.1 preserve last-good | 14:48:14 | `fabt-backend` `26f766c51c8a` and `fabt-frontend` `b08a8b152b8b` tagged `v0.63.1-lastgood` |
+| §5.2–5.3 checkout, window | 14:48 | exact match; no migration; three added files, as expected |
+| §5.4 promtool | 14:48 | 10 rule files, 7 test files, 0 failures |
+| §5.5 build | 14:48:39–14:49:48 | one JAR, `0.64.0`; backend `f7c96c1e71d5`, frontend `13dcf9c2ce78` |
+| §5.5 recreate | 14:49:59 | healthy after about 21 s; one forced re-login; HWM 102 |
+| §5.6 rules | 14:50 | reload 200; 29 → 33 rules; `FabtChatMissRateHigh` ok, inactive |
+| §6.1 | 14:50 | `{"version":"0.64"}`; build 0.64.0; bundle `index-CKcRp35k.js`; 33 chat series, all 0; 0 alerts; 0 errors |
+| §6.2 smoke | 14:53 | 19/19 first attempt (`logs/post-deploy-smoke-v0.64.0.log`) |
+| §6.3 telemetry | 14:54 | `search_beds/matched` counted; POST 204 (401 signed out); summary 200 for COC_ADMIN, 403 for outreach; Grafana dashboard loaded |
+| §6.3 browser | 14:54 | 375 px as outreach worker: search returned cards, Escape closed the sheet and returned focus, no page errors. The Chat coverage card was checked through its API, not viewed in the Analytics tab. |
+
+**Observed.** The chat shows a Hold button on a shelter with no beds open.
 
 ## Related changes
 
