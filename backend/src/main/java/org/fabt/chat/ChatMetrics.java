@@ -41,6 +41,16 @@ public class ChatMetrics {
         }
     }
 
+    /** One row per intent × outcome, cumulative since backend start; feeds the admin coverage card. */
+    public List<TurnCount> summary() {
+        return registry.find(METRIC_TURNS).counters().stream()
+                .map(c -> new TurnCount(c.getId().getTag("intent"), c.getId().getTag("outcome"), (long) c.count()))
+                .sorted(java.util.Comparator.comparing(TurnCount::intent).thenComparing(TurnCount::outcome))
+                .toList();
+    }
+
+    public record TurnCount(String intent, String outcome, long count) {}
+
     public Counter turns(String intent, String outcome) {
         return Counter.builder(METRIC_TURNS)
                 .description("Chat turns by matched intent and outcome; the browser reports counters only, never text")

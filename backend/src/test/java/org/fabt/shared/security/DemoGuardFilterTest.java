@@ -67,6 +67,20 @@ class DemoGuardFilterTest {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    @Test
+    void post_chat_turn_metric_allowed() throws ServletException, IOException {
+        // #257 design D8: the chat sheet reports {intent, outcome} after every turn.
+        // Blocking it on the demo would hide the miss-rate signal exactly where
+        // the most unfamiliar users type.
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/metrics/chat-turn");
+
+        filter.doFilterInternal(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     // --- Destructive operations blocked ---
 
     @Test

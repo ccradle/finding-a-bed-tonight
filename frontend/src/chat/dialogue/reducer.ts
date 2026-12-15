@@ -66,9 +66,9 @@ function openFormUrl(intent: IntentName, slots: Slots, raw?: string): string {
   const qs = q.toString() ? `?${q.toString()}` : '';
   switch (intent) {
     case 'update_counts': return `/coordinator${slots.shelterId ? `?shelter=${slots.shelterId}` : ''}`;
-    case 'my_holds': case 'release_hold': return '/my-holds';
+    case 'my_holds': case 'release_hold': return '/outreach/my-holds';
     case 'unmet_demand': return '/admin#analytics';
-    default: return `/search${qs}`;
+    default: return `/outreach${qs}`;
   }
 }
 
@@ -103,7 +103,8 @@ function recap(intent: IntentName, slots: Slots, ctx: Context): RecapCard {
   const shelter = slots.shelterName ?? ctx.lastResults.find((s) => s.id === slots.shelterId)?.name ?? '';
   if (intent === 'place_hold') {
     lines.push(t('chat.recap.hold', { shelter }));
-    if (slots.population) lines.push(t('chat.recap.for', { population: '' }), t(`chat.population.${slots.population}`));
+    // the UI translates values that are themselves message keys (see useChatText)
+    if (slots.population) lines.push(t('chat.recap.for', { population: `chat.population.${slots.population}` }));
   } else if (intent === 'release_hold') {
     const h = ctx.myHolds.find((x) => x.id === slots.reservationId);
     lines.push(t('chat.recap.release', { shelter: h?.shelterName ?? shelter }));
@@ -133,7 +134,7 @@ function push(state: DialogueState, msg: Omit<Message, 'id'>): DialogueState {
 function setPhase(state: DialogueState, phase: Phase): DialogueState { return { ...state, phase }; }
 
 function idleReply(state: DialogueState, text: Text, extra: Partial<Message> = {}): DialogueState {
-  return push(setPhase(state, { kind: 'idle' }), { from: 'bot', text, chips: intentChips(state.ctx), openInForm: '/search', ...extra });
+  return push(setPhase(state, { kind: 'idle' }), { from: 'bot', text, chips: intentChips(state.ctx), openInForm: '/outreach', ...extra });
 }
 
 function helpItems(ctx: Context) {
@@ -202,7 +203,7 @@ function handleParsed(state: DialogueState, parsed: ParsedIntent, raw: string): 
     const inSlot = state.phase.kind === 'fillingSlot' ? state.phase : null;
     const s = push(state, {
       from: 'bot', text: t(inSlot ? `chat.ask.${inSlot.slot}` : 'chat.help.intro'), help: inSlot ? undefined : helpItems(ctx),
-      chips: inSlot ? [...slotChips(inSlot.slot, ctx, inSlot.slots), cancelChip] : intentChips(ctx), openInForm: '/search',
+      chips: inSlot ? [...slotChips(inSlot.slot, ctx, inSlot.slots), cancelChip] : intentChips(ctx), openInForm: '/outreach',
     });
     return { state: s, effects: [metric] };
   }
@@ -215,7 +216,9 @@ function handleParsed(state: DialogueState, parsed: ParsedIntent, raw: string): 
     return { state: idleReply(state, t('chat.notPermitted'), { role: 'alert' }), effects: [{ type: 'metric', intent: parsed.intent, outcome: 'miss' }] };
   }
   if (parsed.ambiguous) {
-    const slot = parsed.ambiguous.slot === 'shelterType' || parsed.ambiguous.slot === 'feature' ? 'county' : parsed.ambiguous.slot; // only population/county are asked
+    // only population and county are asked as dialogue slots; an ambiguous ordinal
+    // or shelter-type/feature typo is asked through the shelter / county question
+    const slot: SlotName = parsed.ambiguous.slot === 'population' ? 'population' : parsed.ambiguous.slot === 'ordinal' ? 'shelter' : 'county';
     const chips: Chip[] = parsed.ambiguous.options.map((o) => ({ kind: 'slot', slot, value: o, text: slot === 'population' ? t(`chat.population.${o}`) : { key: 'chat.literal', values: { text: o } } }));
     const s = push(setPhase(state, { kind: 'disambiguatingSlot', intent: parsed.intent, slots: { ...parsed.slots }, slot, options: parsed.ambiguous.options }), { from: 'bot', text: t('chat.didYouMean'), chips: [...chips, cancelChip], openInForm: openFormUrl(parsed.intent, parsed.slots, raw) });
     return { state: s, effects: [metric] };

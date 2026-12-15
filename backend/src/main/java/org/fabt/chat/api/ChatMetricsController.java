@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Pattern;
 import org.fabt.chat.ChatMetrics;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,6 +47,18 @@ public class ChatMetricsController {
         metrics.turns(report.intent(), report.outcome()).increment();
         return ResponseEntity.noContent().build();
     }
+
+    @Operation(
+        summary = "Chat turn counts by intent and outcome",
+        description = "Cumulative since backend start, platform-wide (the counter carries no tenant tag). "
+                + "Backs the CoC admin 'Chat coverage' card. No utterance text exists to return.")
+    @GetMapping("/chat-summary")
+    @PreAuthorize("hasAnyRole('COC_ADMIN')")
+    public ChatSummary summary() {
+        return new ChatSummary(metrics.summary());
+    }
+
+    public record ChatSummary(java.util.List<ChatMetrics.TurnCount> turns) {}
 
     public record TurnReport(
             @NotBlank @Pattern(regexp = INTENT_PATTERN) String intent,

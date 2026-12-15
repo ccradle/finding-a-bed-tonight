@@ -203,6 +203,14 @@ async function request<T>(
         message: `Request failed with status ${response.status}`,
       };
     }
+    // 429 from host nginx / Bucket4j: surface the Retry-After hint so callers can
+    // show a countdown instead of a dead "try again" (RateLimitedNotice, chat 6.13).
+    if (response.status === 429) {
+      const retryAfter = Number(response.headers.get('Retry-After'));
+      if (Number.isFinite(retryAfter) && retryAfter > 0) {
+        errorBody.context = { ...(errorBody.context ?? {}), retryAfterSeconds: retryAfter };
+      }
+    }
     // Demo guard returns demo_restricted — rewrite message for friendly UX
     if (errorBody.error === 'demo_restricted') {
       errorBody.message = `${errorBody.message} This feature is available in a full deployment.`;

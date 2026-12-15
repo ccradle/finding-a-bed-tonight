@@ -1,0 +1,272 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useIntl } from 'react-intl';
+import { useChatDialogue } from '../useChatDialogue';
+import { useChatText } from '../useChatText';
+import type { Chip, Message } from '../dialogue/types';
+import { Chips, isStateChanging } from './Chips';
+import { RecapCardView } from './RecapCard';
+import { ResultCards } from './ResultCards';
+import { color } from '../../theme/colors';
+import { text, weight } from '../../theme/typography';
+
+const MOBILE_BREAKPOINT = 768;
+
+/**
+ * The chat sheet (tasks 6.1, 6.7, 6.8, 6.10; design D12/D13).
+ *
+ * - `role="dialog" aria-modal="true"`, focus trap and focus restore modelled on HoldDialog.
+ * - `role="log" aria-live="polite"` append-only message list; errors are assertive.
+ * - Bottom sheet under 768 px with the composer and first chip row anchored to the
+ *   bottom (100dvh + safe-area inset); a 420 px right panel above that width.
+ * - Escape closes from any state. Focus goes to the composer after each bot turn,
+ *   or to Confirm when a recap card appears (three-tap target).
+ * - Offline: state-changing chips are disabled with one explanatory line.
+ * - Motion uses --motion-duration, which collapses to 0ms under reduced motion.
+ */
+export default function ChatSheet({ open, onClose, returnFocusTo }: {
+  open: boolean;
+  onClose: () => void;
+  returnFocusTo?: RefObject<HTMLElement | null>;
+}) {
+  const intl = useIntl();
+  const tx = useChatText();
+  const { state, busy, dispatch, navigate } = useChatDialogue({ open, onClose });
+
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < MOBILE_BREAKPOINT);
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const [visible, setVisible] = useState(false);
+  const [draft, setDraft] = useState('');
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  const messages = state.messages;
+  const last = messages[messages.length - 1];
+  const lastBot = [...messages].reverse().find((m) => m.from === 'bot');
+  const currentIntent = 'intent' in state.phase ? state.phase.intent : undefined;
+  const online = state.ctx.online;
+
+  // Open/close: slide in next frame, restore focus on close.
+  useEffect(() => {
+    if (open) {
+      const t = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(t);
+    }
+    setVisible(false);
+    returnFocusTo?.current?.focus?.();
+    return undefined;
+  }, [open, returnFocusTo]);
+
+  // After every bot turn: scroll the log and move focus (Confirm when a card appeared, else composer).
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = setTimeout(() => {
+      logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+      if (last?.from === 'bot' && last.card) confirmRef.current?.focus();
+      else inputRef.current?.focus();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [open, messages.length, last]);
+
+  if (!open) return null;
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key !== 'Tab' || !sheetRef.current) return;
+    const tabbables = sheetRef.current.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    if (tabbables.length === 0) return;
+    const first = tabbables[0];
+    const lastEl = tabbables[tabbables.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (e.shiftKey && active === first) { e.preventDefault(); lastEl.focus(); }
+    else if (!e.shiftKey && active === lastEl) { e.preventDefault(); first.focus(); }
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const t = draft.trim();
+    if (!t || busy) return;
+    setDraft('');
+    dispatch({ type: 'utterance', text: t });
+  };
+
+  const pickChip = (chip: Chip) => dispatch({ type: 'chip', chip });
+  const chipDisabled = (chip: Chip) => !online && isStateChanging(chip, currentIntent);
+  const confirmChip = lastBot?.chips?.find((c) => c.kind === 'confirm');
+  const cancelChip = lastBot?.chips?.find((c) => c.kind === 'cancel');
+  // Chips of the latest bot message render beside the composer; a card's own
+  // Confirm/Cancel buttons replace those two chips.
+  const composerChips = (lastBot?.chips ?? []).filter((c) => !(lastBot?.card && (c.kind === 'confirm' || c.kind === 'cancel')));
+
+  const panel: React.CSSProperties = isMobile
+    ? {
+        position: 'fixed', left: 0, right: 0, bottom: 0, maxHeight: '85%', height: 'auto',
+        borderRadius: '16px 16px 0 0', transform: visible ? 'translateY(0)' : 'translateY(100%)',
+      }
+    : {
+        position: 'fixed', right: 16, top: 72, bottom: 16, width: 420, maxWidth: 'calc(100vw - 32px)',
+        borderRadius: 16, transform: visible ? 'translateX(0)' : 'translateX(24px)', opacity: visible ? 1 : 0,
+      };
+
+  return (
+    <div
+      className={isMobile ? 'fabt-sheet-viewport' : undefined}
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, backgroundColor: isMobile ? 'rgba(0,0,0,0.4)' : 'transparent', pointerEvents: isMobile ? 'auto' : 'none' }}
+      onClick={isMobile ? onClose : undefined}
+      data-testid="chat-backdrop"
+    >
+      <div
+        ref={sheetRef}
+        id="chat-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="chat-sheet-title"
+        data-testid="chat-sheet"
+        onKeyDown={handleKeyDown}
+        onClick={(e) => e.stopPropagation()}
+        className="fabt-safe-bottom"
+        style={{
+          ...panel, pointerEvents: 'auto', display: 'flex', flexDirection: 'column',
+          backgroundColor: color.bg, color: color.text, boxShadow: '0 -8px 32px rgba(0,0,0,0.18)',
+          transition: `transform var(--motion-duration) ease-out, opacity var(--motion-duration) ease-out`,
+        }}
+      >
+        <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px 6px 16px', borderBottom: `1px solid ${color.border}` }}>
+          <h2 id="chat-sheet-title" style={{ margin: 0, fontSize: text.base, fontWeight: weight.semibold }}>
+            {intl.formatMessage({ id: 'chat.title' })}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={intl.formatMessage({ id: 'chat.close' })}
+            data-testid="chat-close"
+            style={{ minWidth: 44, minHeight: 44, border: 'none', background: 'transparent', color: color.text, cursor: 'pointer', fontSize: 22, lineHeight: 1 }}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </header>
+
+        <div
+          ref={logRef}
+          role="log"
+          aria-live="polite"
+          aria-label={intl.formatMessage({ id: 'chat.log.label' })}
+          data-testid="chat-log"
+          style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
+        >
+          {messages.map((m) => (
+            <Bubble key={m.id} message={m}>
+              {m.help && m.help.length > 0 ? (
+                <ul style={{ margin: '8px 0 0', padding: '0 0 0 18px', fontSize: text.sm }}>
+                  {m.help.map((h) => (
+                    <li key={h.intent} style={{ marginBottom: 4 }}>
+                      <span style={{ fontWeight: weight.semibold }}>{intl.formatMessage({ id: `chat.intent.${h.intent}` })}</span>
+                      <span style={{ color: color.textSecondary }}> — “{tx(h.example)}”</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {m.card ? (
+                <RecapCardView
+                  card={m.card}
+                  confirmRef={m === lastBot ? confirmRef : undefined}
+                  disabled={m !== lastBot || busy || (!online && isStateChanging({ kind: 'confirm', text: { key: '' } }, m.card.intent))}
+                  onConfirm={() => confirmChip && pickChip(confirmChip)}
+                  onCancel={() => (cancelChip ? pickChip(cancelChip) : dispatch({ type: 'cancel' }))}
+                />
+              ) : null}
+              {m.results !== undefined ? (
+                <ResultCards
+                  message={m}
+                  onUtterance={(t) => dispatch({ type: 'utterance', text: t })}
+                  onIntent={(intent) => dispatch({ type: 'chip', chip: { kind: 'intent', intent, text: { key: `chat.intent.${intent}` } } })}
+                  onNavigate={(url) => { onClose(); navigate(url); }}
+                />
+              ) : null}
+            </Bubble>
+          ))}
+          {busy ? (
+            <div role="status" aria-live="polite" style={{ fontSize: text.sm, color: color.textTertiary, padding: '0 4px' }} data-testid="chat-working">
+              {currentIntent ? intl.formatMessage({ id: `chat.working.${currentIntent}` }) : '…'}
+            </div>
+          ) : null}
+        </div>
+
+        <div style={{ padding: '8px 12px 12px', borderTop: `1px solid ${color.border}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {!online ? (
+            <div role="status" data-testid="chat-offline-line" style={{ fontSize: text.sm, color: color.textSecondary }}>
+              {intl.formatMessage({ id: 'chat.offline.readOnly' })}
+            </div>
+          ) : null}
+          <Chips chips={composerChips} onPick={pickChip} disabledWhen={chipDisabled} label={intl.formatMessage({ id: 'chat.composer.label' })} />
+          <form onSubmit={submit} style={{ display: 'flex', gap: 8 }}>
+            <input
+              ref={inputRef}
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label={intl.formatMessage({ id: 'chat.composer.label' })}
+              placeholder={intl.formatMessage({ id: 'chat.composer.placeholder' })}
+              autoComplete="off"
+              enterKeyHint="send"
+              data-testid="chat-input"
+              style={{
+                flex: 1, minHeight: 44, padding: '8px 12px', borderRadius: 22, fontSize: text.base, fontFamily: 'inherit',
+                border: `1.5px solid ${color.border}`, backgroundColor: color.bg, color: color.text,
+              }}
+            />
+            <button
+              type="submit"
+              disabled={!draft.trim() || busy}
+              data-testid="chat-send"
+              style={{
+                minHeight: 44, minWidth: 44, padding: '0 16px', borderRadius: 22, border: 'none', fontFamily: 'inherit',
+                backgroundColor: color.primary, color: color.textInverse, fontSize: text.sm, fontWeight: weight.semibold,
+                cursor: !draft.trim() || busy ? 'not-allowed' : 'pointer', opacity: !draft.trim() || busy ? 0.6 : 1,
+              }}
+            >
+              {intl.formatMessage({ id: 'chat.send' })}
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Bubble({ message, children }: { message: Message; children?: React.ReactNode }) {
+  const tx = useChatText();
+  const bot = message.from === 'bot';
+  return (
+    <div
+      role={message.role}
+      aria-live={message.role === 'alert' ? 'assertive' : undefined}
+      data-testid={bot ? 'chat-msg-bot' : 'chat-msg-user'}
+      style={{
+        alignSelf: bot ? 'flex-start' : 'flex-end',
+        maxWidth: '92%',
+        backgroundColor: bot ? color.bgSecondary : color.primaryLight,
+        color: color.text,
+        borderRadius: bot ? '14px 14px 14px 4px' : '14px 14px 4px 14px',
+        padding: '10px 12px',
+        fontSize: text.base,
+        lineHeight: 1.45,
+      }}
+    >
+      <div>{tx(message.text)}</div>
+      {children}
+    </div>
+  );
+}

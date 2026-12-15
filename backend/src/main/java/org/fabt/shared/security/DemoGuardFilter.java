@@ -83,7 +83,12 @@ public class DemoGuardFilter extends OncePerRequestFilter {
             // Notifications (read/acted/read-all are safe — they only mark timestamps)
             new AllowedMutation("PATCH", "/api/v1/notifications/*/read"),
             new AllowedMutation("PATCH", "/api/v1/notifications/*/acted"),
-            new AllowedMutation("POST", "/api/v1/notifications/read-all")
+            new AllowedMutation("POST", "/api/v1/notifications/read-all"),
+            // Chat turn telemetry (#257, design D8): the body is two enumerated
+            // strings validated against the intent catalogue; it only increments a
+            // Micrometer counter. No persistence, no tenant data, nothing to abuse
+            // beyond the rate limit the host nginx already applies to /api/.
+            new AllowedMutation("POST", "/api/v1/metrics/chat-turn")
             // Webhook subscription create/delete intentionally NOT allowlisted —
             // creates a persistent (365-day default expiry) outbound-dial
             // configuration the demo backend will then attempt for every

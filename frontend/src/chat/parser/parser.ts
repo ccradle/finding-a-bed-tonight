@@ -37,7 +37,7 @@ export interface ParsedIntent {
   mode: 'strict' | 'loose';
   template: string;
   /** a typo that sits within one edit of several values: the dialogue must ask, not guess */
-  ambiguous?: { slot: 'population' | 'county' | 'shelterType' | 'feature'; options: string[] };
+  ambiguous?: { slot: keyof Grammar['lexicons']; options: string[] };
 }
 
 export interface Grammar {

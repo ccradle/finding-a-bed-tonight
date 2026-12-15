@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../services/api', () => {
-  class ApiError extends Error { status: number; context?: Record<string, unknown>; constructor(s: number, ctx?: Record<string, unknown>) { super('x'); this.status = s; this.context = ctx; } }
+  // same constructor shape as the real ApiError so the test type-checks under tsc -b
+  class ApiError extends Error {
+    status: number; error: string; context?: Record<string, unknown>;
+    constructor(r: { status: number; error: string; message: string; context?: Record<string, unknown> }) {
+      super(r.message); this.name = 'ApiError'; this.status = r.status; this.error = r.error; this.context = r.context;
+    }
+  }
   return { api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() }, ApiError };
 });
 
@@ -100,9 +106,9 @@ describe('unmet_demand (4.5), my_referrals (4.6), errors (4.7)', () => {
     expect(mocked.get).toHaveBeenCalledWith('/api/v1/dv-referrals/mine');
   });
   it('ApiError status is surfaced (429 with a hint, 403 as-is); unknown errors are a plain failure', async () => {
-    mocked.post.mockRejectedValue(new ApiError(429, { retryAfterSeconds: 7 }));
+    mocked.post.mockRejectedValue(new ApiError({ status: 429, error: 'Too Many Requests', message: 'slow down', context: { retryAfterSeconds: 7 } }));
     expect(await runAction('search_beds', {}, ctx)).toEqual({ type: 'failed', status: 429, retryAfterSeconds: 7 });
-    mocked.post.mockRejectedValue(new ApiError(403));
+    mocked.post.mockRejectedValue(new ApiError({ status: 403, error: 'Forbidden', message: 'no' }));
     expect(await runAction('search_beds', {}, ctx)).toEqual({ type: 'failed', status: 403, retryAfterSeconds: undefined });
     mocked.post.mockRejectedValue(new TypeError('network'));
     expect(await runAction('search_beds', {}, ctx)).toEqual({ type: 'failed' });
