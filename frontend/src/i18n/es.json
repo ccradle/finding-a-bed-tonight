@@ -909,7 +909,7 @@
   "chat.miss.suggest": "No entendí. ¿Quisiste decir una de estas, o abrir el formulario?",
   "chat.miss.plain": "No entendí. Puedes abrir el formulario.",
   "chat.cancelled": "Cancelado. ¿Qué sigue?",
-  "chat.openingForm": "Abriendo el formulario con lo que escribiste.",
+  "chat.openingForm": "Abriendo el formulario.",
   "chat.openingFormAfterMisses": "Abro el formulario para que termines ahí.",
   "chat.notPermitted": "Tu rol no puede hacer eso aquí.",
   "chat.offline.noChanges": "Estás sin conexión. Buscar sigue funcionando; los cambios esperan a que te reconectes.",

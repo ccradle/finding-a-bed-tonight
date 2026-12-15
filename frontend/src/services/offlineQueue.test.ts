@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 
@@ -222,5 +222,46 @@ describe('getQueueSize', () => {
     await offlineQueue.enqueueAction('UPDATE_AVAILABILITY', '/api/v1/shelters/1/availability', 'PATCH', {});
 
     expect(await offlineQueue.getQueueSize()).toBe(3);
+  });
+});
+
+describe('queued actions belong to the user who queued them', () => {
+  const signIn = (sub: string | null) => vi.stubGlobal('localStorage', {
+    getItem: (k: string) => (sub && k === 'fabt_access_token' ? `h.${btoa(JSON.stringify({ sub }))}.s` : null),
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('the next user neither sees nor sends them; the owner still does', async () => {
+    signIn('a');
+    await offlineQueue.enqueueAction('HOLD_BED', '/api/v1/reservations', 'POST', { shelterId: 's1', heldForClientName: 'Client' });
+    signIn('b');
+    expect(await offlineQueue.getQueueSize()).toBe(0);
+    expect(await offlineQueue.getQueuedActions()).toEqual([]);
+    expect(await offlineQueue.replayQueue()).toMatchObject({ succeeded: 0, failed: 0, expired: [] });
+    expect(mockPost).not.toHaveBeenCalled();
+    signIn('a');
+    expect(await offlineQueue.getQueueSize()).toBe(1);
+    expect((await offlineQueue.replayQueue()).succeeded).toBe(1);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("another user's expired hold is deleted without being reported", async () => {
+    signIn('a');
+    await offlineQueue.enqueueAction('HOLD_BED', '/api/v1/reservations', 'POST', { heldForClientName: 'Client' });
+    signIn('b');
+    expect((await offlineQueue.replayQueue(-1000, 0)).expired).toEqual([]);
+    signIn('a');
+    expect(await offlineQueue.getQueueSize()).toBe(0);
+  });
+
+  it('entries from before owners were recorded go to the first user signed in, not a later one', async () => {
+    const { openDB } = await import('idb');
+    const old = await openDB('fabt-offline-queue', 2, { upgrade(db) { db.createObjectStore('actions', { keyPath: 'id' }).createIndex('by-timestamp', 'timestamp'); } });
+    for (const id of ['1', '2']) await old.add('actions', { id, idempotencyKey: id, type: 'HOLD_BED', url: '/x', method: 'POST', timestamp: Date.now() });
+    old.close();
+    signIn('a');
+    expect(await offlineQueue.getQueueSize()).toBe(2);
+    signIn('b');
+    expect(await offlineQueue.getQueueSize()).toBe(0);
   });
 });

@@ -909,7 +909,7 @@
   "chat.miss.suggest": "I did not catch that. Did you mean one of these, or open the form?",
   "chat.miss.plain": "I did not catch that. You can open the form instead.",
   "chat.cancelled": "Cancelled. What next?",
-  "chat.openingForm": "Opening the form with what you typed.",
+  "chat.openingForm": "Opening the form.",
   "chat.openingFormAfterMisses": "Opening the form so you can finish there.",
   "chat.notPermitted": "Your role cannot do that here.",
   "chat.offline.noChanges": "You are offline. Searching still works; changes wait until you reconnect.",

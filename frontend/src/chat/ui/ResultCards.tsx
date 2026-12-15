@@ -9,7 +9,7 @@ import { text, weight } from '../../theme/typography';
  * Result cards (task 6.3, design D13 §9). Person-first labels, one sentence per
  * line, no exclamation marks. The DV flag is never rendered as text: a safety
  * shelter's card simply offers the screening request the search page already
- * offers, in place of a hold button. Freshness is encoded by shape AND text.
+ * offers, in place of a hold button, and leaves out the county. Freshness is encoded by shape AND text.
  */
 export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
   message: Message;
@@ -34,7 +34,7 @@ export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
             <li key={s.shelterId} style={cardStyle} data-testid="chat-result-bed">
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
                 <span style={{ fontWeight: weight.semibold, color: color.text }}>{i + 1}. {s.shelterName}</span>
-                {s.county ? <span style={{ color: color.textTertiary, fontSize: text.xs }}>{s.county}</span> : null}
+                {s.county && !s.dvShelter ? <span style={{ color: color.textTertiary, fontSize: text.xs }}>{s.county}</span> : null}
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: text.sm, color: color.textSecondary, marginTop: 4 }}>
                 {s.groups.length === 0 ? <span>{intl.formatMessage({ id: 'chat.card.beds' }, { n: 0 })}</span> : null}

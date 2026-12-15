@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { api, ApiError } from './api';
+import { currentOwner } from './deviceData';
 
 interface QueuedAction {
   id: string;
@@ -9,6 +10,8 @@ interface QueuedAction {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: string;
   timestamp: number;
+  /** Id of the user who queued it. Only that user sees or sends it. */
+  owner?: string | null;
 }
 
 interface OfflineQueueDB extends DBSchema {
@@ -20,6 +23,7 @@ interface OfflineQueueDB extends DBSchema {
 }
 
 const DB_NAME = 'fabt-offline-queue';
+// `owner` was added without a bump on purpose: after a rollback, the older build could not open a newer version.
 const DB_VERSION = 2; // Bumped for idempotencyKey field
 const STORE_NAME = 'actions';
 
@@ -39,6 +43,26 @@ function getDb(): Promise<IDBPDatabase<OfflineQueueDB>> {
   }
   return dbPromise;
 }
+
+/**
+ * Every queued action, oldest first. Entries from a build that did not record an owner are
+ * given to the first user signed in after the update, so they cannot pass on to a later one.
+ */
+async function readAll(): Promise<QueuedAction[]> {
+  const db = await getDb();
+  const owner = currentOwner();
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const actions = await tx.store.index('by-timestamp').getAll();
+  for (const a of actions) {
+    if (a.owner || !owner) continue;
+    a.owner = owner;
+    await tx.store.put(a);
+  }
+  await tx.done;
+  return actions;
+}
+
+const isMine = (action: QueuedAction) => (action.owner ?? null) === currentOwner();
 
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
@@ -64,6 +88,7 @@ export async function enqueueAction(
     method,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     timestamp: Date.now(),
+    owner: currentOwner(),
   };
   await db.add(STORE_NAME, action);
   return idempotencyKey;
@@ -110,10 +135,7 @@ async function _replayQueueImpl(
   bufferMs: number
 ): Promise<ReplayResult> {
   const db = await getDb();
-  const tx = db.transaction(STORE_NAME, 'readonly');
-  const index = tx.store.index('by-timestamp');
-  const actions = await index.getAll();
-  await tx.done;
+  const all = await readAll();
 
   const result: ReplayResult = {
     succeeded: 0,
@@ -126,15 +148,18 @@ async function _replayQueueImpl(
 
   const now = Date.now();
 
-  for (const action of actions) {
+  for (const action of all) {
+    const mine = isMine(action); // read each time: the user can change during a replay
     // Hold expiry check: skip HOLD_BED actions older than (holdDuration - buffer)
     if (action.type === 'HOLD_BED' && (now - action.timestamp > holdDurationMs - bufferMs)) {
-      result.expired.push(action);
+      // another user's expired hold is deleted too (it can name a client), but not reported
+      if (mine) result.expired.push(action);
       const deleteTx = db.transaction(STORE_NAME, 'readwrite');
       await deleteTx.store.delete(action.id);
       await deleteTx.done;
       continue;
     }
+    if (!mine) continue;
 
     try {
       const parsedBody = action.body ? JSON.parse(action.body) : undefined;
@@ -184,17 +209,11 @@ async function _replayQueueImpl(
 }
 
 export async function getQueueSize(): Promise<number> {
-  const db = await getDb();
-  return db.count(STORE_NAME);
+  return (await getQueuedActions()).length;
 }
 
 export async function getQueuedActions(): Promise<QueuedAction[]> {
-  const db = await getDb();
-  const tx = db.transaction(STORE_NAME, 'readonly');
-  const index = tx.store.index('by-timestamp');
-  const actions = await index.getAll();
-  await tx.done;
-  return actions;
+  return (await readAll()).filter(isMine);
 }
 
 /** Reset module state — for testing only. */

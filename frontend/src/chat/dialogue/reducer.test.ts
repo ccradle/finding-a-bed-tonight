@@ -190,11 +190,23 @@ describe('misses: suggestions, then form after two (3.8, D9)', () => {
     expect(effects).toContainEqual({ type: 'metric', intent: 'none', outcome: 'miss' });
     expect(JSON.stringify(effects)).not.toContain('vet tonight');
   });
-  it('two consecutive misses open the form with the raw text', () => {
+  it('two consecutive misses open the form, without the typed text', () => {
     const { state, effects } = run({}, [say('zxq blorp'), say('wibble wobble')]);
     expect(state.phase.kind).toBe('idle');
-    expect(effects.find((e) => e.type === 'openForm')).toMatchObject({ rawText: 'wibble wobble' });
+    expect(effects.find((e) => e.type === 'openForm')).toEqual({ type: 'openForm', url: '/outreach' });
     expect(effects.filter((e) => e.type === 'metric' && e.outcome === 'fallback')).toHaveLength(1);
+  });
+  it('typed text never reaches a link, chip or effect; recognised slots still do', () => {
+    for (const said of [['zxq blorp'], ['zxq blorp', 'wibble wobble'], ['hold a bed', 'zxq blorp', 'wibble wobble'], ['find beds in Durhxm', 'open the form']]) {
+      const { state, effects } = run({ lastResults: RESULTS }, said.map(say));
+      const bot = JSON.stringify(state.messages.filter((m) => m.from === 'bot'));
+      for (const word of ['zxq', 'blorp', 'wibble', 'wobble', 'Durhxm']) {
+        expect(bot, `${said.join(' / ')} in a reply`).not.toContain(word);
+        expect(JSON.stringify(effects), `${said.join(' / ')} in an effect`).not.toContain(word);
+      }
+    }
+    const { effects } = run({ lastResults: RESULTS }, [say('hold a bed for a veteran'), say('open the form')]);
+    expect(effects.find((e) => e.type === 'openForm')).toEqual({ type: 'openForm', url: '/outreach?pop=VETERAN' });
   });
   it('a match resets the miss streak', () => {
     const { effects } = run({}, [say('zxq blorp'), say('my holds'), say('zxq blorp')]);

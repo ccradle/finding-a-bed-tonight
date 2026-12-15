@@ -17,20 +17,22 @@ import { EligibilityCriteriaDisplay } from '../components/EligibilityCriteriaDis
 import { parseEligibilityCriteria } from '../types/eligibilityCriteria';
 import { HoldDialog, type HoldAttribution } from '../components/HoldDialog';
 
-/** Query-string slots the chat's "Open in form" link may carry (design D9). Exported for tests. */
+/**
+ * Query-string slots the chat's "Open in form" link may carry (design D9). Recognised values only,
+ * never typed text: the page address is sent to the server as the Referer. Exported for tests.
+ */
 export function parseSearchDeepLink(search: string): {
-  pop?: string; county?: string; q?: string; types: string[];
+  pop?: string; county?: string; types: string[];
   petsAllowed: boolean; wheelchairAccessible: boolean; acceptsFelonies: boolean; any: boolean;
 } {
   const p = new URLSearchParams(search);
   const pop = p.get('pop') || undefined;
   const county = p.get('county') || undefined;
-  const q = p.get('q') || undefined;
   const types = (p.get('types') || '').split(',').map((s) => s.trim()).filter(Boolean);
   const petsAllowed = p.get('petsAllowed') === 'true';
   const wheelchairAccessible = p.get('wheelchairAccessible') === 'true';
   const acceptsFelonies = p.get('acceptsFelonies') === 'true';
-  return { pop, county, q, types, petsAllowed, wheelchairAccessible, acceptsFelonies, any: Boolean(pop || county || q || types.length || petsAllowed || wheelchairAccessible || acceptsFelonies) };
+  return { pop, county, types, petsAllowed, wheelchairAccessible, acceptsFelonies, any: Boolean(pop || county || types.length || petsAllowed || wheelchairAccessible || acceptsFelonies) };
 }
 
 const POPULATION_TYPES = [
@@ -219,7 +221,7 @@ export function OutreachSearch() {
   const { isAuthenticated, user } = useAuth();
   const { counties, loading: countiesLoading } = useActiveCounties();
   // chat-command-interface design D9 — "Open in form" deep links carry the parsed
-  // slots (?pop=&county=&petsAllowed=&wheelchairAccessible=&acceptsFelonies=&types=&q=)
+  // slots (?pop=&county=&petsAllowed=&wheelchairAccessible=&acceptsFelonies=&types=)
   // so the chat never dead-ends. Initial state reads them once; a later navigation to
   // the same route with new params (sheet open on this page) is applied by the effect.
   const location = useLocation();
@@ -236,7 +238,7 @@ export function OutreachSearch() {
   const [shelterTypes, setShelterTypes] = useState<string[]>(deepLink.types);
   const [county, setCounty] = useState(deepLink.county ?? '');
   const [acceptsFelonies, setAcceptsFelonies] = useState(deepLink.acceptsFelonies);
-  const [searchText, setSearchText] = useState(deepLink.q ?? '');
+  const [searchText, setSearchText] = useState('');
   // A later navigation to this route with new params (the chat sheet open on this
   // page) re-applies them; the first render already read them via the initializers.
   const appliedDeepLinkRef = useRef(location.search);
@@ -251,7 +253,7 @@ export function OutreachSearch() {
     setShelterTypes(d.types);
     setCounty(d.county ?? '');
     setAcceptsFelonies(d.acceptsFelonies);
-    setSearchText(d.q ?? '');
+    setSearchText('');
   }, [location.search]);
   const [selectedShelter, setSelectedShelter] = useState<ShelterDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
