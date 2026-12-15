@@ -174,4 +174,13 @@ Errors 0, no new alerts, no 5xx in the frontend log.
 
 ## Execution record
 
-To be filled at deploy.
+Deployed 2026-12-15. Website switched at 22:54:58Z.
+
+- **CI:** PRs #291 and #292 green; main green on a6c7749 with no retries. On the PR run one test needed a retry: it read the user drawer's shelter list before it had loaded. Fixed in the follow-up PR.
+- **Rehearsals:** runs 1 and 2 passed on 02785fb, which has the same files as the tagged commit. Run 1 warned that `bucket4j_summary_rejected` was missing. The meter was there: the script's `grep -q` closed the pipe early, and `pipefail` reported that as a failure. Fixed in the follow-up PR.
+- **Images:** frontend `5d96c7abcead`, rollback `v0.64.3-lastgood` = `2065c88d880b`. Backend untouched, build `0.64.0`.
+- **Bundle:** `index-BMBzCcay.js` to `index-DLfg_nhz.js`.
+- **Smoke:** 19/19, first attempt.
+- **§6.3, live with demo accounts:** 5/5. The same checks gave 1/5 on v0.64.3 before the switch. No save reached the server.
+- **Curfew and longest stay:** all 16 active non-DV shelters checked in two demo communities still had a value before the switch. DV shelters and the third community were not checked.
+- **After:** errors 0, alerts 0.

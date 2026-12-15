@@ -1313,7 +1313,8 @@ else
     RB="$(auth_login "$BE" 203.0.113.53 nobody-drill@dev.fabt.org wrong)"
     [[ "${RB%%|*}" == "401" ]] && ok "  A second address is still 401 (independent per-address buckets)" \
         || fail "BACKSTOP_INDEPENDENT" "address B returned ${RB%%|*} after address A was exhausted"
-    curl -sf "$METRICS" 2>/dev/null | grep -q '^bucket4j_summary_rejected' && ok "  bucket4j_summary_rejected meter exported" \
+    # Not grep -q: it stops at the first match, curl then fails on the closed pipe, and pipefail reports a miss.
+    curl -sf "$METRICS" 2>/dev/null | grep '^bucket4j_summary_rejected' >/dev/null && ok "  bucket4j_summary_rejected meter exported" \
         || warn "  bucket4j_summary_rejected meter not found in the scrape (starter meter name changed?)"
 fi
 if [[ $FAIL -eq 0 ]]; then
