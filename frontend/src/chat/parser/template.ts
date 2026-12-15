@@ -29,11 +29,16 @@ export interface CompiledTemplate {
   slots: string[];
 }
 
-const NUMBER_SRC = String.raw`(?:\d{1,3}|[\p{L}]+(?:[ -][\p{L}]+)?)`;
-const PERIOD_SRC = String.raw`[\p{L}\d]+(?: [\p{L}\d]+){0,4}`;
+/** One token: digits or a single (possibly hyphenated) number word. Spaces separate tokens. */
+const NUMBER_SRC = String.raw`(?:\d{1,3}|[\p{L}]+(?:-[\p{L}]+)?)`;
+const PERIOD_SRC = String.raw`[\p{L}\d]+(?: [\p{L}\d]+){0,4}?`;
 /** Placeholder for a literal template space; never appears in folded text. */
 const SPACE = '\u0001';
-const LOOSE_SRC = String.raw`[\p{L}\d'-]+(?: [\p{L}\d'-]+){0,3}`;
+/**
+ * 1–4 word run, LAZY: the shortest run that lets the rest of the template match
+ * wins, so optional groups after a free-text slot still get their words.
+ */
+const LOOSE_SRC = String.raw`[\p{L}\d'-]+(?: [\p{L}\d'-]+){0,3}?`;
 
 function slotSource(name: string, spec: SlotSpec | undefined, strict: boolean): string {
   if (!spec) throw new Error(`Template references unknown slot {${name}}`);
@@ -50,7 +55,7 @@ function slotSource(name: string, spec: SlotSpec | undefined, strict: boolean): 
       break;
     }
   }
-  return `(?<${name}>${inner})`;
+  return `\\b(?<${name}>${inner})\\b`;
 }
 
 /** Tokenise the template into literal text, groups and slot references. */
@@ -79,28 +84,41 @@ function compileSource(template: string, slots: Record<string, SlotSpec>, strict
     parts.push(cur);
     return parts;
   };
+  // Literal words are wrapped in \b so "reserva" can never match inside "reservaciones"
+  // once template spaces have become \s*.
+  let lit = '';
+  const flushLit = () => {
+    if (!lit) return;
+    out += fold(lit).split(' ').filter(Boolean).map((w) => `\\b${escapeRegex(w)}\\b`).join('\\s*');
+    lit = '';
+  };
   while (i < src.length) {
     const ch = src[i];
     if (ch === '(') {
+      flushLit();
       const alts = splitAlternatives(readGroup('(', ')')).map((a) => compileSource(a.trim(), slots, strict, seen));
       out += `(?:${alts.join('|')})`;
     } else if (ch === '[') {
+      flushLit();
       const alts = splitAlternatives(readGroup('[', ']')).map((a) => compileSource(a.trim(), slots, strict, seen));
       out += `(?:${alts.join('|')})?`;
     } else if (ch === '{') {
+      flushLit();
       const body = readGroup('{', '}');
       const [name] = body.split(':');
       if (seen.includes(name)) throw new Error(`Slot {${name}} appears twice in template: ${template}`);
       seen.push(name);
       out += slotSource(name, slots[name], strict);
     } else if (/\s/.test(ch)) {
+      flushLit();
       out += SPACE;
       i++;
     } else {
-      out += escapeRegex(fold(ch) || ch);
+      lit += ch;
       i++;
     }
   }
+  flushLit();
   // Collapse the spaces produced around optional groups into "zero or more spaces".
   // Only template spaces (the placeholder) are rewritten; slot sources stay intact.
   return out.replace(new RegExp(`${SPACE}+`, 'g'), '\\s*');

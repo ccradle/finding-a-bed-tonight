@@ -58,7 +58,9 @@ describe('template compiler (design D2)', () => {
   it('{n:number} captures digits or number words', () => {
     const t = compileTemplate('{n} (singles|families) left', slots);
     expect(matchTemplate(t, '2 singles left')?.groups.n).toBe('2');
-    expect(matchTemplate(t, 'twenty one families left')?.groups.n).toBe('twenty one');
+    expect(matchTemplate(t, 'twelve families left')?.groups.n).toBe('twelve');
+    // a number is one token; a second word is not swallowed into the slot
+    expect(matchTemplate(t, 'twenty one families left')).toBeNull();
   });
 
   it('diacritics in the template and the input both fold', () => {
