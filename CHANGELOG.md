@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [v0.64.1] — Unreleased — Chat: correct open-bed counts and refused holds (#257)
+## [v0.64.1] — 2026-12-15 — Chat: correct open-bed counts and refused holds (#257)
 
 ### Fixed
 - Chat result cards no longer show Hold when a shelter has no beds open.
