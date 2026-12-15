@@ -25,6 +25,14 @@ seed_surefire_provider() {  # run inside the module dir
   [[ -n "$v" ]] || { echo "::error::could not determine the surefire version from the effective POM"; return 1; }
   echo "surefire $v -> resolving surefire-junit-platform:$v (+ transitives)"
   "${MVN[@]}" dependency:get -Dartifact="org.apache.maven.surefire:surefire-junit-platform:$v" -Dtransitive=true
+  # dependency:get misses two things surefire asks for at test time: the launcher matching the project's own JUnit
+  # engine, and junit-platform-commons at each launcher's version (karate: commons 1.9.3, 429 on main 2026-12-15).
+  # Fetch both for every JUnit platform version already in the repository.
+  local p=~/.m2/repository/org/junit/platform jv
+  for jv in $(ls "$p/junit-platform-engine" "$p/junit-platform-launcher" | grep -E '^[0-9][0-9.]*$' | sort -u); do
+    "${MVN[@]}" dependency:get -Dartifact="org.junit.platform:junit-platform-launcher:$jv" -Dtransitive=true
+    "${MVN[@]}" dependency:get -Dartifact="org.junit.platform:junit-platform-commons:$jv" -Dtransitive=true
+  done
 }
 
 echo "::group::backend: dependencies + plugins (default + pgaudit-tests profiles)"

@@ -31,8 +31,8 @@ test.describe('User Management', () => {
     // Fields should be populated
     const nameInput = drawer.locator('[data-testid="user-edit-displayName"]');
     await expect(nameInput).toBeVisible();
-    const nameValue = await nameInput.inputValue();
-    expect(nameValue.length).toBeGreaterThan(0);
+    // the drawer fills its fields just after it appears, so wait for the value
+    await expect(nameInput).not.toHaveValue('');
   });
 
   test('Edit user display name, save, verify change', async ({ adminPage }) => {
