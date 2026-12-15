@@ -9,12 +9,13 @@ in the docs repo; tracking issue #257.
 | Intent | Required slots | Optional slots | Endpoint |
 |---|---|---|---|
 | search_beds | — | population, county, features (pets, wheelchair, felonies), shelterTypes | `POST /api/v1/queries/beds` |
-| place_hold | shelter (from last results) | population, notes | `POST /api/v1/reservations` |
+| place_hold | shelter (card button, or last results; never a DV or unknown shelter) | population, notes | `POST /api/v1/reservations` |
 | release_hold | reservation (from my holds) | — | `PATCH /api/v1/reservations/{id}/cancel` |
 | my_holds | — | — | `GET /api/v1/reservations` |
 | my_referrals | — | — | `GET /api/v1/dv-referrals/mine` (dvAccess only) |
 | update_counts | shelter (coordinator's), counts by unit | — | `PATCH /api/v1/shelters/{id}/availability` |
 | unmet_demand | — | period (default last 7 nights) | `GET /api/v1/analytics/demand` |
+| bed_maintenance | — | — | opens `/bed-maintenance` (CoC admin) |
 | help, cancel, open_form | — | — | local |
 
 Anything outside this table is not a chat feature: the reply offers "Open in form".

@@ -4,7 +4,7 @@
  */
 export type IntentName =
   | 'search_beds' | 'place_hold' | 'release_hold' | 'my_holds' | 'my_referrals'
-  | 'update_counts' | 'unmet_demand' | 'help' | 'cancel' | 'open_form';
+  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'help' | 'cancel' | 'open_form';
 
 export type Lang = 'en' | 'es';
 
@@ -23,16 +23,17 @@ export interface IntentDef {
 }
 
 const ALL: readonly Role[] = ['OUTREACH_WORKER', 'COORDINATOR', 'COC_ADMIN'];
-const FIELD: readonly Role[] = ['OUTREACH_WORKER', 'COORDINATOR'];
 
 export const INTENTS: Record<IntentName, IntentDef> = {
   search_beds:   { name: 'search_beds',   required: [],                        optional: ['population', 'county', 'features', 'shelterTypes'], confirm: false, roles: ALL },
-  place_hold:    { name: 'place_hold',    required: ['shelter', 'population'], optional: ['notes'],  confirm: true,  roles: FIELD },
-  release_hold:  { name: 'release_hold',  required: ['reservation'],           optional: [],         confirm: true,  roles: FIELD },
-  my_holds:      { name: 'my_holds',      required: [],                        optional: [],         confirm: false, roles: FIELD },
+  place_hold:    { name: 'place_hold',    required: ['shelter', 'population'], optional: ['notes'],  confirm: true,  roles: ALL },
+  release_hold:  { name: 'release_hold',  required: ['reservation'],           optional: [],         confirm: true,  roles: ALL },
+  my_holds:      { name: 'my_holds',      required: [],                        optional: [],         confirm: false, roles: ALL },
   my_referrals:  { name: 'my_referrals',  required: [],                        optional: [],         confirm: false, roles: ['OUTREACH_WORKER'] },
   update_counts: { name: 'update_counts', required: ['shelter', 'counts'],     optional: [],         confirm: true,  roles: ['COORDINATOR'] },
   unmet_demand:  { name: 'unmet_demand',  required: [],                        optional: ['period'], confirm: false, roles: ['COC_ADMIN'] },
+  // opens the Bed Maintenance page; chat itself never releases other people's holds
+  bed_maintenance: { name: 'bed_maintenance', required: [],                    optional: [],         confirm: false, roles: ['COC_ADMIN'] },
   help:          { name: 'help',          required: [],                        optional: [],         confirm: false, roles: ALL },
   cancel:        { name: 'cancel',        required: [],                        optional: [],         confirm: false, roles: ALL },
   open_form:     { name: 'open_form',     required: [],                        optional: [],         confirm: false, roles: ALL },

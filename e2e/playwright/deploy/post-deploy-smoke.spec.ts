@@ -233,7 +233,8 @@ test.describe('Post-deploy smoke tests', () => {
     // its response can land after the filter changes (v0.64.0 rehearsal run 1: 10 vs 4).
     const isSingleAdultSearch = (r: { url(): string; request(): { method(): string; postDataJSON(): unknown } }) =>
       r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST'
-      && JSON.stringify(r.request().postDataJSON()) === JSON.stringify({ populationType: 'SINGLE_ADULT' });
+      // chat also sends a limit, so that "Show all" can show all (v0.64.3)
+      && JSON.stringify({ ...(r.request().postDataJSON() as object), limit: undefined }) === JSON.stringify({ populationType: 'SINGLE_ADULT' });
     await page.goto(`${BASE}/outreach`);
     const [formResponse] = await Promise.all([
       page.waitForResponse(isSingleAdultSearch),

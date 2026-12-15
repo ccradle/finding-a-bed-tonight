@@ -215,8 +215,7 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
               {m.results !== undefined ? (
                 <ResultCards
                   message={m}
-                  onUtterance={(t) => dispatch({ type: 'utterance', text: t })}
-                  onIntent={(intent) => dispatch({ type: 'chip', chip: { kind: 'intent', intent, text: { key: `chat.intent.${intent}` } } })}
+                  onChip={pickChip}
                   onNavigate={(url) => { onClose(); navigate(url); }}
                 />
               ) : null}
@@ -224,7 +223,7 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
           ))}
           {busy ? (
             <div role="status" aria-live="polite" style={{ fontSize: text.sm, color: color.textTertiary, padding: '0 4px' }} data-testid="chat-working">
-              {currentIntent ? intl.formatMessage({ id: `chat.working.${currentIntent}` }) : '…'}
+              {state.phase.kind === 'loadingCounts' ? intl.formatMessage({ id: 'chat.working.loadCounts' }) : currentIntent ? intl.formatMessage({ id: `chat.working.${currentIntent}` }) : '…'}
             </div>
           ) : null}
         </div>

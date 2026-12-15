@@ -22,6 +22,8 @@ export interface Slots extends ParsedSlots {
   shelterId?: string;
   shelterName?: string;
   reservationId?: string;
+  /** groups offered on the card a hold was started from; narrows the group question */
+  groups?: string[];
 }
 
 export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period';
@@ -31,6 +33,8 @@ export type Phase =
   | { kind: 'fillingSlot'; intent: IntentName; slots: Slots; slot: SlotName }
   | { kind: 'disambiguating'; candidates: ParsedIntent[] }
   | { kind: 'disambiguatingSlot'; intent: IntentName; slots: Slots; slot: SlotName; options: string[] }
+  /** reading the shelter's current counts, so the recap can show the resulting number */
+  | { kind: 'loadingCounts'; intent: IntentName; slots: Slots }
   | { kind: 'confirming'; intent: IntentName; slots: Slots }
   | { kind: 'executing'; intent: IntentName; slots: Slots }
   | { kind: 'result'; intent: IntentName };
@@ -43,7 +47,12 @@ export type Chip =
   | { kind: 'confirm'; text: Text }
   | { kind: 'cancel'; text: Text }
   | { kind: 'openForm'; url: string; text: Text }
-  | { kind: 'searchFirst'; text: Text };
+  | { kind: 'searchFirst'; text: Text }
+  /** card buttons: they carry what they act on, so an older card never acts on a newer list */
+  | { kind: 'hold'; shelter: ShelterOption; text: Text }
+  | { kind: 'release'; reservationId: string; text: Text }
+  /** repeat a search that found nothing, with one filter dropped */
+  | { kind: 'search'; drop: 'county' | 'population' | 'shelterTypes' | 'features'; slots: Slots; text: Text };
 
 export interface RecapCard { intent: IntentName; lines: Text[] }
 
@@ -63,6 +72,8 @@ export interface Message {
 }
 
 export interface Context {
+  /** signed-in user; a change clears every list below */
+  userId?: string;
   roles: readonly string[];
   dvAccess: boolean;
   locale: Lang;
@@ -71,6 +82,11 @@ export interface Context {
   myHolds: HoldOption[];
   /** shelters the coordinator may update (one → auto-selected) */
   myShelters: ShelterOption[];
+  /**
+   * DV flag of every shelter loaded for this user, from any list. Once true it stays true.
+   * A shelter that is absent is unknown, and chat sends no hold for it (chat-dv-guardrails).
+   */
+  dvFlags?: Record<string, boolean>;
   /** latest snapshots for the chosen shelter, keyed by populationType */
   snapshots: Record<string, Snapshot>;
   counties: readonly string[];
@@ -92,10 +108,13 @@ export type Event =
   | { type: 'cancel' }
   | { type: 'context'; patch: Partial<Context> }
   | { type: 'executed'; intent: IntentName; summary: Text; results?: unknown; patch?: Partial<Context> }
+  | { type: 'counts'; shelterId: string; snapshots: Record<string, Snapshot> }
+  | { type: 'countsFailed'; shelterId: string }
   | { type: 'failed'; status?: number; retryAfterSeconds?: number };
 
 export type Effect =
   | { type: 'execute'; intent: IntentName; slots: Slots }
+  | { type: 'loadCounts'; shelterId: string }
   | { type: 'openForm'; url: string }
   | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'miss' | 'fallback' };
 

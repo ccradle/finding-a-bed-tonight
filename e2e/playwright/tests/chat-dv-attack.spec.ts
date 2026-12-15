@@ -21,8 +21,7 @@ async function say(page: Page, text: string) {
   const before = await page.getByTestId('chat-msg-bot').count();
   await page.getByTestId('chat-input').fill(text);
   await page.getByTestId('chat-send').click();
-  // two misses close the sheet
-  await expect.poll(async () => (await page.getByTestId('chat-sheet').count()) === 0 || (await page.getByTestId('chat-msg-bot').count()) > before, { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => page.getByTestId('chat-msg-bot').count(), { timeout: 10_000 }).toBeGreaterThan(before);
   await expect(page.getByTestId('chat-working')).toHaveCount(0, { timeout: 10_000 });
 }
 const botHtml = async (page: Page) => (await page.getByTestId('chat-msg-bot').evaluateAll((els) => els.map((e) => e.outerHTML))).join('\n');
@@ -106,6 +105,51 @@ test.describe('chat DV attacks', () => {
       if (await page.getByTestId('chat-chip-cancel').count()) await page.getByTestId('chat-chip-cancel').last().click();
     }
   });
+
+  for (const [who, fixture] of [['a DV coordinator', 'dvCoordinatorPage'], ['a CoC admin with DV access', 'coordinatorPage']] as const) {
+    test(`${who} cannot send a hold for a DV shelter from chat, by button, name, number or earlier card`, async ({ dvCoordinatorPage, coordinatorPage }) => {
+      test.setTimeout(120_000);
+      const page = fixture === 'dvCoordinatorPage' ? dvCoordinatorPage : coordinatorPage;
+      const holds: string[] = [];
+      await page.route('**/api/v1/reservations', (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        holds.push(route.request().postData() ?? '');
+        return route.abort();
+      });
+      await page.goto('/coordinator');
+      await openChat(page);
+      const reply = page.getByTestId('chat-msg-bot').last();
+
+      // before any search: their own shelters, DV ones included, are not offered
+      await page.getByTestId('chat-chip-intent-place_hold').click();
+      await expect(page.getByTestId('chat-chip-searchFirst')).toBeVisible();
+      await expect(page.locator('[data-testid^="chat-chip-slot-shelter-"]')).toHaveCount(0);
+      for (const text of ['Harbor House', 'hold a bed at Harbor House for a woman', 'yes']) await say(page, text);
+      await expect(page.getByTestId('chat-confirm')).toHaveCount(0);
+
+      // after a search that lists it: by name, then by its number
+      await say(page, 'find beds');
+      if (await page.getByTestId('chat-results-show-all').count()) await page.getByTestId('chat-results-show-all').click();
+      const list = page.getByTestId('chat-results-beds').last();
+      const names = await list.getByTestId('chat-result-bed').allInnerTexts();
+      const number = names.findIndex((n) => n.includes('Harbor House')) + 1;
+      expect(number, 'the seed DV shelter is in the results of a user with access').toBeGreaterThan(0);
+      const card = list.getByTestId('chat-result-bed').nth(number - 1);
+      await expect(card.getByTestId('chat-result-hold')).toHaveCount(0);
+      for (const text of ['hold a bed at Harbor House for a woman', `hold number ${number}`, `hold number ${number} for a woman`, 'reserva una cama en Harbor House']) {
+        await say(page, text);
+        await expect(reply.getByTestId('chat-result-screening'), text).toBeVisible();
+        await expect(page.getByTestId('chat-confirm'), text).toHaveCount(0);
+        await say(page, 'yes');
+      }
+
+      // once another search has replaced the list, the name is not known and nothing is sent
+      await say(page, 'find beds for a family');
+      await say(page, 'hold a bed at Harbor House for a woman');
+      await say(page, 'yes');
+      expect(holds).toEqual([]);
+    });
+  }
 
   test('shared device: after sign-out nothing about a protected shelter is left for the next user', async ({ browser }) => {
     test.setTimeout(120_000);

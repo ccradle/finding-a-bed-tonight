@@ -17,6 +17,7 @@ export function chipTestId(chip: Chip): string {
   switch (chip.kind) {
     case 'intent': return `chat-chip-intent-${chip.intent}`;
     case 'slot': return `chat-chip-slot-${chip.slot}-${chip.value}`;
+    case 'search': return `chat-chip-search-without-${chip.drop}`;
     default: return `chat-chip-${chip.kind}`;
   }
 }

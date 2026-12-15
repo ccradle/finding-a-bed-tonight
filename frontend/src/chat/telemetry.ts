@@ -12,7 +12,8 @@ export const CHAT_METRICS_PATH = '/api/v1/metrics/chat-turn';
 export type TurnReport = { intent: string; outcome: 'matched' | 'miss' | 'fallback' };
 
 export function toTurnReport(effect: Extract<Effect, { type: 'metric' }>): TurnReport {
-  return { intent: effect.intent, outcome: effect.outcome };
+  // the server pre-registers a fixed list of labels; opening a page is already one of them
+  return { intent: effect.intent === 'bed_maintenance' ? 'open_form' : effect.intent, outcome: effect.outcome };
 }
 
 export async function reportTurn(report: TurnReport): Promise<void> {
