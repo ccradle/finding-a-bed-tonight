@@ -16,6 +16,9 @@ export interface BedSearchResult {
   dataAgeSeconds: number | null; dataFreshness: string; distanceMiles: number | null;
   dvShelter: boolean; requiresVerificationCall: boolean; shelterType: string | null; county: string | null;
 }
+/** Beds a worker can hold for one population; `temporary` is the surge share already included in `open`. */
+export interface OpenGroup { populationType: string; open: number; temporary: number }
+export type BedSearchRow = BedSearchResult & { groups: OpenGroup[] }
 interface BedSearchResponse { results: BedSearchResult[]; totalCount: number }
 export interface Reservation {
   id: string; shelterId: string; shelterName: string | null; populationType: string; status: string; expiresAt: string | null;
@@ -28,7 +31,33 @@ export interface ReferralToken { id: string; shelterId: string; shelterName?: st
 type Executed = Extract<Event, { type: 'executed' }>;
 type Failed = Extract<Event, { type: 'failed' }>;
 
-const toShelterOption = (r: BedSearchResult): ShelterOption => ({ id: r.shelterId, name: r.shelterName, dvShelter: r.dvShelter, county: r.county });
+const toShelterOption = (r: BedSearchRow): ShelterOption => ({
+  id: r.shelterId, name: r.shelterName, dvShelter: r.dvShelter, county: r.county,
+  open: Object.fromEntries(r.groups.map((g) => [g.populationType, g.open])),
+});
+
+/** Same arithmetic as the search page: temporary beds count only while a surge is active. */
+export function openGroups(r: BedSearchResult, surge: boolean, population?: string): OpenGroup[] {
+  return (r.availability ?? [])
+    .filter((a) => !population || a.populationType === population)
+    .map((a) => {
+      const temporary = surge ? Math.max(0, a.overflowBeds ?? 0) : 0;
+      return { populationType: a.populationType, open: Math.max(0, a.bedsAvailable + temporary), temporary };
+    });
+}
+
+/**
+ * Whether temporary beds count. If the lookup fails we count them: the server
+ * accepts holds on them regardless, and hiding a real bed is the worse error.
+ */
+async function surgeActive(): Promise<boolean> {
+  try {
+    const rows = await api.get<Array<{ status: string }>>('/api/v1/surge-events');
+    return (rows ?? []).some((s) => s.status === 'ACTIVE');
+  } catch {
+    return true;
+  }
+}
 const toHold = (r: Reservation): HoldOption => ({ id: r.id, shelterId: r.shelterId, shelterName: r.shelterName ?? r.shelterId.slice(0, 8), populationType: r.populationType, expiresAt: r.expiresAt ?? '' });
 
 /** Same body shape as OutreachSearch.fetchBeds: only set fields are sent. */
@@ -85,8 +114,11 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
   try {
     switch (intent) {
       case 'search_beds': {
-        const data = await api.post<BedSearchResponse>('/api/v1/queries/beds', searchBody(slots));
-        const results = data?.results ?? [];
+        const [data, surge] = await Promise.all([
+          api.post<BedSearchResponse>('/api/v1/queries/beds', searchBody(slots)),
+          surgeActive(),
+        ]);
+        const results: BedSearchRow[] = (data?.results ?? []).map((r) => ({ ...r, groups: openGroups(r, surge, slots.population) }));
         return { type: 'executed', intent, summary: { key: 'chat.result.search', values: { n: results.length } }, results, patch: { lastResults: results.map(toShelterOption) } };
       }
       case 'place_hold': {

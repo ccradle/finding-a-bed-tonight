@@ -284,7 +284,7 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
               enterKeyHint="send"
               data-testid="chat-input"
               style={{
-                flex: 1, minHeight: 44, padding: '8px 12px', borderRadius: 22, fontSize: text.base, fontFamily: 'inherit',
+                flex: 1, minWidth: 0, minHeight: 44, padding: '8px 12px', borderRadius: 22, fontSize: text.base, fontFamily: 'inherit',
                 border: `1.5px solid ${color.border}`, backgroundColor: color.bg, color: color.text,
               }}
             />

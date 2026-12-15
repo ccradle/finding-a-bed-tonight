@@ -394,6 +394,19 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       if (event.status === 401 || event.status === 403) {
         return { state: idleReply(state, t('chat.error.notAllowed'), { role: 'alert' }), effects: [] };
       }
+      // 409 on a hold: the server found no bed for this group, or the shelter is closed.
+      // Retrying repeats the refusal, so offer shelters that had beds in the last search.
+      if (event.status === 409 && intent === 'place_hold') {
+        const pop = slots.population ?? '';
+        const shelter = slots.shelterName ?? ctx.lastResults.find((s) => s.id === slots.shelterId)?.name ?? '';
+        const lastResults = ctx.lastResults.map((s) => (s.id === slots.shelterId ? { ...s, open: { ...s.open, [pop]: 0 } } : s));
+        const next = { ...state, ctx: { ...ctx, lastResults } };
+        const others = lastResults.filter((s) => !s.dvShelter && (s.open?.[pop] ?? 0) > 0).slice(0, 8);
+        if (others.length === 0) return { state: idleReply(next, t('chat.hold.refused', { shelter }), { role: 'alert', openInForm: url }), effects: [] };
+        const chips: Chip[] = others.map((s) => ({ kind: 'slot', slot: 'shelter', value: s.id, text: { key: 'chat.literal', values: { text: s.name } } }));
+        const s = push(setPhase(next, { kind: 'fillingSlot', intent, slots: { population: slots.population }, slot: 'shelter' }), { from: 'bot', role: 'alert', text: t('chat.hold.refusedOthers', { shelter }), chips: [...chips, cancelChip], openInForm: url });
+        return { state: s, effects: [] };
+      }
       if (event.status === 429) {
         const s = push(setPhase(state, { kind: 'confirming', intent, slots }), { from: 'bot', role: 'alert', text: t('chat.error.rateLimited', { seconds: event.retryAfterSeconds ?? 30 }), chips: [{ kind: 'confirm', text: t('chat.chip.retry') }, openFormChip(url), cancelChip], openInForm: url });
         return { state: s, effects: [] };

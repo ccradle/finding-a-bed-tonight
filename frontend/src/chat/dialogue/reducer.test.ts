@@ -222,6 +222,30 @@ describe('offline and failures', () => {
     expect(r3.state.phase.kind).toBe('idle');
     expect(last(r3.state).chips!.some((c) => c.kind === 'confirm')).toBe(false);
   });
+  describe('a hold the server refuses (409)', () => {
+    const refuse = (lastResults: Context['lastResults']) => {
+      const r = run({ lastResults }, [say('hold number 1 for a single adult'), { type: 'chip', chip: { kind: 'confirm', text: { key: 'x' } } }]);
+      expect(r.state.phase).toMatchObject({ kind: 'executing', intent: 'place_hold', slots: { shelterId: 's1' } });
+      return reduce(r.state, { type: 'failed', status: 409 }, deps).state;
+    };
+    it('offers only non-DV shelters with beds for the same group, without Retry; picking one confirms', () => {
+      const s = refuse([
+        { id: 's1', name: 'Hope House', open: { SINGLE_ADULT: 1 } }, { id: 's2', name: 'Helping Hand', open: { SINGLE_ADULT: 2 } },
+        { id: 's3', name: 'Full Place', open: { SINGLE_ADULT: 0, VETERAN: 5 } }, { id: 's4', name: 'Flagged', dvShelter: true, open: { SINGLE_ADULT: 3 } },
+      ]);
+      expect(last(s).text).toEqual({ key: 'chat.hold.refusedOthers', values: { shelter: 'Hope House' } });
+      expect(last(s).chips!.map((c) => (c.kind === 'slot' ? c.value : c.kind))).toEqual(['s2', 'cancel']);
+      const picked = reduce(s, { type: 'chip', chip: last(s).chips![0] }, deps).state;
+      expect(picked.phase).toMatchObject({ kind: 'confirming', intent: 'place_hold', slots: { shelterId: 's2', population: 'SINGLE_ADULT' } });
+    });
+    it('with nothing else open, returns to idle and offers a new search, without Retry', () => {
+      const s = refuse([{ id: 's1', name: 'Hope House', open: { SINGLE_ADULT: 0 } }]);
+      expect(key(s)).toBe('chat.hold.refused');
+      expect(s.phase.kind).toBe('idle');
+      expect(chipIntents(last(s).chips)).toContain('search_beds');
+      expect(last(s).chips!.some((c) => c.kind === 'confirm')).toBe(false);
+    });
+  });
   it('executed: result message carries results and the context patch (last results feed the next hold)', () => {
     const r1 = run({}, [say('find beds')]);
     const r2 = reduce(r1.state, { type: 'executed', intent: 'search_beds', summary: { key: 'chat.result.search', values: { n: 3 } }, results: RESULTS, patch: { lastResults: RESULTS } }, deps);

@@ -148,6 +148,73 @@ test.describe('chat command interface', () => {
     await expect(page.getByTestId('chat-msg-bot').last()).toContainText(/hold/i);
   });
 
+  test('the Send button fits a 320 px phone in Spanish', async ({ outreachPage: page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/outreach');
+    await page.evaluate(() => localStorage.setItem('fabt_locale', 'es'));
+    await page.reload();
+    await openChat(page);
+    const send = page.getByTestId('chat-send');
+    await expect(send).toHaveText('Enviar');
+    // the label must fit inside the button's padding; a squeezed button still sits on screen
+    const spare = await send.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const cs = getComputedStyle(el);
+      return el.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - range.getBoundingClientRect().width;
+    });
+    expect(spare).toBeGreaterThanOrEqual(-0.5);
+  });
+
+  test('full shelters have no Hold; surge beds count; a refused hold offers another shelter', async ({ outreachPage: page }) => {
+    const bed = (id: string, name: string, groups: Array<[string, number, number]>) => ({
+      shelterId: id, shelterName: name, address: '', phone: '', dataAgeSeconds: 60, dataFreshness: 'FRESH', distanceMiles: null,
+      dvShelter: false, requiresVerificationCall: false, shelterType: null, county: 'Wake',
+      availability: groups.map(([populationType, bedsAvailable, overflowBeds]) => ({ populationType, bedsAvailable, overflowBeds, bedsTotal: 10, bedsOnHold: 0 })),
+    });
+    const results = [
+      bed('00000000-0000-0000-0000-000000000001', 'Alpha House', [['SINGLE_ADULT', 1, 0]]),
+      bed('00000000-0000-0000-0000-000000000002', 'Bravo House', [['SINGLE_ADULT', 0, 0]]),
+      bed('00000000-0000-0000-0000-000000000003', 'Charlie House', [['SINGLE_ADULT', 0, 4], ['VETERAN', 0, 0]]),
+    ];
+    let surge = false;
+    let holds = 0;
+    await page.route('**/api/v1/queries/beds', (route) => route.fulfill({ json: { results, totalCount: results.length } }));
+    await page.route('**/api/v1/surge-events', (route) => route.fulfill({ json: surge ? [{ id: 's', status: 'ACTIVE', reason: 'Cold', activatedAt: new Date().toISOString() }] : [] }));
+    await page.route('**/api/v1/reservations', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      holds += 1;
+      return route.fulfill({ status: 409, json: { status: 409, error: 'conflict', message: 'No beds available for population type: SINGLE_ADULT' } });
+    });
+    await page.goto('/outreach');
+    await openChat(page);
+
+    await say(page, 'find beds');
+    let cards = page.getByTestId('chat-results-beds').last().getByTestId('chat-result-bed');
+    await expect(cards.nth(0).getByTestId('chat-result-hold')).toBeVisible();
+    await expect(cards.nth(1)).toContainText('No beds open');
+    await expect(cards.nth(1).getByTestId('chat-result-hold')).toHaveCount(0);
+    await expect(cards.nth(2).getByTestId('chat-result-hold')).toHaveCount(0);
+    await expect(cards.nth(2).getByTestId('chat-result-open')).toHaveText([/^Single adult: No beds open$/, /^Veteran: No beds open$/]);
+
+    surge = true;
+    await say(page, 'find beds');
+    cards = page.getByTestId('chat-results-beds').last().getByTestId('chat-result-bed');
+    await expect(cards.nth(2).getByTestId('chat-result-open').first()).toContainText(/Single adult: 4 beds open.*4/);
+    await expect(cards.nth(2).getByTestId('chat-result-hold')).toBeVisible();
+    await expect(cards.nth(1).getByTestId('chat-result-hold')).toHaveCount(0);
+
+    await say(page, 'hold number 2 for a single adult');
+    await page.getByTestId('chat-confirm').click();
+    const reply = page.getByTestId('chat-msg-bot').last();
+    await expect(reply).toContainText('No bed could be held at Bravo House');
+    expect(holds).toBe(1);
+    await expect(page.getByTestId('chat-chip-confirm')).toHaveCount(0);
+    await expectNoAxeViolations(page, 'refused hold');
+    await page.getByTestId('chat-sheet').getByRole('button', { name: 'Charlie House' }).click();
+    await expect(page.getByTestId('chat-recap').last()).toContainText('Charlie House');
+  });
+
   test('a 403 on a state-changing action (DemoGuard shape) is shown as a plain reply and never retried', async ({ outreachPage: page }) => {
     // DemoGuardFilter allows every chat intent on the demo site today, so the blocked
     // response is simulated here; the body mirrors the filter's demo_restricted shape.
