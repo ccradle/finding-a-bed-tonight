@@ -37,6 +37,9 @@ async function createTestUser(token: string): Promise<void> {
 }
 
 test.describe('Password Change', () => {
+  // One account, and the first test changes its password: run together, that signs the others out.
+  test.describe.configure({ mode: 'serial' });
+
   test.beforeAll(async () => {
     const token = await getAdminToken();
     await createTestUser(token);

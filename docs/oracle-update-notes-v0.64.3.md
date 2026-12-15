@@ -173,4 +173,12 @@ Errors 0, no new alerts, no 5xx in the frontend log.
 
 ## Execution record
 
-To be filled at deploy.
+Deployed 2026-12-15. Website switched at 21:22:57Z.
+
+- **CI:** PRs #288 and #289 green; main green on 8d820db with no retries. Two tests needed a retry in earlier runs. Both are faults in the tests, fixed in the follow-up PR: the chat contrast check ran while the panel was fading in, and two password tests shared one account at the same time.
+- **Rehearsals:** runs 1 and 2 passed in full on 5ac4fce. The only later change before the tag was the changelog date.
+- **Images:** frontend `2065c88d880b`, rollback `v0.64.2-lastgood` = `0d7769d02f7e`. Backend untouched, build `0.64.0`.
+- **Bundle:** `index-DtJJ2l8S.js` to `index-BMBzCcay.js`.
+- **Smoke:** 19/19, first attempt.
+- **§6.3, live with demo accounts:** 12/12. The same checks gave 1/10 on v0.64.2 before the switch. No hold, release or count request was sent by these checks.
+- **After:** errors 0, alerts 0.

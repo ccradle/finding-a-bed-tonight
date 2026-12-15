@@ -24,6 +24,8 @@ const say = (page: Page, text: string) => settled(page, async () => {
 const lastReply = (page: Page) => page.getByTestId('chat-msg-bot').last();
 
 async function axe(page: Page, label: string) {
+  // the sheet fades in: until it is opaque, colours are blended and contrast reads too low
+  await expect(page.getByTestId('chat-sheet')).toHaveCSS('opacity', '1');
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('[data-testid="chat-sheet"]').analyze();
   expect(r.violations.map((v) => `${label}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
 }
