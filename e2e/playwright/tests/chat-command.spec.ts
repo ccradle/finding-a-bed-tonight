@@ -8,8 +8,8 @@ import AxeBuilder from '@axe-core/playwright';
  * runs in the four states the spec names: sheet open, slot question, confirmation
  * card, and a result. Keyboard: Escape closes from any state and focus returns to
  * the trigger; Tab never leaves the sheet. Offline: state-changing chips are
- * disabled with one explanatory line. Two misses in a row open the search form
- * with the raw text carried over.
+ * disabled with one explanatory line. Two misses in a row open the search form;
+ * the typed text goes nowhere.
  */
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
@@ -102,16 +102,34 @@ test.describe('chat command interface', () => {
     await expect(help).not.toContainText(/Update counts|Unmet demand/);
   });
 
-  test('two misses open the search form with the raw text carried over', async ({ outreachPage: page }) => {
+  test('two misses open the search form; the typed text is in no address or request', async ({ outreachPage: page }) => {
+    const leaks: string[] = [];
+    let requests = 0;
+    page.on('request', (r) => {
+      void r.allHeaders().then((h) => {
+        requests += 1;
+        if (/xyzzy|plugh/.test([r.url(), h.referer, r.postData()].join(' '))) leaks.push(`${r.method()} ${r.url()}`);
+      }).catch(() => undefined);
+    });
     await page.goto('/outreach');
+    const listed = page.locator('[data-testid^="hold-bed-"]');
+    await expect(listed.first()).toBeVisible();
     await openChat(page);
     await say(page, 'xyzzy plugh');
     // first miss: suggestions plus Open in form; the sheet stays open
     await expect(page.getByTestId('chat-chip-openForm')).toBeVisible();
     await page.getByTestId('chat-input').fill('xyzzy plugh again');
     await page.getByTestId('chat-send').click();
-    await expect(page).toHaveURL(/\/outreach\?.*q=xyzzy/, { timeout: 10_000 });
-    await expect(page.getByTestId('chat-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('chat-sheet')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page).toHaveURL(/\/outreach$/);
+    // the form is usable: the sentence is not applied as a shelter-name filter
+    await expect(listed.first()).toBeVisible();
+    // later requests carry the page address as Referer, so look at a fresh load too
+    requests = 0;
+    await page.reload();
+    await expect(listed.first()).toBeVisible();
+    await expect.poll(() => requests).toBeGreaterThan(0);
+    expect(leaks).toEqual([]);
   });
 
   test('offline: state-changing chips are disabled with one explanatory line; search still works', async ({ outreachPage: page }) => {

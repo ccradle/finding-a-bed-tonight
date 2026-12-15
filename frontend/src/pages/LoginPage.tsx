@@ -7,6 +7,7 @@ import { getDefaultRouteForRoles } from '../auth/AuthGuard';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
 import { api, ApiError } from '../services/api';
+import { purgeApiCache } from '../services/deviceData';
 
 interface OAuth2Provider {
   providerName: string;
@@ -45,6 +46,9 @@ export function LoginPage() {
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [showBackupInput, setShowBackupInput] = useState(false);
+
+  // Sessions also end by expiry or a closed tab, without passing through sign-out.
+  useEffect(() => { void purgeApiCache(); }, []);
 
   useEffect(() => {
     api.get<{ version: string }>('/api/v1/version')

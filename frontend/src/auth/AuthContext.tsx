@@ -1,5 +1,6 @@
 import { createContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import { revokeRefreshTokenOnServer } from '../services/api';
+import { purgeApiCache, tokenOwner } from '../services/deviceData';
 
 export interface DecodedUser {
   userId: string;
@@ -94,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [expiresIn, setExpiresIn] = useState(900); // default 15 min
 
   const login = useCallback((accessToken: string, newRefreshToken: string, tokenExpiresIn?: number) => {
+    void purgeApiCache(); // the previous session may have ended without a sign-out
     localStorage.setItem('fabt_access_token', accessToken);
     localStorage.setItem('fabt_refresh_token', newRefreshToken);
     setToken(accessToken);
@@ -107,10 +109,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void revokeRefreshTokenOnServer(localStorage.getItem('fabt_refresh_token'));
     localStorage.removeItem('fabt_access_token');
     localStorage.removeItem('fabt_refresh_token');
+    void purgeApiCache();
     setToken(null);
     setRefreshToken(null);
     setUser(null);
   }, []);
+
+  // Another tab signed out or signed in as someone else: what this tab shows belongs to
+  // the previous user, so drop it. A refreshed token for the same user is not a change.
+  const owner = user?.userId ?? null;
+  useEffect(() => {
+    if (!owner) return undefined;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== 'fabt_access_token') return;
+      if (tokenOwner(localStorage.getItem('fabt_access_token')) !== owner) window.location.replace('/login');
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [owner]);
 
   const isAuthenticated = token !== null && user !== null;
 

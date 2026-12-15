@@ -71,13 +71,16 @@ function slotChips(slot: SlotName, ctx: Context, slots: Slots): Chip[] {
 // ---------------------------------------------------------------------------
 // Helpers
 
-function openFormUrl(intent: IntentName, slots: Slots, raw?: string): string {
+/**
+ * Link to the matching form with the recognised slots. Never takes the typed text: the page
+ * address goes to the server as the Referer of every request the page makes.
+ */
+function openFormUrl(intent: IntentName, slots: Slots): string {
   const q = new URLSearchParams();
   if (slots.population) q.set('pop', slots.population);
   if (slots.county) q.set('county', slots.county);
   if (slots.features) for (const f of slots.features) q.set(f, 'true');
   if (slots.shelterTypes) q.set('types', slots.shelterTypes.join(','));
-  if (raw) q.set('q', raw);
   const qs = q.toString() ? `?${q.toString()}` : '';
   switch (intent) {
     case 'update_counts': return `/coordinator${slots.shelterId ? `?shelter=${slots.shelterId}` : ''}`;
@@ -214,7 +217,7 @@ function bindContext(state: DialogueState, parsed: ParsedIntent): { slots: Slots
   return { slots };
 }
 
-function handleParsed(state: DialogueState, parsed: ParsedIntent, raw: string): Step {
+function handleParsed(state: DialogueState, parsed: ParsedIntent): Step {
   const ctx = state.ctx;
   const allowed = new Set<IntentName>([...intentsForUser(ctx.roles, ctx.dvAccess), 'cancel', 'open_form', 'help']);
   const metric: Effect = { type: 'metric', intent: parsed.intent, outcome: 'matched' };
@@ -240,7 +243,7 @@ function handleParsed(state: DialogueState, parsed: ParsedIntent, raw: string): 
     // or shelter-type/feature typo is asked through the shelter / county question
     const slot: SlotName = parsed.ambiguous.slot === 'population' ? 'population' : parsed.ambiguous.slot === 'ordinal' ? 'shelter' : 'county';
     const chips: Chip[] = parsed.ambiguous.options.map((o) => ({ kind: 'slot', slot, value: o, text: slot === 'population' ? t(`chat.population.${o}`) : { key: 'chat.literal', values: { text: o } } }));
-    const s = push(setPhase(state, { kind: 'disambiguatingSlot', intent: parsed.intent, slots: { ...parsed.slots }, slot, options: parsed.ambiguous.options }), { from: 'bot', text: t('chat.didYouMean'), chips: [...chips, cancelChip], openInForm: openFormUrl(parsed.intent, parsed.slots, raw) });
+    const s = push(setPhase(state, { kind: 'disambiguatingSlot', intent: parsed.intent, slots: { ...parsed.slots }, slot, options: parsed.ambiguous.options }), { from: 'bot', text: t('chat.didYouMean'), chips: [...chips, cancelChip], openInForm: openFormUrl(parsed.intent, parsed.slots) });
     return { state: s, effects: [metric] };
   }
   const { slots, ambiguousSlot } = bindContext(state, parsed);
@@ -257,10 +260,10 @@ function handleMiss(state: DialogueState, raw: string): Step {
   const ctx = state.ctx;
   const streak = state.missStreak + 1;
   const current = state.phase.kind === 'fillingSlot' ? state.phase : null;
-  const url = openFormUrl(current?.intent ?? 'search_beds', current?.slots ?? {}, raw);
+  const url = openFormUrl(current?.intent ?? 'search_beds', current?.slots ?? {});
   if (streak >= 2) {
     const s = idleReply({ ...state, missStreak: 0 }, t('chat.openingFormAfterMisses'));
-    return { state: s, effects: [{ type: 'metric', intent: 'none', outcome: 'fallback' }, { type: 'openForm', url, rawText: raw }] };
+    return { state: s, effects: [{ type: 'metric', intent: 'none', outcome: 'fallback' }, { type: 'openForm', url }] };
   }
   const near = nearestIntents(raw, intentsForUser(ctx.roles, ctx.dvAccess));
   const chips: Chip[] = [...near.map((intent): Chip => ({ kind: 'intent', intent, text: t(`chat.intent.${intent}`) })), openFormChip(url), cancelChip];
@@ -337,9 +340,9 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         case 'intent': {
           if (state.phase.kind === 'disambiguating') {
             const pick = state.phase.candidates.find((c) => c.intent === chip.intent);
-            if (pick) return handleParsed(setPhase(state, { kind: 'idle' }), pick, '');
+            if (pick) return handleParsed(setPhase(state, { kind: 'idle' }), pick);
           }
-          if (chip.intent === 'help') return handleParsed(state, { intent: 'help', lang: ctx.locale, slots: {}, bound: 0, textSlots: 0, mode: 'strict', template: '' }, '');
+          if (chip.intent === 'help') return handleParsed(state, { intent: 'help', lang: ctx.locale, slots: {}, bound: 0, textSlots: 0, mode: 'strict', template: '' });
           return advance({ ...state, missStreak: 0 }, chip.intent, {});
         }
         case 'confirm': {
@@ -381,7 +384,7 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       const candidates = parseCandidates(deps.grammar, raw, ctx.locale);
       // Cancel and help win from any state.
       const control = candidates.find((c) => c.intent === 'cancel' || c.intent === 'help' || c.intent === 'open_form');
-      if (control && candidates[0].bound === 0) return handleParsed(s, control, raw);
+      if (control && candidates[0].bound === 0) return handleParsed(s, control);
       // While a slot question is open, try the text as a slot answer first.
       if (s.phase.kind === 'fillingSlot' || s.phase.kind === 'disambiguatingSlot') {
         const ph = s.phase.kind === 'fillingSlot' ? s.phase : { ...s.phase, kind: 'fillingSlot' as const };
@@ -389,16 +392,16 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         if (filled) return filled;
         // or as a fresh full utterance for the same intent carrying the known slots
         const same = candidates.find((c) => c.intent === ph.intent);
-        if (same) { s = setPhase(s, { kind: 'idle' }); return handleParsed(s, { ...same, slots: { ...ph.slots, ...same.slots } }, raw); }
+        if (same) { s = setPhase(s, { kind: 'idle' }); return handleParsed(s, { ...same, slots: { ...ph.slots, ...same.slots } }); }
       }
       if (candidates.length === 0) return handleMiss(s, raw);
       if (isTie(candidates[0], candidates[1])) {
         const top = candidates.filter((c) => isTie(candidates[0], c) || c === candidates[0]).slice(0, 3);
         const chips: Chip[] = [...top.map((c): Chip => ({ kind: 'intent', intent: c.intent, text: t(`chat.intent.${c.intent}`) })), cancelChip];
-        s = push(setPhase(s, { kind: 'disambiguating', candidates: top }), { from: 'bot', text: t('chat.didYouMean'), chips, openInForm: openFormUrl(top[0].intent, top[0].slots, raw) });
+        s = push(setPhase(s, { kind: 'disambiguating', candidates: top }), { from: 'bot', text: t('chat.didYouMean'), chips, openInForm: openFormUrl(top[0].intent, top[0].slots) });
         return { state: s, effects: [{ type: 'metric', intent: top[0].intent, outcome: 'matched' }] };
       }
-      return handleParsed(s, candidates[0], raw);
+      return handleParsed(s, candidates[0]);
     }
 
     case 'executed': {

@@ -96,7 +96,7 @@ export type Event =
 
 export type Effect =
   | { type: 'execute'; intent: IntentName; slots: Slots }
-  | { type: 'openForm'; url: string; rawText?: string }
+  | { type: 'openForm'; url: string }
   | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'miss' | 'fallback' };
 
 export type { IntentName, Lang, CountChange, Period, ParsedIntent };
