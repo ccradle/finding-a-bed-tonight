@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Chat: "My holds" lists only active holds. It also listed holds from the last day whose guest had already arrived, with a Release button that the server refused.
+
 ## [v0.64.4] — 2026-12-15 — Shelter form keeps curfew and longest stay
 
 Frontend only. No migration, no API change, no re-login.

@@ -73,7 +73,7 @@ describe('place_hold (4.2) and the DV guardrail', () => {
     mocked.get.mockResolvedValue([{ id: 'r9', shelterId: 's1', shelterName: 'Hope House', populationType: 'VETERAN', status: 'HELD', expiresAt: null }]);
     const ev = await runAction('place_hold', { shelterId: 's1', shelterName: 'Hope House', population: 'VETERAN' }, ctx);
     expect(mocked.post).toHaveBeenCalledWith('/api/v1/reservations', { shelterId: 's1', populationType: 'VETERAN' });
-    expect(mocked.get).toHaveBeenCalledWith('/api/v1/reservations?status=HELD,CONFIRMED&sinceDays=1');
+    expect(mocked.get).toHaveBeenCalledWith('/api/v1/reservations');
     expect(ev).toMatchObject({ type: 'executed', summary: { key: 'chat.result.hold' }, patch: { myHolds: [{ id: 'r9' }] } });
   });
   it('a DV-flagged shelter sends NO request and points at the referral flow', async () => {

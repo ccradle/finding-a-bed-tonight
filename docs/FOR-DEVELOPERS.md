@@ -237,7 +237,7 @@ A bilingual, LLM-free structured chat over the existing REST endpoints, living e
 | `search_beds` | all | — (population, county, features, shelter types optional) | no | `POST /api/v1/queries/beds` |
 | `place_hold` | all | shelter (card button, or ordinal or name from the last results), population | yes | `POST /api/v1/reservations` |
 | `release_hold` | all | reservation (from my holds) | yes | `PATCH /api/v1/reservations/{id}/cancel` |
-| `my_holds` | all | — | no | `GET /api/v1/reservations?status=HELD,CONFIRMED` |
+| `my_holds` | all | — | no | `GET /api/v1/reservations` (held only) |
 | `my_referrals` | outreach | — | no | `GET /api/v1/dv-referrals/mine` |
 | `update_counts` | coordinator | shelter (implicit when one), counts (`+n`/`-n`/`=n` per population) | yes | `GET /api/v1/shelters/{id}` before Confirm, then `PATCH /api/v1/shelters/{id}/availability` |
 | `unmet_demand` | CoC admin | — (period optional) | no | `GET /api/v1/analytics/demand` |
