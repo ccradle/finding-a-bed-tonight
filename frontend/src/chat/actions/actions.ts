@@ -7,6 +7,7 @@
  */
 import { api, ApiError } from '../../services/api';
 import type { IntentName } from '../parser/intents';
+import { knownDv } from '../dialogue/context';
 import type { Context, Event, HoldOption, ShelterOption, Slots, Snapshot } from '../dialogue/types';
 
 // ---- wire shapes (mirrors of the page-level interfaces; nullable where the API is) ----
@@ -31,7 +32,10 @@ export interface ReferralToken { id: string; shelterId: string; shelterName?: st
 type Executed = Extract<Event, { type: 'executed' }>;
 type Failed = Extract<Event, { type: 'failed' }>;
 
-const toShelterOption = (r: BedSearchRow): ShelterOption => ({
+/** Well above the number of shelters in a CoC today, so "show all" shows all (the server default is 20). */
+const SEARCH_LIMIT = 100;
+
+export const toShelterOption = (r: BedSearchRow): ShelterOption => ({
   id: r.shelterId, name: r.shelterName, dvShelter: r.dvShelter, county: r.county,
   open: Object.fromEntries(r.groups.map((g) => [g.populationType, g.open])),
 });
@@ -115,19 +119,22 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
     switch (intent) {
       case 'search_beds': {
         const [data, surge] = await Promise.all([
-          api.post<BedSearchResponse>('/api/v1/queries/beds', searchBody(slots)),
+          api.post<BedSearchResponse>('/api/v1/queries/beds', { ...searchBody(slots), limit: SEARCH_LIMIT }),
           surgeActive(),
         ]);
         const results: BedSearchRow[] = (data?.results ?? []).map((r) => ({ ...r, groups: openGroups(r, surge, slots.population) }));
-        return { type: 'executed', intent, summary: { key: 'chat.result.search', values: { n: results.length } }, results, patch: { lastResults: results.map(toShelterOption) } };
+        return { type: 'executed', intent, summary: { key: 'chat.result.search', values: { n: Math.max(results.length, data?.totalCount ?? 0) } }, results, patch: { lastResults: results.map(toShelterOption) } };
       }
       case 'place_hold': {
         const target = ctx.lastResults.find((s) => s.id === slots.shelterId);
         // DV guardrail (spec chat-dv-guardrails): a safety shelter is never held from the chat;
         // the user is pointed at the screening request on the search page. No request is sent.
-        if (target?.dvShelter) {
-          return { type: 'executed', intent, summary: { key: 'chat.dv.referralRequired', values: { shelter: target.name } }, results: { referralShelterId: target.id } };
+        // A shelter chat knows nothing about is refused too: unknown is not the same as safe.
+        const dv = knownDv(ctx, slots.shelterId);
+        if (dv === true) {
+          return { type: 'executed', intent, summary: { key: 'chat.dv.referralRequired', values: { shelter: slots.shelterName ?? target?.name ?? '' } }, results: { referralShelterId: slots.shelterId } };
         }
+        if (dv !== false) return { type: 'executed', intent, summary: { key: 'chat.hold.searchFirst' } };
         await api.post('/api/v1/reservations', { shelterId: slots.shelterId, populationType: slots.population });
         const myHolds = await fetchMyHolds().catch(() => ctx.myHolds);
         return { type: 'executed', intent, summary: { key: 'chat.result.hold', values: { shelter: slots.shelterName ?? target?.name ?? '' } }, patch: { myHolds } };
@@ -165,7 +172,7 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
       case 'unmet_demand': {
         const p = slots.period!;
         const data = await api.get<DemandData>(`/api/v1/analytics/demand?from=${p.from}&to=${p.to}`);
-        return { type: 'executed', intent, summary: { key: 'chat.result.demand', values: { zero: data.zeroResultSearches, total: data.totalSearches, period: p.key } }, results: { ...data, period: p } };
+        return { type: 'executed', intent, summary: { key: 'chat.result.demand', values: { zero: data.zeroResultSearches, total: data.totalSearches, period: `chat.period.${p.key}` } }, results: { ...data, period: p } };
       }
       default:
         return { type: 'failed' };

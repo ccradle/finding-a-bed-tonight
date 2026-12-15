@@ -29,6 +29,7 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
   const locale: Lang = intl.locale.startsWith('es') ? 'es' : 'en';
   const roles = useMemo(() => user?.roles ?? [], [user]);
   const dvAccess = Boolean(user?.dvAccess);
+  const userId = user?.userId ?? '';
   const populations = useMemo(
     () => Object.keys(POPULATION_LABEL_KEYS).filter((p) => p !== 'DV_SURVIVOR' || dvAccess),
     [dvAccess],
@@ -41,7 +42,7 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
   grammarRef.current = grammar;
 
   const stateRef = useRef<DialogueState>(
-    initialState({ roles, dvAccess, locale, online: isOnline, lastResults: [], myHolds: [], myShelters: [], snapshots: {}, counties, populations }),
+    initialState({ userId, roles, dvAccess, locale, online: isOnline, lastResults: [], myHolds: [], myShelters: [], snapshots: {}, counties, populations }),
   );
   const [state, setState] = useState<DialogueState>(stateRef.current);
   const [busy, setBusy] = useState(false);
@@ -57,6 +58,11 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
       } else if (ef.type === 'openForm') {
         onCloseRef.current();
         navigate(ef.url);
+      } else if (ef.type === 'loadCounts') {
+        setBusy(true);
+        void fetchSnapshots(ef.shelterId)
+          .then((snapshots): Event => ({ type: 'counts', shelterId: ef.shelterId, snapshots }), (): Event => ({ type: 'countsFailed', shelterId: ef.shelterId }))
+          .then((ev) => { setBusy(false); dispatchRef.current(ev); });
       } else if (ef.type === 'execute') {
         setBusy(true);
         void runAction(ef.intent, ef.slots, stateRef.current.ctx).then((ev) => {
@@ -78,8 +84,8 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
   // Keep the reducer's view of the world current while the sheet is open.
   useEffect(() => {
     if (!open) return;
-    dispatch({ type: 'context', patch: { roles, dvAccess, locale, online: isOnline, counties, populations } });
-  }, [open, roles, dvAccess, locale, isOnline, counties, populations, dispatch]);
+    dispatch({ type: 'context', patch: { userId, roles, dvAccess, locale, online: isOnline, counties, populations } });
+  }, [open, userId, roles, dvAccess, locale, isOnline, counties, populations, dispatch]);
 
   // On open: greet, then load the lists the user can refer to by name.
   useEffect(() => {
@@ -93,11 +99,7 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
         canUpdate ? fetchMyShelters().catch(() => [] as Context['myShelters']) : Promise.resolve([] as Context['myShelters']),
       ]);
       if (cancelled) return;
-      const patch: Partial<Context> = { myHolds, myShelters };
-      if (myShelters.length === 1) {
-        patch.snapshots = await fetchSnapshots(myShelters[0].id).catch(() => ({}));
-      }
-      if (!cancelled) dispatch({ type: 'context', patch });
+      dispatch({ type: 'context', patch: { myHolds, myShelters } });
     })();
     return () => { cancelled = true; };
     // roles is stable for a session; re-running on every roles identity change would re-greet

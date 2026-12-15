@@ -101,6 +101,13 @@ export const CATALOGUE: readonly TemplateDef[] = [
   { lang: 'es', intent: 'unmet_demand', template: `[por favor] [(muestra|muestrame|cual es|cual fue|cuanta|cuantas|reporta|dame|ver) [la|el]] (demanda insatisfecha|demanda no cubierta|necesidad no cubierta|rechazos|personas rechazadas|personas sin lugar|personas que no pudimos ubicar|deficit|faltante) [[de|en|durante|para] [la|el|las|los] {period}]` },
   { lang: 'es', intent: 'unmet_demand', template: `(a cuantas|cuantas) (personas|familias|solicitudes) (rechazamos|no pudimos (ubicar|colocar|atender)|dejamos sin lugar|quedaron sin lugar) [[en|durante|de] [la|el|las|los] {period}]` },
 
+  // ---- bed_maintenance (CoC admin) -------------------------------------------
+  // "show all holds" also matches my_holds; the reducer picks by role.
+  { lang: 'en', intent: 'bed_maintenance', template: `[please] [(open|show|see|go to|take me to) [me]] [the] bed maintenance [page] [please]` },
+  { lang: 'en', intent: 'bed_maintenance', template: `[please] [(show|list|see|check) [me]] (all|everyone's) [the] [active|current] (holds|reservations) [please]` },
+  { lang: 'es', intent: 'bed_maintenance', template: `[por favor] [abre|abrir|muestra|ver|ir a|llevame a] [el|la pagina de] mantenimiento de camas [por favor]` },
+  { lang: 'es', intent: 'bed_maintenance', template: `[por favor] [(muestra|muestrame|ver|lista)] todas las (reservas|reservaciones) [activas|actuales]` },
+
   // ---- help / cancel / open_form -------------------------------------------
   { lang: 'en', intent: 'help', template: `(help|help me|what can you do|what can i (say|do|ask)|how does this work|how do i use this|commands|options|menu|i'm lost|i am lost)` },
   { lang: 'es', intent: 'help', template: `(ayuda|ayudame|que puedes hacer|que puedo (decir|hacer|preguntar)|como funciona [esto]|como (uso|se usa) esto|comandos|opciones|menu|estoy perdido|estoy perdida)` },

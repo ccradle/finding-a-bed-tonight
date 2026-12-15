@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import en from '../../i18n/en.json';
 import es from '../../i18n/es.json';
-import { buildGrammar, parseUtterance } from './parser';
+import { parseCandidates, buildGrammar, parseUtterance } from './parser';
 import { CATALOGUE } from './catalogue';
 import { expandTemplate } from './corpus';
 
@@ -22,6 +22,12 @@ describe('template corpus (deterministic, seeded, ≤ 500 per template)', () => 
         const p = parseUtterance(g, s.sentence, def.lang);
         const where = `\n  sentence: "${s.sentence}"\n  expected: ${def.intent} ${JSON.stringify(s.expected)}\n  template: ${def.template}`;
         expect(p, `no parse${where}`).not.toBeNull();
+        // "show all holds" means every hold to a CoC admin and one's own to everyone else: both
+        // readings must be found, and the reducer picks by role (usability.test.ts, U8)
+        if (def.intent === 'bed_maintenance' && p!.intent === 'my_holds') {
+          expect(parseCandidates(g, s.sentence, def.lang).map((c) => c.intent), `candidates${where}`).toContain('bed_maintenance');
+          continue;
+        }
         expect(p!.intent, `intent${where}\n  got: ${p!.intent} via ${p!.template}`).toBe(def.intent);
         const e = s.expected;
         if (e.population) expect(p!.slots.population, `population${where}`).toBe(e.population);

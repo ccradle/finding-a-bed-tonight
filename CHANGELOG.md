@@ -7,6 +7,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.64.3] — unreleased — Chat: buttons that work and fewer dead ends (#257)
+
+Frontend only. No migration, no API change, no re-login.
+
+### Fixed
+- Hold and Release buttons act on the shelter or hold on their own card. Before, Hold on an earlier list acted on the newest list.
+- The Unmet demand button works. Its answer names the period in words and says that it counts searches, not people.
+- A coordinator with several shelters sees the resulting number before Confirm. Chat loads the current counts first, and offers no Confirm if it cannot.
+- Chat offers holds only for shelters in its search results. When a DV shelter is named, it goes straight to the screening request.
+- Suggested phrases no longer name a county or shelter that a CoC may not have.
+
+### Added
+- CoC admins can place, see and release their own holds in chat, and open Bed Maintenance with a button or "show all holds".
+- Cards show how long ago a count was updated, as the search page does.
+- "Show all" when a search finds more than eight shelters.
+- After a search with no matches, buttons to search again without one of the filters.
+- Short replies to greetings and thanks, which no longer count as misses.
+
+### Changed
+- After two messages chat does not understand, it stays open and offers the form. Before, it closed and opened the form.
+
 ## [v0.64.2] — 2026-12-15 — Privacy on shared devices and in chat (#257)
 
 Frontend only. No migration, no API change, no re-login.

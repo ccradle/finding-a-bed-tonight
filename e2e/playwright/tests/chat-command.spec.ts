@@ -8,8 +8,8 @@ import AxeBuilder from '@axe-core/playwright';
  * runs in the four states the spec names: sheet open, slot question, confirmation
  * card, and a result. Keyboard: Escape closes from any state and focus returns to
  * the trigger; Tab never leaves the sheet. Offline: state-changing chips are
- * disabled with one explanatory line. Two misses in a row open the search form;
- * the typed text goes nowhere.
+ * disabled with one explanatory line. Two misses in a row offer the search form
+ * and keep the chat open; the typed text goes nowhere.
  */
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
@@ -102,7 +102,7 @@ test.describe('chat command interface', () => {
     await expect(help).not.toContainText(/Update counts|Unmet demand/);
   });
 
-  test('two misses open the search form; the typed text is in no address or request', async ({ outreachPage: page }) => {
+  test('two misses keep the chat open and offer the search form; the typed text is in no address or request', async ({ outreachPage: page }) => {
     const leaks: string[] = [];
     let requests = 0;
     page.on('request', (r) => {
@@ -118,9 +118,11 @@ test.describe('chat command interface', () => {
     await say(page, 'xyzzy plugh');
     // first miss: suggestions plus Open in form; the sheet stays open
     await expect(page.getByTestId('chat-chip-openForm')).toBeVisible();
-    await page.getByTestId('chat-input').fill('xyzzy plugh again');
-    await page.getByTestId('chat-send').click();
-    await expect(page.getByTestId('chat-sheet')).toHaveCount(0, { timeout: 10_000 });
+    await say(page, 'xyzzy plugh again');
+    await expect(page.getByTestId('chat-chip-intent-search_beds')).toBeVisible();
+    await expect(page.getByTestId('chat-msg-user')).toHaveCount(2);
+    await page.getByTestId('chat-chip-openForm').click();
+    await expect(page.getByTestId('chat-sheet')).toHaveCount(0);
     await expect(page).toHaveURL(/\/outreach$/);
     // the form is usable: the sentence is not applied as a shelter-name filter
     await expect(listed.first()).toBeVisible();
@@ -148,12 +150,12 @@ test.describe('chat command interface', () => {
     await expect(page.getByTestId('chat-chip-intent-place_hold')).toBeEnabled();
   });
 
-  test('CoC admin sees Unmet demand but no field intents', async ({ coordinatorPage: page }) => {
+  test('CoC admin sees Unmet demand, holds and Bed Maintenance but no count updates', async ({ coordinatorPage: page }) => {
     // the legacy `coordinatorPage` fixture is the COC_ADMIN seed user (see auth.fixture.ts)
     await page.goto('/coordinator');
     await openChat(page);
     await expect(page.getByTestId('chat-chip-intent-unmet_demand')).toBeVisible();
-    await expect(page.getByTestId('chat-chip-intent-place_hold')).toHaveCount(0);
+    for (const i of ['place_hold', 'release_hold', 'my_holds', 'bed_maintenance']) await expect(page.getByTestId(`chat-chip-intent-${i}`)).toBeVisible();
     await expect(page.getByTestId('chat-chip-intent-update_counts')).toHaveCount(0);
   });
 

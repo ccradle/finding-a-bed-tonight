@@ -17,7 +17,7 @@ import type { Context } from '../dialogue/types';
 
 const ctx: Context = {
   roles: ['OUTREACH_WORKER'], dvAccess: false, locale: 'en', online: true,
-  lastResults: [{ id: 's1', name: 'Hope House' }, { id: 'dv1', name: 'Safe Haven', dvShelter: true }],
+  lastResults: [{ id: 's1', name: 'Hope House', dvShelter: false }, { id: 'dv1', name: 'Safe Haven', dvShelter: true }],
   myHolds: [{ id: 'r1', shelterId: 's1', shelterName: 'Hope House', populationType: 'VETERAN', expiresAt: '' }],
   myShelters: [], snapshots: {}, counties: [], populations: [],
 };
@@ -34,7 +34,7 @@ describe('search_beds (4.1) — same payload shape as OutreachSearch.fetchBeds',
   it('posts to /api/v1/queries/beds and patches lastResults', async () => {
     mocked.post.mockResolvedValue({ results: [{ shelterId: 'a', shelterName: 'A', dvShelter: false, county: 'Wake', availability: [] }], totalCount: 1 });
     const ev = await runAction('search_beds', { county: 'Wake' }, ctx);
-    expect(mocked.post).toHaveBeenCalledWith('/api/v1/queries/beds', { county: 'Wake' });
+    expect(mocked.post).toHaveBeenCalledWith('/api/v1/queries/beds', { county: 'Wake', limit: 100 });
     expect(ev).toMatchObject({ type: 'executed', summary: { key: 'chat.result.search', values: { n: 1 } }, patch: { lastResults: [{ id: 'a', name: 'A', dvShelter: false }] } });
   });
 });
@@ -126,7 +126,7 @@ describe('unmet_demand (4.5), my_referrals (4.6), errors (4.7)', () => {
     mocked.get.mockResolvedValue({ totalSearches: 40, zeroResultSearches: 6, zeroResultRate: 0.15 });
     const ev = await runAction('unmet_demand', { period: { key: 'last7', from: '2026-12-09', to: '2026-12-15' } }, ctx);
     expect(mocked.get).toHaveBeenCalledWith('/api/v1/analytics/demand?from=2026-12-09&to=2026-12-15');
-    expect(ev).toMatchObject({ summary: { key: 'chat.result.demand', values: { zero: 6, total: 40, period: 'last7' } } });
+    expect(ev).toMatchObject({ summary: { key: 'chat.result.demand', values: { zero: 6, total: 40, period: 'chat.period.last7' } } });
   });
   it('referrals hit /mine', async () => {
     mocked.get.mockResolvedValue([]);

@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
-import type { Message, HoldOption } from '../dialogue/types';
-import type { BedSearchRow, ReferralToken, DemandData } from '../actions/actions';
+import type { Chip, Message, HoldOption } from '../dialogue/types';
+import { DataAge } from '../../components/DataAge';
+import { toShelterOption, type BedSearchRow, type ReferralToken, type DemandData } from '../actions/actions';
 import type { Period } from '../parser/recognizers';
 import { color } from '../../theme/colors';
 import { text, weight } from '../../theme/typography';
@@ -9,29 +11,37 @@ import { text, weight } from '../../theme/typography';
  * Result cards (task 6.3, design D13 §9). Person-first labels, one sentence per
  * line, no exclamation marks. The DV flag is never rendered as text: a safety
  * shelter's card simply offers the screening request the search page already
- * offers, in place of a hold button, and leaves out the county. Freshness is encoded by shape AND text.
+ * offers, in place of a hold button, and leaves out the county. Buttons carry the shelter or hold they
+ * belong to. The age of each count uses the same component as the search page.
  */
-export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
+const FIRST = 8;
+
+export function ResultCards({ message, onChip, onNavigate }: {
   message: Message;
-  onUtterance: (text: string) => void;
-  onIntent: (intent: 'release_hold') => void;
+  onChip: (chip: Chip) => void;
   onNavigate: (url: string) => void;
 }) {
   const intl = useIntl();
+  const [all, setAll] = useState(false);
+  const nextRef = useRef<HTMLLIElement>(null);
+  // the button that was pressed is gone: continue at the first newly shown card
+  useEffect(() => { if (all) nextRef.current?.focus(); }, [all]);
   const key = typeof message.text === 'string' ? '' : message.text.key;
   const r = message.results;
   if (r === undefined || r === null) return null;
 
   if (key === 'chat.result.search' && Array.isArray(r)) {
-    const rows = (r as BedSearchRow[]).slice(0, 8);
+    const found = r as BedSearchRow[];
+    const total = Math.max(found.length, Number(typeof message.text === 'string' ? 0 : message.text.values?.n ?? 0));
+    const rows = all ? found : found.slice(0, FIRST);
     if (rows.length === 0) return null;
     return (
+      <>
       <ol data-testid="chat-results-beds" style={listStyle} aria-label={intl.formatMessage({ id: 'chat.intent.search_beds' })}>
         {rows.map((s, i) => {
           const holdable = s.groups.some((g) => g.open > 0);
-          const fresh = /fresh/i.test(s.dataFreshness) || (s.dataAgeSeconds !== null && s.dataAgeSeconds < 3600);
           return (
-            <li key={s.shelterId} style={cardStyle} data-testid="chat-result-bed">
+            <li key={s.shelterId} ref={i === FIRST ? nextRef : undefined} tabIndex={i === FIRST ? -1 : undefined} style={cardStyle} data-testid="chat-result-bed">
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
                 <span style={{ fontWeight: weight.semibold, color: color.text }}>{i + 1}. {s.shelterName}</span>
                 {s.county && !s.dvShelter ? <span style={{ color: color.textTertiary, fontSize: text.xs }}>{s.county}</span> : null}
@@ -45,10 +55,7 @@ export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
                     {g.temporary > 0 ? ` ${intl.formatMessage({ id: 'search.includesTemporary' }, { count: g.temporary })}` : ''}
                   </span>
                 ))}
-                <span>
-                  <span aria-hidden="true">{fresh ? '●' : '◐'} </span>
-                  {intl.formatMessage({ id: fresh ? 'chat.card.freshness.fresh' : 'chat.card.freshness.stale' })}
-                </span>
+                <DataAge dataAgeSeconds={s.dataAgeSeconds} />
                 {s.requiresVerificationCall ? <span>{intl.formatMessage({ id: 'chat.card.callFirst' })}</span> : null}
               </div>
               {s.dvShelter ? (
@@ -57,9 +64,9 @@ export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
                     {intl.formatMessage({ id: 'chat.card.requestScreening' })}
                   </button>
                 </div>
-              ) : holdable ? (
+              ) : holdable && s.dvShelter === false ? (
                 <div style={{ marginTop: 8 }}>
-                  <button type="button" style={secondaryBtn} data-testid="chat-result-hold" onClick={() => onUtterance(`hold number ${i + 1}`)}>
+                  <button type="button" style={secondaryBtn} data-testid="chat-result-hold" onClick={() => onChip({ kind: 'hold', shelter: toShelterOption(s), text: { key: 'chat.card.hold' } })}>
                     {intl.formatMessage({ id: 'chat.card.hold' })}
                   </button>
                 </div>
@@ -68,6 +75,17 @@ export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
           );
         })}
       </ol>
+      {rows.length < total ? (
+        <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: text.sm, color: color.textSecondary }}>
+          <span data-testid="chat-results-shown">{intl.formatMessage({ id: 'chat.results.showing' }, { shown: rows.length, total })}</span>
+          {rows.length < found.length ? (
+            <button type="button" style={secondaryBtn} data-testid="chat-results-show-all" onClick={() => setAll(true)}>
+              {intl.formatMessage({ id: 'chat.results.showAll' })}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      </>
     );
   }
 
@@ -84,7 +102,7 @@ export function ResultCards({ message, onUtterance, onIntent, onNavigate }: {
               {h.expiresAt ? <span>{intl.formatMessage({ id: 'chat.card.expires' }, { time: intl.formatTime(new Date(h.expiresAt), { hour: 'numeric', minute: '2-digit' }) })}</span> : null}
             </div>
             <div style={{ marginTop: 8 }}>
-              <button type="button" style={secondaryBtn} data-testid="chat-result-release" onClick={() => onIntent('release_hold')}>
+              <button type="button" style={secondaryBtn} data-testid="chat-result-release" onClick={() => onChip({ kind: 'release', reservationId: h.id, text: { key: 'chat.card.release' } })}>
                 {intl.formatMessage({ id: 'chat.card.release' })}
               </button>
             </div>

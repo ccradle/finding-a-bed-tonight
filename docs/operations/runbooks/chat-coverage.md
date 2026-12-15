@@ -6,7 +6,7 @@
 
 ## What the alert means
 
-More than 30 percent of chat turns over the trailing 24 hours ended in a **miss** (the grammar understood nothing) or a **fallback** (two misses in a row sent the user to the form), with at least 50 turns in that window, sustained for an hour.
+More than 30 percent of chat turns over the trailing 24 hours ended in a **miss** (the grammar understood nothing) or a **fallback** (two misses in a row; since v0.64.3 the chat stays open and offers the form), with at least 50 turns in that window, sustained for an hour.
 
 Nothing is down. Every miss still offers "Open in form", so users complete their task on the regular page. The alert exists because the chat has **no language model**: it understands a closed set of templates plus a small English and Spanish table of number and period words (design D4). If people phrase things the table does not cover, the only way anyone learns is this counter.
 

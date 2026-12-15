@@ -13,7 +13,7 @@ const base: Context = {
   lastResults: [], myHolds: [], myShelters: [], snapshots: {}, counties,
   populations: ['SINGLE_ADULT', 'FAMILY_WITH_CHILDREN', 'WOMEN_ONLY', 'VETERAN', 'DV_SURVIVOR'],
 };
-const RESULTS = [{ id: 's1', name: 'Hope House' }, { id: 's2', name: 'Helping Hand' }, { id: 's3', name: 'Hope Haven' }];
+const RESULTS = [{ id: 's1', name: 'Hope House' }, { id: 's2', name: 'Helping Hand' }, { id: 's3', name: 'Hope Haven' }].map((s) => ({ ...s, dvShelter: false }));
 
 function run(ctx: Partial<Context>, events: Event[]): { state: DialogueState; effects: Effect[] } {
   let state = initialState({ ...base, ...ctx });
@@ -38,7 +38,7 @@ describe('chips-first composer and role filtering (3.1, 3.5)', () => {
   it('coordinator additionally sees update counts; admin sees unmet demand; dvAccess reveals my referrals', () => {
     expect(chipIntents(last(run({ roles: ['COORDINATOR'] }, []).state).chips)).toContain('update_counts');
     expect(chipIntents(last(run({ roles: ['COC_ADMIN'] }, []).state).chips)).toContain('unmet_demand');
-    expect(chipIntents(last(run({ roles: ['COC_ADMIN'] }, []).state).chips)).not.toContain('place_hold');
+    expect(chipIntents(last(run({ roles: ['COC_ADMIN'] }, []).state).chips)).toEqual(['search_beds', 'place_hold', 'release_hold', 'my_holds', 'unmet_demand', 'bed_maintenance', 'help']);
     expect(chipIntents(last(run({ dvAccess: true }, []).state).chips)).toContain('my_referrals');
     expect(chipIntents(last(run({ roles: ['ROLE_OUTREACH_WORKER'] }, []).state).chips)).toContain('search_beds');
   });
@@ -58,8 +58,9 @@ describe('search executes immediately; state-changing intents confirm (3.4)', ()
     expect(effects).toContainEqual({ type: 'metric', intent: 'search_beds', outcome: 'matched' });
   });
   it('coordinator "3 families checked in" → recap card with Confirm; PATCH only after Confirm', () => {
-    const ctx = { roles: ['COORDINATOR'], myShelters: [{ id: 'c1', name: 'Casa Esperanza' }], snapshots: { FAMILY_WITH_CHILDREN: { populationType: 'FAMILY_WITH_CHILDREN', bedsTotal: 20, bedsOccupied: 10, bedsOnHold: 2, overflowBeds: 0 } } };
-    const r1 = run(ctx, [say('3 families checked in')]);
+    const ctx = { roles: ['COORDINATOR'], myShelters: [{ id: 'c1', name: 'Casa Esperanza' }] };
+    const snapshots = { FAMILY_WITH_CHILDREN: { populationType: 'FAMILY_WITH_CHILDREN', bedsTotal: 20, bedsOccupied: 10, bedsOnHold: 2, overflowBeds: 0 } };
+    const r1 = run(ctx, [say('3 families checked in'), { type: 'counts', shelterId: 'c1', snapshots }]);
     expect(r1.state.phase.kind).toBe('confirming');
     expect(r1.effects.some((e) => e.type === 'execute')).toBe(false);
     expect(last(r1.state).card?.lines.map((l) => l.key)).toEqual(['chat.recap.updateAt', 'chat.recap.arrived']);
@@ -107,7 +108,8 @@ describe('one-question slot filling, any order, never re-asked (3.2)', () => {
     const r1 = run({ roles: ['COORDINATOR'], myShelters: [{ id: 'c1', name: 'Casa' }] }, [say('update counts')]);
     expect(r1.state.phase).toMatchObject({ kind: 'fillingSlot', slot: 'counts', slots: { shelterId: 'c1' } });
     const r2 = reduce(r1.state, say('two singles left'), deps);
-    expect(r2.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: -2 }] } });
+    expect(r2.state.phase).toMatchObject({ kind: 'loadingCounts', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: -2 }] } });
+    expect(r2.effects).toContainEqual({ type: 'loadCounts', shelterId: 'c1' });
   });
   it('unmet demand defaults to last 7 nights and executes without confirmation', () => {
     const { effects } = run({ roles: ['COC_ADMIN'] }, [say('unmet demand')]);
@@ -181,7 +183,7 @@ describe('disambiguation instead of guessing (3.7)', () => {
   });
 });
 
-describe('misses: suggestions, then form after two (3.8, D9)', () => {
+describe('misses: suggestions, then the form is offered after two (3.8, D9)', () => {
   it('a near miss offers the nearest intents and Open in form; the utterance only reaches the metric as a counter', () => {
     const { state, effects } = run({}, [say('anything for a vet tonight')]);
     expect(key(state)).toBe('chat.miss.suggest');
@@ -190,10 +192,11 @@ describe('misses: suggestions, then form after two (3.8, D9)', () => {
     expect(effects).toContainEqual({ type: 'metric', intent: 'none', outcome: 'miss' });
     expect(JSON.stringify(effects)).not.toContain('vet tonight');
   });
-  it('two consecutive misses open the form, without the typed text', () => {
+  it('two consecutive misses offer the form without opening it, and without the typed text', () => {
     const { state, effects } = run({}, [say('zxq blorp'), say('wibble wobble')]);
     expect(state.phase.kind).toBe('idle');
-    expect(effects.find((e) => e.type === 'openForm')).toEqual({ type: 'openForm', url: '/outreach' });
+    expect(effects.some((e) => e.type === 'openForm')).toBe(false);
+    expect(last(state).chips!.find((c) => c.kind === 'openForm')).toMatchObject({ url: '/outreach' });
     expect(effects.filter((e) => e.type === 'metric' && e.outcome === 'fallback')).toHaveLength(1);
   });
   it('typed text never reaches a link, chip or effect; recognised slots still do', () => {
@@ -245,18 +248,20 @@ describe('offline and failures', () => {
     it('several groups: asks, offering only those with a bed open', () => {
       expect(offered(at({ WOMEN_ONLY: 5, VETERAN: 2, SINGLE_ADULT: 0 }))).toEqual(['WOMEN_ONLY', 'VETERAN']);
     });
-    it('unknown groups, or a DV-flagged shelter: asks with the full list', () => {
+    it('unknown groups: asks with the full list; a DV-flagged shelter goes to screening and says nothing about groups', () => {
       expect(offered(at(undefined))).toEqual([...base.populations]);
-      expect(offered(at({ DV_SURVIVOR: 2 }, true))).toEqual([...base.populations]);
+      const dv = at({ DV_SURVIVOR: 2 }, true);
+      expect(offered(dv)).toEqual([]);
+      expect(key(dv)).toBe('chat.dv.referralRequired');
     });
     it('a group named by the user is kept, even if the last search did not list it', () => {
-      const s = run({ lastResults: [{ id: 's1', name: 'Onslow', open: { WOMEN_ONLY: 5 } }] }, [say('hold number 1 for a veteran')]).state;
+      const s = run({ lastResults: [{ id: 's1', name: 'Onslow', dvShelter: false, open: { WOMEN_ONLY: 5 } }] }, [say('hold number 1 for a veteran')]).state;
       expect(s.phase).toMatchObject({ kind: 'confirming', slots: { population: 'VETERAN' } });
     });
   });
   describe('a hold the server refuses (409)', () => {
     const refuse = (lastResults: Context['lastResults']) => {
-      const r = run({ lastResults }, [say('hold number 1 for a single adult'), { type: 'chip', chip: { kind: 'confirm', text: { key: 'x' } } }]);
+      const r = run({ lastResults: lastResults.map((s) => ({ dvShelter: false, ...s })) }, [say('hold number 1 for a single adult'), { type: 'chip', chip: { kind: 'confirm', text: { key: 'x' } } }]);
       expect(r.state.phase).toMatchObject({ kind: 'executing', intent: 'place_hold', slots: { shelterId: 's1' } });
       return reduce(r.state, { type: 'failed', status: 409 }, deps).state;
     };
