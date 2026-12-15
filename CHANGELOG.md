@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- `POST /api/v1/reservations` answers 409 for a DV shelter, for every role. Beds there go through a screening request. Staff holds (`manual-hold`) and existing holds are unchanged.
+
 ## [v0.64.3] — 2026-12-15 — Chat: buttons that work and fewer dead ends (#257)
 
 Frontend only. No migration, no API change, no re-login.

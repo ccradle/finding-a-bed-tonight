@@ -47,7 +47,8 @@ public class ReservationController {
                     "auto-expires if not confirmed. Creating a hold increments beds_on_hold in a new " +
                     "availability snapshot, reducing beds_available for other searchers. Returns the " +
                     "reservation with expires_at for countdown display. Returns 409 if no beds are " +
-                    "available. Supports optional X-Idempotency-Key header (UUID) for offline queue " +
+                    "available, and always for a DV shelter, whose beds go through a screening request " +
+                    "(POST /api/v1/dv-referrals). Supports optional X-Idempotency-Key header (UUID) for offline queue " +
                     "replay deduplication: if a HELD reservation exists with the same user and key, " +
                     "returns 200 with the existing reservation instead of creating a duplicate (201). " +
                     "Requires OUTREACH_WORKER, COORDINATOR, COC_ADMIN, or PLATFORM_ADMIN role."

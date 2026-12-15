@@ -109,16 +109,6 @@ public class ReservationService implements HeldReservationCleaner {
         this.auditEventPublisher = auditEventPublisher;
     }
 
-    @Transactional
-    public Reservation createReservation(UUID shelterId, String populationType, String notes, UUID userId) {
-        return createReservation(shelterId, populationType, notes, userId, null);
-    }
-
-    @Transactional
-    public Reservation createReservation(UUID shelterId, String populationType, String notes, UUID userId, String idempotencyKey) {
-        return createReservation(shelterId, populationType, notes, userId, idempotencyKey, null, null, null);
-    }
-
     /**
      * Hold-attribution-aware overload (transitional-reentry-support task 4.4,
      * slice 2C). Adds the third-party navigator hold attribution fields
@@ -139,12 +129,21 @@ public class ReservationService implements HeldReservationCleaner {
      *       "1985"). 1900-01-01 is the conservative real-people lower
      *       bound the spec resolved to.</li>
      * </ul>
+     *
+     * <p>Refuses DV shelters (OpenSpec {@code dv-hold-server-rule}): beds there go
+     * through a screening request. The check comes first, so the answer says nothing
+     * about the shelter's beds, and its message names neither the shelter nor the
+     * client. A caller without DV access does not see the shelter here and gets the
+     * usual not-found answer below. Staff holds use {@link #createManualHold}.
      */
     @Transactional
     public Reservation createReservation(UUID shelterId, String populationType, String notes, UUID userId,
                                           String idempotencyKey,
                                           String heldForClientName, java.time.LocalDate heldForClientDob,
                                           String holdNotes) {
+        if (shelterService.findById(shelterId).filter(s -> s.isDvShelter()).isPresent()) {
+            throw new IllegalStateException("This shelter takes guests through a screening request, not a hold");
+        }
         // Plaintext validation — runs BEFORE encryption per task 4.4.
         validateHoldClientDob(heldForClientDob);
         return doCreateReservation(shelterId, populationType, notes, userId, idempotencyKey,
@@ -351,10 +350,11 @@ public class ReservationService implements HeldReservationCleaner {
             notes = "Manual offline hold";
         }
 
-        // Delegate to the standard create path. It handles the advisory lock,
+        // Straight to the shared path: staff may hold a bed at a DV shelter, which
+        // createReservation refuses. It handles the advisory lock,
         // capacity check, the source-of-truth recompute, and idempotent replay
         // via the existing X-Idempotency-Key plumbing in the repository.
-        return createReservation(shelterId, populationType, notes, userId, idempotencyKey);
+        return doCreateReservation(shelterId, populationType, notes, userId, idempotencyKey, null, null, null);
     }
 
     @Transactional
