@@ -207,6 +207,8 @@ test.describe('Coordinator-Shelter Assignment', () => {
 
     const chips = adminPage.getByTestId('user-assigned-shelters');
     const noShelters = adminPage.getByTestId('user-no-shelters');
+    // The section title shows before the list has loaded.
+    await expect(chips.or(noShelters)).toBeVisible({ timeout: 10000 });
     const hasChips = await chips.isVisible().catch(() => false);
     const hasEmpty = await noShelters.isVisible().catch(() => false);
     expect(hasChips || hasEmpty).toBe(true);
