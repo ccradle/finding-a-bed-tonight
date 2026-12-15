@@ -947,5 +947,12 @@
   "chat.coverage.error": "Could not load chat coverage.",
   "ratelimit.notice": "Slowed down. Retrying in {seconds} s.",
   "ratelimit.retrying": "Retrying…",
-  "ratelimit.retryNow": "Retry now"
+  "ratelimit.retryNow": "Retry now",
+  "chat.mic.label": "Speak a command",
+  "chat.mic.labelCloud": "Speak a command. Audio may be sent to your browser's speech service.",
+  "chat.mic.stop": "Stop listening",
+  "chat.mic.listening": "Listening…",
+  "chat.mic.cloudNotice": "Voice uses your browser's speech service, so audio may leave this device. On-device recognition is used when your browser supports it.",
+  "chat.mic.dvDisabled": "Voice is off while safety-shelter details are on screen.",
+  "chat.mic.error": "Could not hear that. Try again or type."
 }

@@ -947,5 +947,12 @@
   "chat.coverage.error": "No se pudo cargar la cobertura del chat.",
   "ratelimit.notice": "Vamos despacio. Reintentando en {seconds} s.",
   "ratelimit.retrying": "Reintentando…",
-  "ratelimit.retryNow": "Reintentar ahora"
+  "ratelimit.retryNow": "Reintentar ahora",
+  "chat.mic.label": "Di un comando",
+  "chat.mic.labelCloud": "Di un comando. El audio puede enviarse al servicio de voz de tu navegador.",
+  "chat.mic.stop": "Dejar de escuchar",
+  "chat.mic.listening": "Escuchando…",
+  "chat.mic.cloudNotice": "La voz usa el servicio de voz de tu navegador, así que el audio puede salir de este dispositivo. Se usa reconocimiento en el dispositivo cuando tu navegador lo permite.",
+  "chat.mic.dvDisabled": "La voz está apagada mientras se muestran detalles de un refugio seguro.",
+  "chat.mic.error": "No se escuchó bien. Intenta de nuevo o escribe."
 }

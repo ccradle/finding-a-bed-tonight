@@ -6,6 +6,8 @@ import type { Chip, Message } from '../dialogue/types';
 import { Chips, isStateChanging } from './Chips';
 import { RecapCardView } from './RecapCard';
 import { ResultCards } from './ResultCards';
+import { useSpeechRecognition } from '../voice/useSpeechRecognition';
+import type { BedSearchResult } from '../actions/actions';
 import { color } from '../../theme/colors';
 import { text, weight } from '../../theme/typography';
 
@@ -30,7 +32,29 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
 }) {
   const intl = useIntl();
   const tx = useChatText();
-  const { state, busy, dispatch, navigate } = useChatDialogue({ open, onClose });
+  const { state, busy, dispatch, navigate, locale } = useChatDialogue({ open, onClose });
+
+  // Voice (D10, tasks 7.1/7.2, DV lockout 5.2): one utterance into the same parser.
+  const speech = useSpeechRecognition((transcript) => {
+    setDraft(transcript);
+    dispatch({ type: 'utterance', text: transcript });
+    setDraft('');
+  });
+  const [micNotice, setMicNotice] = useState(false);
+  const dvOnScreen = state.messages.some((m) => {
+    if (m.from !== 'bot') return false;
+    const key = typeof m.text === 'string' ? '' : m.text.key;
+    if (key === 'chat.dv.referralRequired' || key === 'chat.result.referrals') return true;
+    return key === 'chat.result.search' && Array.isArray(m.results) && (m.results as BedSearchResult[]).some((r) => r.dvShelter);
+  });
+  const startMic = () => {
+    if (speech.listening) { speech.stop(); return; }
+    if (speech.onDevice !== true && !localStorage.getItem('fabt.chat.micNoticeShown')) {
+      localStorage.setItem('fabt.chat.micNoticeShown', '1');
+      setMicNotice(true);
+    }
+    speech.start(locale);
+  };
 
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < MOBILE_BREAKPOINT);
   useEffect(() => {
@@ -210,8 +234,44 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
               {intl.formatMessage({ id: 'chat.offline.readOnly' })}
             </div>
           ) : null}
+          {speech.supported && (micNotice || speech.listening || speech.error) ? (
+            <div role="status" aria-live="polite" data-testid="chat-mic-status" style={{ fontSize: text.xs, color: color.textSecondary }}>
+              {speech.listening
+                ? intl.formatMessage({ id: 'chat.mic.listening' })
+                : speech.error
+                  ? intl.formatMessage({ id: 'chat.mic.error' })
+                  : intl.formatMessage({ id: 'chat.mic.cloudNotice' })}
+            </div>
+          ) : null}
           <Chips chips={composerChips} onPick={pickChip} disabledWhen={chipDisabled} label={intl.formatMessage({ id: 'chat.composer.label' })} />
           <form onSubmit={submit} style={{ display: 'flex', gap: 8 }}>
+            {speech.supported ? (
+              <button
+                type="button"
+                onClick={startMic}
+                disabled={dvOnScreen || busy}
+                aria-pressed={speech.listening}
+                aria-label={
+                  dvOnScreen
+                    ? intl.formatMessage({ id: 'chat.mic.dvDisabled' })
+                    : speech.listening
+                      ? intl.formatMessage({ id: 'chat.mic.stop' })
+                      : intl.formatMessage({ id: speech.onDevice === true ? 'chat.mic.label' : 'chat.mic.labelCloud' })
+                }
+                title={dvOnScreen ? intl.formatMessage({ id: 'chat.mic.dvDisabled' }) : undefined}
+                data-testid="chat-mic"
+                style={{
+                  minHeight: 44, minWidth: 44, borderRadius: 22, fontFamily: 'inherit', cursor: dvOnScreen || busy ? 'not-allowed' : 'pointer',
+                  border: `1.5px solid ${speech.listening ? color.primary : color.border}`,
+                  backgroundColor: speech.listening ? color.primaryLight : 'transparent', color: color.text,
+                  opacity: dvOnScreen || busy ? 0.5 : 1,
+                }}
+              >
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                </svg>
+              </button>
+            ) : null}
             <input
               ref={inputRef}
               type="text"
