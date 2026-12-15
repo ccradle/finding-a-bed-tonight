@@ -6,6 +6,7 @@
  * Slot grammar: (a|b) required, [a|b] optional, {slot}. Slots:
  *   population, feature, feature2, shelterType, county  → lexicons
  *   n                                                    → number table
+ *   ord                                                  → ordinal words (first/segunda) → position
  *   period                                               → period table
  *   shelter, reservation                                 → text (resolved against context by the dialogue)
  * `effect` tells the resolver how to turn captured slots into intent slots.
@@ -49,10 +50,10 @@ export const CATALOGUE: readonly TemplateDef[] = [
   // ---- place_hold --------------------------------------------------------
   { lang: 'en', intent: 'place_hold', template: `[please] (hold|reserve|place a hold on|put a hold on|hold a bed at|grab|take|book|claim) [a|the|one] [bed|beds|spot|space|place] [at|in|for] [the] {shelter} ${WHO_EN} [tonight|now]` },
   { lang: 'en', intent: 'place_hold', template: `[please] (hold|reserve|book|claim) [a|one] (bed|spot|space|place) ${WHO_EN} [tonight|now]` },
-  { lang: 'en', intent: 'place_hold', template: `(hold|reserve|book|claim) (it|this one|that one|the first one|[number|the] {n})` },
+  { lang: 'en', intent: 'place_hold', template: `(hold|reserve|book|claim) (it|this one|that one|[the] {ord} [one]|[number|the] {n}) ${WHO_EN}` },
   { lang: 'es', intent: 'place_hold', template: `[por favor] (reserva|reservar|aparta|apartar|separa|separar|guarda|toma) [una|la] [cama|lugar|espacio] [en|para] [el|la] {shelter} ${WHO_ES} [esta noche|ahora]` },
   { lang: 'es', intent: 'place_hold', template: `[por favor] (reserva|reservar|aparta|apartar|separa) [una] (cama|lugar|espacio) ${WHO_ES} [esta noche|ahora]` },
-  { lang: 'es', intent: 'place_hold', template: `(reserva|aparta|separa|toma) (esa|esta|la primera|el primero|[la|el] [numero] {n})` },
+  { lang: 'es', intent: 'place_hold', template: `(reserva|aparta|separa|toma) (esa|esta|[la|el] {ord}|[la|el] [numero] {n}) ${WHO_ES}` },
 
   // ---- release_hold ------------------------------------------------------
   { lang: 'en', intent: 'release_hold', template: `[please] (release|cancel|drop|let go of|remove|undo|give up|free) [the|my|this|that] (hold|reservation|bed) [(on|at|for) {reservation}] [please]` },

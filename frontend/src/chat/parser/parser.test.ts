@@ -1,9 +1,29 @@
 import { describe, it, expect } from 'vitest';
 import en from '../../i18n/en.json';
 import es from '../../i18n/es.json';
-import { buildGrammar, parseUtterance } from './parser';
+import { buildGrammar, parseUtterance, parseCandidates, isTie } from './parser';
 
 const g = buildGrammar({ en, es, counties: ['Wake', 'Durham', 'Johnston', 'Orange'] });
+
+describe('candidates, ties and ambiguity', () => {
+  it('parseCandidates returns every resolving template, best first', () => {
+    const c = parseCandidates(g, 'beds', 'en');
+    expect(c.length).toBeGreaterThan(1);
+    expect(c.every((x) => x.intent === 'search_beds')).toBe(true);
+    expect(c[0].bound).toBeGreaterThanOrEqual(c[c.length - 1].bound);
+  });
+  it('isTie needs equal evidence and different intents', () => {
+    const [a, b] = parseCandidates(g, 'find beds for a family in Wake', 'en');
+    expect(isTie(a, b)).toBe(false); // same intent
+    expect(isTie(a, undefined)).toBe(false);
+  });
+  it('a county one edit from two counties is reported as ambiguous, not guessed', () => {
+    const g2 = buildGrammar({ en, es, counties: ['Durham', 'Durhan'] });
+    const p = parseUtterance(g2, 'beds in Durhaa', 'en');
+    expect(p?.ambiguous).toEqual({ slot: 'county', options: ['Durham', 'Durhan'] });
+    expect(p?.slots.county).toBeUndefined();
+  });
+});
 
 describe('parseUtterance — spec scenarios (chat-intent-grammar)', () => {
   it('English search sentence matches', () => {

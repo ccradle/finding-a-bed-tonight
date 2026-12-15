@@ -68,6 +68,7 @@ function slotPicks(g: Grammar, name: string, lang: 'en' | 'es'): SlotPick[] {
     case 'feature': case 'feature2': return fromLex(g.lexicons.feature);
     case 'shelterType': return fromLex(g.lexicons.shelterType);
     case 'county': return fromLex(g.lexicons.county);
+    case 'ord': return fromLex(g.lexicons.ordinal);
     case 'period': return periodForms().map((f) => ({ text: f, canonical: g.recognizer.period(f)!.key }));
     case 'n': return lang === 'es'
       ? [{ text: '2', canonical: '2' }, { text: 'tres', canonical: '3' }, { text: 'una', canonical: '1' }, { text: 'doce', canonical: '12' }]
@@ -125,6 +126,7 @@ export function expandTemplate(g: Grammar, def: TemplateDef, limit = 500, seed =
     if (effect.kind === 'counts-delta' && n !== undefined && p.slots.population) expected.counts = [{ unit: p.slots.population.canonical, delta: effect.sign * n }];
     else if (effect.kind === 'counts-occupied' && n !== undefined && p.slots.population) expected.counts = [{ unit: p.slots.population.canonical, occupied: n }];
     else if (n !== undefined) expected.ordinal = n;
+    if (p.slots.ord) expected.ordinal = Number(p.slots.ord.canonical);
     return { sentence: p.words.join(' ').replace(/\s+/g, ' ').trim(), expected };
   });
 }

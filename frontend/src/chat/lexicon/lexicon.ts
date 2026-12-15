@@ -62,6 +62,21 @@ export function matchLexicon(lexicon: Lexicon, raw: string): LexiconMatch | null
   return best;
 }
 
+/**
+ * Every canonical within one edit of `raw` (same length rule as matchLexicon).
+ * Two or more results mean "ask which one" rather than guess (dialogue spec:
+ * disambiguation instead of guessing).
+ */
+export function nearLexicon(lexicon: Lexicon, raw: string): string[] {
+  const value = fold(raw);
+  if (value.length < 5) return [];
+  const out: string[] = [];
+  for (const [canonical, forms] of lexicon.entries) {
+    if (forms.some((f) => f.length >= 5 && Math.abs(f.length - value.length) <= 1 && levenshtein(f, value) <= 1)) out.push(canonical);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Derivation from the message catalogues (design D3)
 // ---------------------------------------------------------------------------

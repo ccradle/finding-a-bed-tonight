@@ -90,6 +90,15 @@ export const tableRecognizer: NumberDateRecognizer = {
   },
 };
 
+/** Ordinal words → position (1-based), both languages, folded. Used for "the first one" / "la segunda". */
+export const ORDINALS: Record<string, readonly string[]> = {
+  '1': ['first', '1st', 'primera', 'primero', 'primer'],
+  '2': ['second', '2nd', 'segunda', 'segundo'],
+  '3': ['third', '3rd', 'tercera', 'tercero', 'tercer'],
+  '4': ['fourth', '4th', 'cuarta', 'cuarto'],
+  '5': ['fifth', '5th', 'quinta', 'quinto'],
+};
+
 /** Every period surface form, longest first — used to build the {period} slot regex. */
 export function periodForms(): string[] {
   return Object.keys(PERIODS).sort((a, b) => b.length - a.length);

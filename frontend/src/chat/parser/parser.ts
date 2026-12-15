@@ -5,10 +5,10 @@
 import { compileTemplate, matchTemplate, type CompiledTemplate, type SlotSpec } from './template';
 import { CATALOGUE, type TemplateDef } from './catalogue';
 import { INTENTS, type CountChange, type IntentName, type Lang } from './intents';
-import { tableRecognizer, periodForms, type NumberDateRecognizer, type Period } from './recognizers';
+import { tableRecognizer, periodForms, ORDINALS, type NumberDateRecognizer, type Period } from './recognizers';
 import {
-  buildCountyLexicon, buildFeatureLexicon, buildPopulationLexicon, buildShelterTypeLexicon,
-  matchLexicon, type Lexicon,
+  buildCountyLexicon, buildFeatureLexicon, buildLexicon, buildPopulationLexicon, buildShelterTypeLexicon,
+  matchLexicon, nearLexicon, type Lexicon,
 } from '../lexicon/lexicon';
 import { fold } from './text';
 
@@ -36,11 +36,13 @@ export interface ParsedIntent {
   textSlots: number;
   mode: 'strict' | 'loose';
   template: string;
+  /** a typo that sits within one edit of several values: the dialogue must ask, not guess */
+  ambiguous?: { slot: 'population' | 'county' | 'shelterType' | 'feature'; options: string[] };
 }
 
 export interface Grammar {
   templates: Array<{ def: TemplateDef; compiled: CompiledTemplate }>;
-  lexicons: { population: Lexicon; feature: Lexicon; shelterType: Lexicon; county: Lexicon };
+  lexicons: { population: Lexicon; feature: Lexicon; shelterType: Lexicon; county: Lexicon; ordinal: Lexicon };
   recognizer: NumberDateRecognizer;
 }
 
@@ -59,9 +61,11 @@ export function buildGrammar(opts: GrammarOptions): Grammar {
     feature: buildFeatureLexicon(opts.en, opts.es),
     shelterType: buildShelterTypeLexicon(opts.en, opts.es),
     county: buildCountyLexicon(opts.counties),
+    ordinal: buildLexicon(ORDINALS),
   };
   const period: Lexicon = { entries: new Map(periodForms().map((f) => [f, [f]])) };
   const slots: Record<string, SlotSpec> = {
+    ord: { kind: 'lexicon', lexicon: lexicons.ordinal },
     population: { kind: 'lexicon', lexicon: lexicons.population },
     feature: { kind: 'lexicon', lexicon: lexicons.feature },
     feature2: { kind: 'lexicon', lexicon: lexicons.feature },
@@ -80,17 +84,24 @@ export function buildGrammar(opts: GrammarOptions): Grammar {
 function resolve(g: Grammar, def: TemplateDef, groups: Record<string, string>, mode: 'strict' | 'loose'): ParsedIntent | null {
   const slots: ParsedSlots = {};
   let bound = 0;
-  const lex = (name: keyof Grammar['lexicons'], raw: string): string | null => {
+  let ambiguous: ParsedIntent['ambiguous'];
+  // Resolve a lexicon capture; an exact or unique fuzzy match binds, a fuzzy tie is
+  // recorded as ambiguous (still counts as evidence), anything else fails the template.
+  const lex = (name: keyof Grammar['lexicons'], raw: string): string | null | 'ambiguous' => {
     const m = matchLexicon(g.lexicons[name], raw);
-    return m ? m.canonical : null;
+    if (m) return m.canonical;
+    const near = nearLexicon(g.lexicons[name], raw);
+    if (near.length >= 2 && !ambiguous) { ambiguous = { slot: name, options: near }; return 'ambiguous'; }
+    return null;
   };
-  if (groups.population) { const v = lex('population', groups.population); if (!v) return null; slots.population = v; bound++; }
-  if (groups.county) { const v = lex('county', groups.county); if (!v) return null; slots.county = v; bound++; }
-  if (groups.shelterType) { const v = lex('shelterType', groups.shelterType); if (!v) return null; slots.shelterTypes = [v]; bound++; }
+  if (groups.population) { const v = lex('population', groups.population); if (!v) return null; if (v !== 'ambiguous') slots.population = v; bound++; }
+  if (groups.county) { const v = lex('county', groups.county); if (!v) return null; if (v !== 'ambiguous') slots.county = v; bound++; }
+  if (groups.shelterType) { const v = lex('shelterType', groups.shelterType); if (!v) return null; if (v !== 'ambiguous') slots.shelterTypes = [v]; bound++; }
   for (const key of ['feature', 'feature2'] as const) {
-    if (groups[key]) { const v = lex('feature', groups[key]); if (!v) return null; (slots.features ??= []).push(v); bound++; }
+    if (groups[key]) { const v = lex('feature', groups[key]); if (!v) return null; if (v !== 'ambiguous') (slots.features ??= []).push(v); bound++; }
   }
   if (groups.period) { const p = g.recognizer.period(groups.period); if (!p) return null; slots.period = p; bound++; }
+  if (groups.ord) { const m = matchLexicon(g.lexicons.ordinal, groups.ord); if (!m) return null; slots.ordinal = Number(m.canonical); bound++; }
   let textSlots = 0;
   if (groups.shelter) { slots.shelter = groups.shelter; textSlots++; }
   if (groups.reservation) { slots.reservation = groups.reservation; textSlots++; }
@@ -106,7 +117,36 @@ function resolve(g: Grammar, def: TemplateDef, groups: Record<string, string>, m
     slots.ordinal = n; bound++;
   }
   if (slots.features) slots.features = Array.from(new Set(slots.features));
-  return { intent: def.intent, lang: def.lang, slots, bound, textSlots, mode, template: def.template };
+  const out: ParsedIntent = { intent: def.intent, lang: def.lang, slots, bound, textSlots, mode, template: def.template };
+  if (ambiguous) out.ambiguous = ambiguous;
+  return out;
+}
+
+/** All resolving candidates, best first (same ordering as parseUtterance). */
+export function parseCandidates(g: Grammar, utterance: string, uiLocale: Lang): ParsedIntent[] {
+  const text = fold(utterance);
+  if (!text) return [];
+  const candidates: ParsedIntent[] = [];
+  for (const { def, compiled } of g.templates) {
+    const m = matchTemplate(compiled, text);
+    if (!m) continue;
+    const parsed = resolve(g, def, m.groups, m.mode);
+    if (parsed) candidates.push(parsed);
+  }
+  candidates.sort((a, b) =>
+    b.bound - a.bound
+    || a.textSlots - b.textSlots
+    || Number(b.lang === uiLocale) - Number(a.lang === uiLocale)
+    || Number(a.mode === 'loose') - Number(b.mode === 'loose'));
+  return candidates;
+}
+
+/**
+ * True when the two best candidates carry equal evidence but name different
+ * intents: the dialogue should ask rather than take the first.
+ */
+export function isTie(a: ParsedIntent | undefined, b: ParsedIntent | undefined): boolean {
+  return !!a && !!b && a.intent !== b.intent && a.bound === b.bound && a.textSlots === b.textSlots && a.mode === b.mode;
 }
 
 /**
@@ -115,22 +155,7 @@ function resolve(g: Grammar, def: TemplateDef, groups: Record<string, string>, m
  * on free text, then the UI locale, then strict over loose, then catalogue order.
  */
 export function parseUtterance(g: Grammar, utterance: string, uiLocale: Lang): ParsedIntent | null {
-  const text = fold(utterance);
-  if (!text) return null;
-  const candidates: ParsedIntent[] = [];
-  for (const { def, compiled } of g.templates) {
-    const m = matchTemplate(compiled, text);
-    if (!m) continue;
-    const parsed = resolve(g, def, m.groups, m.mode);
-    if (parsed) candidates.push(parsed);
-  }
-  if (candidates.length === 0) return null;
-  candidates.sort((a, b) =>
-    b.bound - a.bound
-    || a.textSlots - b.textSlots
-    || Number(b.lang === uiLocale) - Number(a.lang === uiLocale)
-    || Number(a.mode === 'loose') - Number(b.mode === 'loose'));
-  return candidates[0];
+  return parseCandidates(g, utterance, uiLocale)[0] ?? null;
 }
 
 export { INTENTS };
