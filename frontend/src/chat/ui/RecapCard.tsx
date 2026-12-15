@@ -10,20 +10,23 @@ import { text, weight } from '../../theme/typography';
  * button and receives focus when the card appears; Cancel is secondary. While
  * offline the Confirm button is disabled and the reducer has already said why.
  */
-export function RecapCardView({ card, onConfirm, onCancel, confirmRef, disabled }: {
+export function RecapCardView({ card, onConfirm, onCancel, confirmRef, disabled, settled }: {
   card: RecapCard;
   onConfirm: () => void;
   onCancel: () => void;
   confirmRef?: Ref<HTMLButtonElement>;
   disabled?: boolean;
+  /** The decision has been made (confirmed or cancelled): keep the lines as a record, drop the buttons. */
+  settled?: boolean;
 }) {
   const tx = useChatText();
   const intl = useIntl();
   return (
-    <div data-testid="chat-recap" style={{ border: `1px solid ${color.border}`, borderRadius: 12, padding: 12, backgroundColor: color.bg, marginTop: 8 }}>
+    <div data-testid="chat-recap" data-settled={settled ? 'true' : undefined} style={{ border: `1px solid ${color.border}`, borderRadius: 12, padding: 12, backgroundColor: color.bg, marginTop: 8, opacity: settled ? 0.75 : 1 }}>
       <ul style={{ margin: 0, padding: '0 0 0 18px', color: color.text, fontSize: text.sm, lineHeight: 1.5 }}>
         {card.lines.map((l, i) => <li key={i}>{tx(l)}</li>)}
       </ul>
+      {settled ? null : (
       <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
         <button
           ref={confirmRef}
@@ -52,6 +55,7 @@ export function RecapCardView({ card, onConfirm, onCancel, confirmRef, disabled 
           {intl.formatMessage({ id: 'chat.chip.cancel' })}
         </button>
       </div>
+      )}
     </div>
   );
 }

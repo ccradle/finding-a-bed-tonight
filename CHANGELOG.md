@@ -7,6 +7,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.64.0] — 2026-12-15 — Chat command interface, stage 1: bilingual structured chat without an LLM (#257)
+
+### Added
+- **Chat panel** for every signed-in role, opened from a speech-bubble button beside the notification bell (`VITE_CHAT_ENABLED`, on by default). Plain English or Spanish sentences, or buttons, drive the same REST endpoints the forms use: find beds, hold a bed, release a hold, my holds, my referral requests (outreach); record arrivals / departures / set counts (coordinator); unmet demand (CoC admin); help and cancel from every state. No LLM, no new third-party code and no utterance ever leaves the browser: 52 en/es templates (`frontend/src/chat/parser/catalogue.ts`) compile to regexes, slot values resolve through lexicons derived from the i18n catalogues with one-edit typo tolerance, numbers and periods come from a built-in table. Anything that changes server state shows a recap card and waits for Confirm. Two misses in a row open the regular form with the parsed slots carried in the URL; the search page now reads `?pop=&county=&types=&petsAllowed=&wheelchairAccessible=&acceptsFelonies=&q=`.
+- Chips-first dialogue: one question at a time with person-first option chips, contextual help listing only the user's intents with an example each, disambiguation chips when a typo sits one edit from several values, nearest-intent suggestions on a miss.
+- Accessibility and layout contract: `role="dialog"` with focus trap and restore, `role="log" aria-live="polite"` message list, 44 px chips, Escape closes from any state, Confirm auto-focused when a recap appears; bottom sheet under 768 px with the composer and first chip row anchored above the keyboard (`100dvh` + safe-area inset); `--motion-duration` token collapsing to 0 ms under `prefers-reduced-motion`; bubble token pairs pinned by the contrast test in both themes; axe scans in four states. The sheet, grammar and lexicons lazy-load as one chunk (17 KB gzipped, 40 KB budget enforced in CI by `frontend/scripts/check-chat-chunk-size.sh`).
+- Voice: one `SpeechRecognition` utterance into the same parser, hidden where the API is absent, on-device processing requested where the browser exposes it and a disclosure plus one-time notice where it cannot; the microphone is disabled while safety-shelter content is on screen.
+- DV guardrails verified by tests: no template can request an address or location, flagged shelters are never described in replies, a hold request on a flagged shelter offers the screening request instead of calling the API.
+- Telemetry and alerting: the sheet posts `{intent, outcome}` to `POST /api/v1/metrics/chat-turn` after each turn (DemoGuard-allowlisted); new module `org.fabt.chat` registers all 33 `fabt_chat_turns_total{intent,outcome}` series at zero; `deploy/prometheus/chat.rules.yml` derives a 24 h miss ratio and fires `FabtChatMissRateHigh` (warning) at > 30 % of ≥ 50 turns; Grafana dashboard `fabt-chat-coverage`; CoC admin **Chat coverage** card under Analytics backed by `GET /api/v1/metrics/chat-summary`; runbook `docs/operations/runbooks/chat-coverage.md`.
+- Shared `RateLimitedNotice` component: `api.ts` now surfaces `Retry-After` on 429 as `context.retryAfterSeconds`, and `ErrorBox` renders a countdown with auto and manual retry when given one (#224 leftover).
+- Playwright: `chat-command.spec.ts` (axe in four states, keyboard, offline, help, two-miss fallback), `chat-voice.spec.ts` (stubbed recogniser), `chat-call-budget.spec.ts` (per-route API request budget, #224 leftover), `chat-visual.spec.ts` (opt-in light/dark baselines at 320 and 768 px, `CHAT_VISUAL=1`).
+
+### Docs
+- FOR-COORDINATORS "Can I Use Chat Instead of the Forms?", FOR-COC-ADMINS "Chat Commands and Chat Coverage", FOR-DEVELOPERS intent catalogue and how to add a template. Spanish templates and replies are AI-drafted pending native-speaker review (tracked on #257).
+
 ## [v0.63.1] — 2026-12-14 — Negative cache for unknown JWT kids (#232)
 
 ### Security

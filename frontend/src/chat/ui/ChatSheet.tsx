@@ -206,7 +206,8 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
                 <RecapCardView
                   card={m.card}
                   confirmRef={m === lastBot ? confirmRef : undefined}
-                  disabled={m !== lastBot || busy || (!online && isStateChanging({ kind: 'confirm', text: { key: '' } }, m.card.intent))}
+                  settled={m !== lastBot}
+                  disabled={busy || (!online && isStateChanging({ kind: 'confirm', text: { key: '' } }, m.card.intent))}
                   onConfirm={() => confirmChip && pickChip(confirmChip)}
                   onCancel={() => (cancelChip ? pickChip(cancelChip) : dispatch({ type: 'cancel' }))}
                 />

@@ -16,9 +16,12 @@ const VIEWPORTS = [{ name: '320', width: 320, height: 640 }, { name: '768', widt
 const SCHEMES = ['light', 'dark'] as const;
 
 async function open(page: Page) {
+  // zero the motion token BEFORE the sheet mounts; set afterwards, the first
+  // screenshot could land mid slide-up and bake a half-translated sheet into the baseline
+  await page.evaluate(() => document.documentElement.style.setProperty('--motion-duration', '0ms'));
   await page.getByTestId('chat-trigger').click();
   await expect(page.getByTestId('chat-msg-bot').first()).toBeVisible();
-  await page.evaluate(() => document.documentElement.style.setProperty('--motion-duration', '0ms'));
+  await expect(page.getByTestId('chat-send')).toBeInViewport();
 }
 
 async function say(page: Page, text: string) {
@@ -32,6 +35,7 @@ async function say(page: Page, text: string) {
 for (const vp of VIEWPORTS) {
   for (const scheme of SCHEMES) {
     test(`chat sheet states — ${vp.name}px ${scheme}`, async ({ outreachPage: page }) => {
+      test.setTimeout(90_000); // three screenshots plus four dialogue turns through nginx
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
       await page.goto('/outreach');

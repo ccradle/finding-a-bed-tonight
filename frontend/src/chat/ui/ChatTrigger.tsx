@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useIntl } from 'react-intl';
 import { useAuth } from '../../auth/useAuth';
 import { chatEnabled } from '../flag';
@@ -56,13 +57,19 @@ export function ChatTrigger() {
           <path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z" />
         </svg>
       </button>
-      {mounted ? (
-        <ChatErrorBoundary onError={() => setOpen(false)}>
-          <Suspense fallback={null}>
-            <ChatSheet open={open} onClose={() => setOpen(false)} returnFocusTo={btnRef} />
-          </Suspense>
-        </ChatErrorBoundary>
-      ) : null}
+      {/* Portal to <body>: the header is its own stacking context (z 100), so a sheet
+          rendered inside it sat under the mobile bottom nav (z 900) and the nav
+          intercepted taps on Send at 320 px. Playwright's 320 px visual run caught it. */}
+      {mounted
+        ? createPortal(
+            <ChatErrorBoundary onError={() => setOpen(false)}>
+              <Suspense fallback={null}>
+                <ChatSheet open={open} onClose={() => setOpen(false)} returnFocusTo={btnRef} />
+              </Suspense>
+            </ChatErrorBoundary>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

@@ -70,7 +70,11 @@ test.describe('chat command interface', () => {
     await expect(page.getByTestId('chat-confirm')).toBeFocused();
     await expectNoAxeViolations(page, 'confirmation');
     await page.getByTestId('chat-recap-cancel').click();
-    await expect(page.getByTestId('chat-recap')).toHaveCount(0);
+    // the recap stays in the transcript as a settled record; its buttons are gone
+    await expect(page.getByTestId('chat-recap-cancel')).toHaveCount(0);
+    await expect(page.getByTestId('chat-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('chat-recap')).toHaveAttribute('data-settled', 'true');
+    await expect(page.getByTestId('chat-msg-bot').last()).toContainText(/cancelled/i);
 
     // Escape closes from idle and focus returns to the trigger
     await page.getByTestId('chat-input').press('Escape');
@@ -141,6 +145,39 @@ test.describe('chat command interface', () => {
     await expect(page.getByTestId('chat-chip-intent-update_counts')).toBeVisible();
     // Spanish understood regardless of UI language (templates are bilingual)
     await say(page, 'muestra mis reservas');
+    await expect(page.getByTestId('chat-msg-bot').last()).toContainText(/hold/i);
+  });
+
+  test('a 403 on a state-changing action (DemoGuard shape) is shown as a plain reply and never retried', async ({ outreachPage: page }) => {
+    // DemoGuardFilter allows every chat intent on the demo site today, so the blocked
+    // response is simulated here; the body mirrors the filter's demo_restricted shape.
+    let holdPosts = 0;
+    await page.route('**/api/v1/reservations', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      holdPosts++;
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 403, error: 'demo_restricted', message: 'This action is disabled on the demo site.' }),
+      });
+    });
+    await page.goto('/outreach');
+    await openChat(page);
+    await say(page, 'beds for a single adult');
+    await expect(page.getByTestId('chat-results-beds')).toBeVisible({ timeout: 10_000 });
+    await say(page, 'hold number 1 for a single adult');
+    await expect(page.getByTestId('chat-confirm')).toBeFocused();
+    await page.getByTestId('chat-confirm').click();
+
+    const reply = page.getByTestId('chat-msg-bot').last();
+    await expect(reply).toContainText(/not allowed for your account/i);
+    await expect(reply).toHaveAttribute('role', 'alert');
+    // no Retry chip is offered and the confirm card is settled
+    await expect(page.getByTestId('chat-chip-retry')).toHaveCount(0);
+    await expect(page.getByTestId('chat-confirm')).toHaveCount(0);
+    expect(holdPosts).toBe(1);
+    // the chat is usable again straight away
+    await say(page, 'show my holds');
     await expect(page.getByTestId('chat-msg-bot').last()).toContainText(/hold/i);
   });
 });
