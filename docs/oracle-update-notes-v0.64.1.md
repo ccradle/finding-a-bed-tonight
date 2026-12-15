@@ -6,7 +6,7 @@
 
 ## What's new in v0.64.1
 
-Chat result cards show Hold only when a group has beds open, count temporary beds while a surge is active, and show one count per group when none was named. A hold the server refuses (409) now gets a plain explanation and other shelters to try, not Retry. The Send label no longer overflows at 320 px in Spanish. Each chat search makes one extra read, `GET /api/v1/surge-events`.
+Chat result cards show Hold only when a group has beds open, count temporary beds while a surge is active, and show one count per group when none was named. A hold the server refuses (409) now gets a plain explanation and other shelters to try, not Retry. After a shelter is chosen, chat offers only the groups it has beds for. The Send label no longer overflows at 320 px in Spanish. Each chat search makes one extra read, `GET /api/v1/surge-events`.
 
 ---
 
@@ -142,7 +142,7 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 ```
 
 ### 6.3. The fix, in a fresh browser
-Sign in as a demo outreach worker and ask chat for `beds for a single adult`. Every card reading "No beds open" has no Hold button; every card with beds has one. If all shelters have beds, record that the zero case was not observable. Do not change demo data to force it.
+Sign in as a demo outreach worker and ask chat for `beds for a single adult`. Every card reading "No beds open" has no Hold button; every card with beds has one. Then ask for `find beds` and press Hold on a shelter that takes one group: the recap names that group without asking. Cancel it. If all shelters have beds, record that the zero case was not observable. Do not change demo data to force it.
 
 ### 6.4. First hour
 Errors 0, no new alerts, no 5xx in the frontend log.

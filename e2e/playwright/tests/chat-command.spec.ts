@@ -204,10 +204,15 @@ test.describe('chat command interface', () => {
     await expect(cards.nth(2).getByTestId('chat-result-hold')).toBeVisible();
     await expect(cards.nth(1).getByTestId('chat-result-hold')).toHaveCount(0);
 
+    // Alpha takes one group, so Hold skips the question and the recap names the group
+    await cards.nth(0).getByTestId('chat-result-hold').click();
+    await expect(page.getByTestId('chat-recap').last()).toContainText(/Alpha House[\s\S]*Single adult/);
+    await page.getByTestId('chat-recap-cancel').click();
+
     await say(page, 'hold number 2 for a single adult');
     await page.getByTestId('chat-confirm').click();
     const reply = page.getByTestId('chat-msg-bot').last();
-    await expect(reply).toContainText('No bed could be held at Bravo House');
+    await expect(reply).toContainText('No bed could be held at Bravo House for this group: Single adult');
     expect(holds).toBe(1);
     await expect(page.getByTestId('chat-chip-confirm')).toHaveCount(0);
     await expectNoAxeViolations(page, 'refused hold');

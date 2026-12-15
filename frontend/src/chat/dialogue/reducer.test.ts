@@ -222,6 +222,26 @@ describe('offline and failures', () => {
     expect(r3.state.phase.kind).toBe('idle');
     expect(last(r3.state).chips!.some((c) => c.kind === 'confirm')).toBe(false);
   });
+  describe('a hold offers only groups the shelter takes', () => {
+    const at = (open: Record<string, number> | undefined, dvShelter = false) => run({ lastResults: [{ id: 's1', name: 'Onslow', open, dvShelter }] }, [say('hold number 1')]).state;
+    const offered = (s: DialogueState) => (last(s).chips ?? []).filter((c): c is Extract<Chip, { kind: 'slot' }> => c.kind === 'slot').map((c) => c.value);
+    it('one group: goes straight to the recap, which names it', () => {
+      const s = at({ WOMEN_ONLY: 5 });
+      expect(s.phase).toMatchObject({ kind: 'confirming', slots: { shelterId: 's1', population: 'WOMEN_ONLY' } });
+      expect(last(s).card!.lines).toContainEqual({ key: 'chat.recap.for', values: { population: 'chat.population.WOMEN_ONLY' } });
+    });
+    it('several groups: asks, offering only those with a bed open', () => {
+      expect(offered(at({ WOMEN_ONLY: 5, VETERAN: 2, SINGLE_ADULT: 0 }))).toEqual(['WOMEN_ONLY', 'VETERAN']);
+    });
+    it('unknown groups, or a DV-flagged shelter: asks with the full list', () => {
+      expect(offered(at(undefined))).toEqual([...base.populations]);
+      expect(offered(at({ DV_SURVIVOR: 2 }, true))).toEqual([...base.populations]);
+    });
+    it('a group named by the user is kept, even if the last search did not list it', () => {
+      const s = run({ lastResults: [{ id: 's1', name: 'Onslow', open: { WOMEN_ONLY: 5 } }] }, [say('hold number 1 for a veteran')]).state;
+      expect(s.phase).toMatchObject({ kind: 'confirming', slots: { population: 'VETERAN' } });
+    });
+  });
   describe('a hold the server refuses (409)', () => {
     const refuse = (lastResults: Context['lastResults']) => {
       const r = run({ lastResults }, [say('hold number 1 for a single adult'), { type: 'chip', chip: { kind: 'confirm', text: { key: 'x' } } }]);
@@ -233,7 +253,7 @@ describe('offline and failures', () => {
         { id: 's1', name: 'Hope House', open: { SINGLE_ADULT: 1 } }, { id: 's2', name: 'Helping Hand', open: { SINGLE_ADULT: 2 } },
         { id: 's3', name: 'Full Place', open: { SINGLE_ADULT: 0, VETERAN: 5 } }, { id: 's4', name: 'Flagged', dvShelter: true, open: { SINGLE_ADULT: 3 } },
       ]);
-      expect(last(s).text).toEqual({ key: 'chat.hold.refusedOthers', values: { shelter: 'Hope House' } });
+      expect(last(s).text).toEqual({ key: 'chat.hold.refusedOthers', values: { shelter: 'Hope House', population: 'chat.population.SINGLE_ADULT' } });
       expect(last(s).chips!.map((c) => (c.kind === 'slot' ? c.value : c.kind))).toEqual(['s2', 'cancel']);
       const picked = reduce(s, { type: 'chip', chip: last(s).chips![0] }, deps).state;
       expect(picked.phase).toMatchObject({ kind: 'confirming', intent: 'place_hold', slots: { shelterId: 's2', population: 'SINGLE_ADULT' } });

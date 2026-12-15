@@ -29,10 +29,25 @@ const cancelChip: Chip = { kind: 'cancel', text: t('chat.chip.cancel') };
 const confirmChip: Chip = { kind: 'confirm', text: t('chat.chip.confirm') };
 const openFormChip = (url: string): Chip => ({ kind: 'openForm', url, text: t('chat.chip.openForm') });
 
+/**
+ * Groups worth offering for a hold at the chosen shelter: those with a bed open in
+ * the last search, else every group it listed. Empty when nothing is known about the
+ * shelter. DV-flagged shelters are never narrowed, so chat says nothing about them.
+ */
+function groupsAt(ctx: Context, shelterId?: string): string[] {
+  const shelter = ctx.lastResults.find((s) => s.id === shelterId);
+  if (!shelter || shelter.dvShelter) return [];
+  const listed = Object.entries(shelter.open ?? {}).filter(([p]) => ctx.populations.includes(p));
+  const open = listed.filter(([, n]) => n > 0);
+  return (open.length > 0 ? open : listed).map(([p]) => p);
+}
+
 function slotChips(slot: SlotName, ctx: Context, slots: Slots): Chip[] {
   switch (slot) {
-    case 'population':
-      return ctx.populations.map((p) => ({ kind: 'slot', slot, value: p, text: t(`chat.population.${p}`), secondary: POPULATION_LABEL_KEYS[p] }));
+    case 'population': {
+      const known = groupsAt(ctx, slots.shelterId);
+      return (known.length > 0 ? known : ctx.populations).map((p) => ({ kind: 'slot', slot, value: p, text: t(`chat.population.${p}`), secondary: POPULATION_LABEL_KEYS[p] }));
+    }
     case 'county':
       return ctx.counties.map((c) => ({ kind: 'slot', slot, value: c, text: { key: 'chat.literal', values: { text: c } } }));
     case 'shelter': {
@@ -150,6 +165,11 @@ function advance(state: DialogueState, intent: IntentName, slots: Slots): Step {
   }
   if (!slots.reservationId && intent === 'release_hold' && ctx.myHolds.length === 1 && !slots.reservation && slots.ordinal === undefined) {
     slots = { ...slots, reservationId: ctx.myHolds[0].id };
+  }
+  // one possible group at the chosen shelter: use it; the recap card still names it before Confirm
+  if (intent === 'place_hold' && slots.shelterId && !slots.population) {
+    const groups = groupsAt(ctx, slots.shelterId);
+    if (groups.length === 1) slots = { ...slots, population: groups[0] };
   }
   const missing = missingSlot(intent, slots, ctx);
   if (missing) {
@@ -394,7 +414,7 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       if (event.status === 401 || event.status === 403) {
         return { state: idleReply(state, t('chat.error.notAllowed'), { role: 'alert' }), effects: [] };
       }
-      // 409 on a hold: the server found no bed for this group, or the shelter is closed.
+      // 409 on a hold: no bed for this group (full, or a group the shelter does not take), or the shelter is closed.
       // Retrying repeats the refusal, so offer shelters that had beds in the last search.
       if (event.status === 409 && intent === 'place_hold') {
         const pop = slots.population ?? '';
@@ -402,9 +422,9 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         const lastResults = ctx.lastResults.map((s) => (s.id === slots.shelterId ? { ...s, open: { ...s.open, [pop]: 0 } } : s));
         const next = { ...state, ctx: { ...ctx, lastResults } };
         const others = lastResults.filter((s) => !s.dvShelter && (s.open?.[pop] ?? 0) > 0).slice(0, 8);
-        if (others.length === 0) return { state: idleReply(next, t('chat.hold.refused', { shelter }), { role: 'alert', openInForm: url }), effects: [] };
+        if (others.length === 0) return { state: idleReply(next, t('chat.hold.refused', { shelter, population: `chat.population.${pop}` }), { role: 'alert', openInForm: url }), effects: [] };
         const chips: Chip[] = others.map((s) => ({ kind: 'slot', slot: 'shelter', value: s.id, text: { key: 'chat.literal', values: { text: s.name } } }));
-        const s = push(setPhase(next, { kind: 'fillingSlot', intent, slots: { population: slots.population }, slot: 'shelter' }), { from: 'bot', role: 'alert', text: t('chat.hold.refusedOthers', { shelter }), chips: [...chips, cancelChip], openInForm: url });
+        const s = push(setPhase(next, { kind: 'fillingSlot', intent, slots: { population: slots.population }, slot: 'shelter' }), { from: 'bot', role: 'alert', text: t('chat.hold.refusedOthers', { shelter, population: `chat.population.${pop}` }), chips: [...chips, cancelChip], openInForm: url });
         return { state: s, effects: [] };
       }
       if (event.status === 429) {
