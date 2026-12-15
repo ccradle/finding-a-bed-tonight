@@ -151,6 +151,7 @@
       "backup_path": ".env.prod.pre-master-kek-20261212-210500Z (+ -210854Z at close)",
       "backup_destroyed_at": "2026-12-12T21:12:00Z",
       "snapshot_path": "~/fabt-backups/pre-kek-rotation-20261212-210402Z.dump.gpg",
+      "snapshot_destroyed_at": "2026-12-15T10:32:54Z",
       "next_due": "2027-12-12T21:09:00Z",
       "grandfathered": null,
       "notes": "Run #1 of rotate-master-kek.md via ~/fabt-ops/rotate-master-kek-env.sh (sha256 51a56313871294a6 = main). Generation 1 -> 2. Inventory 2 tenant_dek rows (dev-coc OAUTH2_CLIENT_SECRET, WEBHOOK_SECRET). --open 21:05:00Z, backend UP 21:05:18Z, MASTER_KEK_REWRAP rowsRewrapped=2 rowsPending=0, audit row present, previous_unwrap_count_total=2 and flat; login/read/refresh 200; plaintext proof = webhook test delivery (decrypts+signs before URL check) via the operator path. --close 21:08:54Z, UP 21:09:11Z; gauges generation=2 previous_configured=0 rows_pending=0; 0 key-name/IllegalState lines; proof 200 under the new key alone; 0 alerts/errors; smoke 18/18 (smoke_clean_at 21:12Z). Env backups shredded 21:12Z. 24 h notice waived by the operator (demo tenants). Snapshot (AES256 symmetric, passphrase in operator's password manager) to be destroyed by 2026-12-15T21:12Z -> set backup_destroyed_at for the snapshot in a follow-up edit (ledger field snapshot_destroyed is recorded in notes). Closes secret-rotation-plan item 16: last 2026-05-05 exposure value with a rotation path; DEK rotation remains #216."
