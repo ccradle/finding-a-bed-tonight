@@ -55,7 +55,7 @@ consulted:
   - file: feedback_cleanup_old_artifacts.md
     # why-cited: prune v0.62.0-lastgood ≥ 24 h after; keep v0.63.x + v0.64.0 (#209)
   - file: feedback_legal_scan_in_comments.md
-    # why-cited: chat copy and comments scanned (no "guarantee"/"compliant"); FOR-* docs say "designed to", never certify
+    # why-cited: chat copy, code comments and FOR-* docs scanned for overclaimed compliance wording; they say "designed to"
   - file: project_live_deployment_status.md
     # why-cited: From-state v0.63.1 / backend 0.63.1; compose chain; HWM 102; 29 rules
   - file: project_priorities_2026_12_13.md
