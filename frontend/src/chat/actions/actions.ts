@@ -79,8 +79,9 @@ export function searchBody(slots: Slots): Record<string, unknown> {
   return body;
 }
 
+/** Active holds only, as on the search page: the server's default is HELD. A confirmed hold is over, the guest has arrived. */
 export async function fetchMyHolds(): Promise<HoldOption[]> {
-  const rows = await api.get<Reservation[]>('/api/v1/reservations?status=HELD,CONFIRMED&sinceDays=1');
+  const rows = await api.get<Reservation[]>('/api/v1/reservations');
   return (rows ?? []).map(toHold);
 }
 

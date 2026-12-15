@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '../fixtures/auth.fixture';
 import AxeBuilder from '@axe-core/playwright';
+import { newIsolatedUserPage } from '../helpers/test-users';
 
 /**
  * chat-usability-fixes (#257): each test names the finding (U1 to U13) it covers.
@@ -177,4 +178,32 @@ test.describe('chat usability', () => {
       }
     }
   });
+});
+
+test('a hold whose guest has arrived is not listed as active', async ({ browser, baseURL }) => {
+  const { page, user, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['COC_ADMIN'], label: 'chatholds' });
+  const call = (method: string, path: string, data?: unknown) =>
+    page.request.fetch(`${baseURL}/api/v1${path}`, { method, data, headers: { Authorization: `Bearer ${user.accessToken}` } });
+  const created = await call('POST', '/shelters', {
+    name: `E2E Chat Holds ${Date.now()}`, addressStreet: '1 Hold Way', addressCity: 'Raleigh', addressState: 'NC', addressZip: '27601',
+    phone: '919-555-0101', latitude: 35.7796, longitude: -78.6382, dvShelter: false,
+    constraints: { sobrietyRequired: false, idRequired: false, referralRequired: false, petsAllowed: true, wheelchairAccessible: true, populationTypesServed: ['SINGLE_ADULT'] },
+    capacities: [{ populationType: 'SINGLE_ADULT', bedsTotal: 5 }],
+  });
+  expect(created.status()).toBe(201);
+  const shelterId = (await created.json()).id;
+  try {
+    const hold = await call('POST', '/reservations', { shelterId, populationType: 'SINGLE_ADULT' });
+    expect(hold.status()).toBe(201);
+    await openChat(page, '/outreach');
+    await say(page, 'show my holds');
+    await expect(page.getByTestId('chat-result-hold-row')).toHaveCount(1);
+
+    expect((await call('PATCH', `/reservations/${(await hold.json()).id}/confirm`)).status()).toBe(200);
+    await say(page, 'show my holds');
+    await expect(lastReply(page)).toContainText(/no active holds/i);
+  } finally {
+    await call('PATCH', `/shelters/${shelterId}/deactivate`, { reason: 'TEMPORARY_CLOSURE', confirmDv: false });
+    await close();
+  }
 });
