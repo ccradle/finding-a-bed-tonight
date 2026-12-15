@@ -171,4 +171,12 @@ Errors 0, no new alerts, no 5xx in the frontend log.
 
 ## Execution record
 
-_(fill at deploy time)_
+Deployed 2026-12-15. Website switched at 19:03:24Z.
+
+- **CI:** PR #285 green. On main, the DV Access Control Canary first failed before its tests started (Maven Central answered 429 for `junit-platform-commons` 1.9.3). The rerun passed: canary 102/102, E2E 383 passed plus 1 on retry, platform 77, Gatling green. The retried test (`user-management.spec.ts:19`) reads the name field before the drawer fills it; the failure snapshot shows the name present. Not related to this release.
+- **Rehearsals:** runs 1 and 2 failed at `STEP_8.17_PREREQ` because `age` was not on the shell PATH. Runs 3 and 4 passed in full on 6df2e3a.
+- **Images:** frontend `0d7769d02f7e`, rollback `v0.64.1-lastgood` = `7ba27d94cc17`. Backend untouched, build `0.64.0`.
+- **Bundle:** `index-BBcZwvlu.js` to `index-DtJJ2l8S.js`.
+- **Smoke:** 19/19, first attempt.
+- **§6.3, live with demo accounts:** all passed. The DV coordinator's shelter list was on the device while signed in and gone after sign-out; a second tab signed out; the next user, offline and online, got no DV shelter; typed chat text was in no address, request or log line; one active worker, none waiting.
+- **After:** errors 0, 5xx 0, alerts 0.
