@@ -229,9 +229,14 @@ test.describe('Post-deploy smoke tests', () => {
     // Gate from the v0.64.0 runbook: the lazy chat chunk loads through nginx, the
     // sheet is a labelled dialog, and "beds for a single adult" produces the same
     // POST /api/v1/queries/beds answer the form produces for SINGLE_ADULT.
+    // Match on the request body: the page also fires an unfiltered search on load, and
+    // its response can land after the filter changes (v0.64.0 rehearsal run 1: 10 vs 4).
+    const isSingleAdultSearch = (r: { url(): string; request(): { method(): string; postDataJSON(): unknown } }) =>
+      r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST'
+      && JSON.stringify(r.request().postDataJSON()) === JSON.stringify({ populationType: 'SINGLE_ADULT' });
     await page.goto(`${BASE}/outreach`);
     const [formResponse] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST'),
+      page.waitForResponse(isSingleAdultSearch),
       page.getByTestId('population-type-filter').selectOption('SINGLE_ADULT'),
     ]);
     const form = await formResponse.json() as { totalCount: number; results: Array<{ shelterId: string }> };
@@ -244,7 +249,7 @@ test.describe('Post-deploy smoke tests', () => {
 
     await page.getByTestId('chat-input').fill('beds for a single adult');
     const [chatResponse] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST'),
+      page.waitForResponse(isSingleAdultSearch),
       page.getByTestId('chat-send').click(),
     ]);
     expect(chatResponse.status(), `chat POST /api/v1/queries/beds returned ${chatResponse.status()}`).toBe(200);
