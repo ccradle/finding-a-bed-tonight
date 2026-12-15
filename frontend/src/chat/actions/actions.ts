@@ -1,0 +1,144 @@
+/**
+ * Command actions (tasks 4.1–4.7). One function per intent, each calling the
+ * same REST endpoint with the same payload the existing page uses. The reducer
+ * emits an `execute` effect; the host calls `runAction` and dispatches the
+ * returned `executed` or `failed` event. No new endpoints, no new permissions:
+ * the server stays the authority on every call.
+ */
+import { api, ApiError } from '../../services/api';
+import type { IntentName } from '../parser/intents';
+import type { Context, Event, HoldOption, ShelterOption, Slots, Snapshot } from '../dialogue/types';
+
+// ---- wire shapes (mirrors of the page-level interfaces; nullable where the API is) ----
+export interface BedSearchResult {
+  shelterId: string; shelterName: string; address: string; phone: string;
+  availability: Array<{ populationType: string; bedsAvailable: number; bedsTotal: number; bedsOnHold: number; overflowBeds: number }>;
+  dataAgeSeconds: number | null; dataFreshness: string; distanceMiles: number | null;
+  dvShelter: boolean; requiresVerificationCall: boolean; shelterType: string | null; county: string | null;
+}
+interface BedSearchResponse { results: BedSearchResult[]; totalCount: number }
+export interface Reservation {
+  id: string; shelterId: string; shelterName: string | null; populationType: string; status: string; expiresAt: string | null;
+}
+interface ShelterListItem { shelter: { id: string; name: string; dvShelter?: boolean; active?: boolean } }
+interface ShelterDetail { shelter: { id: string; name: string }; availability?: Array<Snapshot & { bedsAvailable: number }> }
+export interface DemandData { totalSearches: number; zeroResultSearches: number; zeroResultRate: number }
+export interface ReferralToken { id: string; shelterId: string; shelterName?: string; status: string; urgency: string; populationType: string; expiresAt: string }
+
+type Executed = Extract<Event, { type: 'executed' }>;
+type Failed = Extract<Event, { type: 'failed' }>;
+
+const toShelterOption = (r: BedSearchResult): ShelterOption => ({ id: r.shelterId, name: r.shelterName, dvShelter: r.dvShelter, county: r.county });
+const toHold = (r: Reservation): HoldOption => ({ id: r.id, shelterId: r.shelterId, shelterName: r.shelterName ?? r.shelterId.slice(0, 8), populationType: r.populationType, expiresAt: r.expiresAt ?? '' });
+
+/** Same body shape as OutreachSearch.fetchBeds: only set fields are sent. */
+export function searchBody(slots: Slots): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (slots.population) body.populationType = slots.population;
+  const constraints: Record<string, boolean> = {};
+  for (const f of slots.features ?? []) {
+    if (f === 'petsAllowed' || f === 'wheelchairAccessible') constraints[f] = true;
+    if (f === 'acceptsFelonies') body.acceptsFelonies = true;
+  }
+  if (Object.keys(constraints).length) body.constraints = constraints;
+  if (slots.shelterTypes?.length) body.shelterTypes = slots.shelterTypes;
+  if (slots.county) body.county = slots.county;
+  return body;
+}
+
+export async function fetchMyHolds(): Promise<HoldOption[]> {
+  const rows = await api.get<Reservation[]>('/api/v1/reservations?status=HELD,CONFIRMED&sinceDays=1');
+  return (rows ?? []).map(toHold);
+}
+
+/** Coordinator: shelters they may update (active only). */
+export async function fetchMyShelters(): Promise<ShelterOption[]> {
+  const rows = await api.get<ShelterListItem[]>('/api/v1/shelters');
+  return (rows ?? []).filter((r) => r.shelter.active !== false).map((r) => ({ id: r.shelter.id, name: r.shelter.name, dvShelter: r.shelter.dvShelter }));
+}
+
+/** Current snapshots for one shelter, keyed by populationType (single source of truth for update_counts). */
+export async function fetchSnapshots(shelterId: string): Promise<Record<string, Snapshot>> {
+  const detail = await api.get<ShelterDetail>(`/api/v1/shelters/${shelterId}`);
+  const out: Record<string, Snapshot> = {};
+  for (const a of detail.availability ?? []) {
+    out[a.populationType] = { populationType: a.populationType, bedsTotal: a.bedsTotal, bedsOccupied: a.bedsOccupied, bedsOnHold: a.bedsOnHold, overflowBeds: a.overflowBeds };
+  }
+  return out;
+}
+
+/** Absolute occupied figure for one change, clamped to [0, bedsTotal]. */
+export function applyCount(snap: Snapshot, change: Slots['counts'] extends Array<infer C> | undefined ? C : never): number {
+  const target = 'delta' in change ? snap.bedsOccupied + change.delta : change.occupied;
+  return Math.max(0, Math.min(snap.bedsTotal, target));
+}
+
+function fail(err: unknown): Failed {
+  if (err instanceof ApiError) {
+    const retry = err.context && typeof err.context.retryAfterSeconds === 'number' ? err.context.retryAfterSeconds : undefined;
+    return { type: 'failed', status: err.status, retryAfterSeconds: retry };
+  }
+  return { type: 'failed' };
+}
+
+export async function runAction(intent: IntentName, slots: Slots, ctx: Context): Promise<Executed | Failed> {
+  try {
+    switch (intent) {
+      case 'search_beds': {
+        const data = await api.post<BedSearchResponse>('/api/v1/queries/beds', searchBody(slots));
+        const results = data?.results ?? [];
+        return { type: 'executed', intent, summary: { key: 'chat.result.search', values: { n: results.length } }, results, patch: { lastResults: results.map(toShelterOption) } };
+      }
+      case 'place_hold': {
+        const target = ctx.lastResults.find((s) => s.id === slots.shelterId);
+        // DV guardrail (spec chat-dv-guardrails): a safety shelter is never held from the chat;
+        // the user is pointed at the screening request on the search page. No request is sent.
+        if (target?.dvShelter) {
+          return { type: 'executed', intent, summary: { key: 'chat.dv.referralRequired', values: { shelter: target.name } }, results: { referralShelterId: target.id } };
+        }
+        await api.post('/api/v1/reservations', { shelterId: slots.shelterId, populationType: slots.population });
+        const myHolds = await fetchMyHolds().catch(() => ctx.myHolds);
+        return { type: 'executed', intent, summary: { key: 'chat.result.hold', values: { shelter: slots.shelterName ?? target?.name ?? '' } }, patch: { myHolds } };
+      }
+      case 'release_hold': {
+        await api.patch(`/api/v1/reservations/${slots.reservationId}/cancel`, {});
+        const hold = ctx.myHolds.find((h) => h.id === slots.reservationId);
+        const myHolds = await fetchMyHolds().catch(() => ctx.myHolds.filter((h) => h.id !== slots.reservationId));
+        return { type: 'executed', intent, summary: { key: 'chat.result.released', values: { shelter: hold?.shelterName ?? '' } }, patch: { myHolds } };
+      }
+      case 'my_holds': {
+        const myHolds = await fetchMyHolds();
+        return { type: 'executed', intent, summary: { key: 'chat.result.holds', values: { n: myHolds.length } }, results: myHolds, patch: { myHolds } };
+      }
+      case 'my_referrals': {
+        const rows = (await api.get<ReferralToken[]>('/api/v1/dv-referrals/mine')) ?? [];
+        return { type: 'executed', intent, summary: { key: 'chat.result.referrals', values: { n: rows.length } }, results: rows };
+      }
+      case 'update_counts': {
+        const shelterId = slots.shelterId!;
+        const snapshots = await fetchSnapshots(shelterId); // fresh read: never PATCH from a stale card
+        const applied: Array<{ unit: string; occupied: number }> = [];
+        for (const change of slots.counts ?? []) {
+          const snap = snapshots[change.unit];
+          if (!snap) return { type: 'failed', status: 422 };
+          const bedsOccupied = applyCount(snap, change);
+          await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
+            populationType: change.unit, bedsTotal: snap.bedsTotal, bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: true, overflowBeds: snap.overflowBeds,
+          });
+          applied.push({ unit: change.unit, occupied: bedsOccupied });
+          snapshots[change.unit] = { ...snap, bedsOccupied };
+        }
+        return { type: 'executed', intent, summary: { key: 'chat.result.updated', values: { shelter: slots.shelterName ?? '', n: applied.length } }, results: applied, patch: { snapshots } };
+      }
+      case 'unmet_demand': {
+        const p = slots.period!;
+        const data = await api.get<DemandData>(`/api/v1/analytics/demand?from=${p.from}&to=${p.to}`);
+        return { type: 'executed', intent, summary: { key: 'chat.result.demand', values: { zero: data.zeroResultSearches, total: data.totalSearches, period: p.key } }, results: { ...data, period: p } };
+      }
+      default:
+        return { type: 'failed' };
+    }
+  } catch (err) {
+    return fail(err);
+  }
+}

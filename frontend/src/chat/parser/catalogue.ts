@@ -64,14 +64,14 @@ export const CATALOGUE: readonly TemplateDef[] = [
   { lang: 'es', intent: 'release_hold', template: `(el cliente|ella|el|la persona) (no viene|no va a venir|cancelo|cambio de (idea|opinion)|no llego|no se presento)` },
 
   // ---- my_holds ----------------------------------------------------------
-  { lang: 'en', intent: 'my_holds', template: `[please] [(show|list|see|check|what are|what's|where are|do i have) [me]] [my|any|active|current|all] (holds|hold|reservations|reservation|beds i am holding|beds i'm holding|held beds) [right now|now|please]` },
+  { lang: 'en', intent: 'my_holds', template: `[please] [(show|list|see|check|what are|what's|do i have) [me]] [my|any|active|current|all] (holds|hold|reservations|reservation|beds i am holding|beds i'm holding|held beds) [right now|now|please]` },
   { lang: 'en', intent: 'my_holds', template: `(how many|which) (beds|holds|reservations) (do i have|am i holding|are mine|have i got)` },
-  { lang: 'es', intent: 'my_holds', template: `[por favor] [(muestra|muestrame|ver|lista|cuales son|donde estan|tengo)] [mis|las|alguna|algunas] (reservas|reservaciones|reserva|camas (reservadas|apartadas|separadas)) [activas|actuales|ahora]` },
+  { lang: 'es', intent: 'my_holds', template: `[por favor] [(muestra|muestrame|ver|lista|cuales son|tengo)] [mis|las|alguna|algunas] (reservas|reservaciones|reserva|camas (reservadas|apartadas|separadas)) [activas|actuales|ahora]` },
   { lang: 'es', intent: 'my_holds', template: `(cuantas|cuales) (camas|reservas) (tengo|he reservado|son mias)` },
 
   // ---- my_referrals ------------------------------------------------------
-  { lang: 'en', intent: 'my_referrals', template: `[please] [(show|list|see|check|what are|where are) [me]] [my|any|pending|active|all] (referrals|referral|screening requests|screenings) [status|please]` },
-  { lang: 'es', intent: 'my_referrals', template: `[por favor] [(muestra|muestrame|ver|lista|cuales son|donde estan)] [mis|las] (referencias|referidos|solicitudes de evaluacion|evaluaciones) [pendientes|activas]` },
+  { lang: 'en', intent: 'my_referrals', template: `[please] [(show|list|see|check|what are) [me]] [my|any|pending|active|all] (referrals|referral|screening requests|screenings) [status|please]` },
+  { lang: 'es', intent: 'my_referrals', template: `[por favor] [(muestra|muestrame|ver|lista|cuales son)] [mis|las] (referencias|referidos|solicitudes de evaluacion|evaluaciones) [pendientes|activas]` },
 
   // ---- update_counts (coordinator) ------------------------------------------
   { lang: 'en', intent: 'update_counts', template: `{n} [more] {population} (arrived|came in|checked in|just arrived|just came in|showed up|admitted|intake|intakes|took beds|in) [tonight|just now|now]`, effect: { kind: 'counts-delta', sign: 1 } },

@@ -1,0 +1,70 @@
+# promtool unit tests — chat coverage rules (chat-command-interface, #257)
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/chat.test.yml
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY.
+rule_files:
+  - ../chat.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # --- Case 1: 1 miss and 1 match per minute for 26 h -> ratio 0.5, volume ~2880 -> fires after 1 h.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="none",outcome="miss"}'
+        values: '0+1x1600'
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="search_beds",outcome="matched"}'
+        values: '0+1x1600'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: FabtChatMissRateHigh
+        exp_alerts:
+          - exp_labels:
+              alertname: FabtChatMissRateHigh
+              severity: warning
+              surface: chat
+              runbook: docs/operations/runbooks/chat-coverage.md
+            exp_annotations:
+              summary: "Chat misses above 30% of turns over the last 24 h"
+              description: |
+                More than 30% of chat turns in the last 24 h ended in a miss or an automatic
+                fallback to the form, with at least 50 turns in the window. Nothing is down:
+                users still reach the form. Review the intent/outcome breakdown on the Chat
+                coverage Grafana panel and extend the template catalogue or the en/es
+                number and period table (frontend/src/chat/parser).
+
+  # --- Case 2: healthy — 1 miss per 10 matches -> ratio ~0.09 -> quiet.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="none",outcome="miss"}'
+        values: '0+0.1x1600'
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="search_beds",outcome="matched"}'
+        values: '0+1x1600'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: FabtChatMissRateHigh
+        exp_alerts: []
+
+  # --- Case 3: low volume — ratio 0.67 but only ~22 turns in 24 h -> quiet (volume floor).
+  - interval: 1m
+    input_series:
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="none",outcome="miss"}'
+        values: '0+0.01x1600'
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="search_beds",outcome="matched"}'
+        values: '0+0.005x1600'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: FabtChatMissRateHigh
+        exp_alerts: []
+
+  # --- Case 4: fresh backend, all series at 0 -> ratio 0, no division error, quiet.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="none",outcome="miss"}'
+        values: '0x1600'
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="search_beds",outcome="matched"}'
+        values: '0x1600'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: FabtChatMissRateHigh
+        exp_alerts: []
