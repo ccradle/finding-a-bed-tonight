@@ -1,0 +1,52 @@
+/**
+ * Intent catalogue (design D7). This table IS the scope boundary of the chat:
+ * anything not here is "Open in form".
+ */
+export type IntentName =
+  | 'search_beds' | 'place_hold' | 'release_hold' | 'my_holds' | 'my_referrals'
+  | 'update_counts' | 'unmet_demand' | 'help' | 'cancel' | 'open_form';
+
+export type Lang = 'en' | 'es';
+
+/** JWT role names as the app's route guards use them (see App.tsx). */
+export type Role = 'OUTREACH_WORKER' | 'COORDINATOR' | 'COC_ADMIN';
+
+export interface IntentDef {
+  name: IntentName;
+  /** slots the dialogue must fill before executing */
+  required: readonly string[];
+  optional: readonly string[];
+  /** state-changing intents show a recap card and need Confirm (WCAG 3.3.4) */
+  confirm: boolean;
+  /** roles whose chip menu shows this intent (server stays the authority) */
+  roles: readonly Role[];
+}
+
+const ALL: readonly Role[] = ['OUTREACH_WORKER', 'COORDINATOR', 'COC_ADMIN'];
+const FIELD: readonly Role[] = ['OUTREACH_WORKER', 'COORDINATOR'];
+
+export const INTENTS: Record<IntentName, IntentDef> = {
+  search_beds:   { name: 'search_beds',   required: [],                        optional: ['population', 'county', 'features', 'shelterTypes'], confirm: false, roles: ALL },
+  place_hold:    { name: 'place_hold',    required: ['shelter', 'population'], optional: ['notes'],  confirm: true,  roles: FIELD },
+  release_hold:  { name: 'release_hold',  required: ['reservation'],           optional: [],         confirm: true,  roles: FIELD },
+  my_holds:      { name: 'my_holds',      required: [],                        optional: [],         confirm: false, roles: FIELD },
+  my_referrals:  { name: 'my_referrals',  required: [],                        optional: [],         confirm: false, roles: ['OUTREACH_WORKER'] },
+  update_counts: { name: 'update_counts', required: ['shelter', 'counts'],     optional: [],         confirm: true,  roles: ['COORDINATOR'] },
+  unmet_demand:  { name: 'unmet_demand',  required: [],                        optional: ['period'], confirm: false, roles: ['COC_ADMIN'] },
+  help:          { name: 'help',          required: [],                        optional: [],         confirm: false, roles: ALL },
+  cancel:        { name: 'cancel',        required: [],                        optional: [],         confirm: false, roles: ALL },
+  open_form:     { name: 'open_form',     required: [],                        optional: [],         confirm: false, roles: ALL },
+};
+
+/** Intents a user may start from the chip menu (cancel/open_form are composer controls, not chips). */
+export function intentsForUser(roles: readonly string[], dvAccess: boolean): IntentName[] {
+  const mine = new Set(roles.map((r) => r.replace(/^ROLE_/, '')));
+  return (Object.values(INTENTS) as IntentDef[])
+    .filter((d) => d.name !== 'cancel' && d.name !== 'open_form')
+    .filter((d) => d.roles.some((r) => mine.has(r)))
+    .filter((d) => d.name !== 'my_referrals' || dvAccess) // Q1 default: hidden without dvAccess
+    .map((d) => d.name);
+}
+
+/** A count change for update_counts: a signed delta or an absolute occupied figure. */
+export type CountChange = { unit: string; delta: number } | { unit: string; occupied: number };

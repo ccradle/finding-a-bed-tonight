@@ -62,12 +62,12 @@
   --color-primary: #1a56db;           /* button fills, solid backgrounds. White text on this = 7.8:1 ✓ */
   --color-primary-text: #1a56db;      /* links, labels, inline colored text. On white = 7.8:1 ✓ */
   --color-primary-hover: #1e40af;
-  --color-primary-light: #dbeafe;     /* active nav bg, selection. primaryText on this = 8.0:1 ✓ */
+  --color-primary-light: #dbeafe;     /* active nav bg, selection, chat user bubble. primaryText on this = 8.0:1 ✓; text on this = 14.9:1 ✓ */
   --color-primary-disabled: #93c5fd;
 
   /* Surface */
   --color-bg: #ffffff;
-  --color-bg-secondary: #f9fafb;
+  --color-bg-secondary: #f9fafb;      /* chat bot bubble (D13): text on this = 16.6:1 ✓ */
   --color-bg-tertiary: #f3f4f6;
   --color-bg-highlight: #eff6ff;
 
@@ -136,12 +136,12 @@
     --color-primary: #0f62fe;           /* Carbon Blue-60: white on this = 5.0:1 ✓ (button fills) */
     --color-primary-text: #78a9ff;      /* Carbon Blue-40: on dark bg = 7.7:1 ✓ (links, labels) */
     --color-primary-hover: #3b82f6;
-    --color-primary-light: #0d2847;     /* Radix blue3: primaryText (#78a9ff) on this = 5.7:1 ✓ */
+    --color-primary-light: #0d2847;     /* Radix blue3: primaryText (#78a9ff) on this = 5.7:1 ✓; text on this (chat user bubble) = 12.4:1 ✓ */
     --color-primary-disabled: #1e40af;
 
     /* Surface — slate-900 base, no pure black (reduces halation) */
     --color-bg: #0f172a;
-    --color-bg-secondary: #1e293b;
+    --color-bg-secondary: #1e293b;    /* chat bot bubble (D13): text on this = 11.6:1 ✓ */
     --color-bg-tertiary: #334155;
     --color-bg-highlight: #1e3a5f;
 
@@ -228,6 +228,34 @@ body {
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+/*
+ * Motion token (chat-command-interface design D13 / WCAG 2.3.3). Every chat
+ * transition reads --motion-duration; under prefers-reduced-motion it collapses
+ * to 0ms so the sheet appears in place instead of sliding. Other components may
+ * adopt it; none is required to.
+ */
+:root {
+  --motion-duration: 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration: 0ms;
+  }
+}
+
+/*
+ * Small-screen sheet utilities (D13). 100dvh tracks the visible viewport when the
+ * on-screen keyboard opens; the safe-area inset keeps the composer above the
+ * home-gesture bar on notched phones. The app had no safe-area handling before.
+ */
+.fabt-sheet-viewport {
+  height: 100vh;
+  height: 100dvh;
+}
+.fabt-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /*

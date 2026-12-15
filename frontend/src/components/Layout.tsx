@@ -5,6 +5,7 @@ import { useAuth } from '../auth/useAuth';
 import { getDefaultRouteForRoles } from '../auth/AuthGuard';
 import { LocaleSelector } from './LocaleSelector';
 import { NotificationBell } from './NotificationBell';
+import { ChatTrigger } from '../chat/ui/ChatTrigger';
 import { QueueStatusIndicator } from './QueueStatusIndicator';
 import { ConnectionStatusBanner } from './ConnectionStatusBanner';
 import { CriticalNotificationBanner } from './CriticalNotificationBanner';
@@ -359,8 +360,9 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
           )}
           {!isMobile && <LocaleSelector locale={locale} onLocaleChange={onLocaleChange} />}
 
-          {/* Always visible: queue indicator + notification bell */}
+          {/* Always visible: queue indicator + chat trigger + notification bell */}
           <QueueStatusIndicator count={queueSize} />
+          <ChatTrigger />
           <NotificationBell
             notifications={notifications}
             unreadCount={unreadCount}

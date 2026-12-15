@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { FormattedMessage, useIntl, type IntlShape } from 'react-intl';
 import { api, ApiError } from '../services/api';
 import { enqueueAction, type ReplayResult } from '../services/offlineQueue';
@@ -15,6 +16,22 @@ import { useActiveCounties } from '../hooks/useActiveCounties';
 import { EligibilityCriteriaDisplay } from '../components/EligibilityCriteriaDisplay';
 import { parseEligibilityCriteria } from '../types/eligibilityCriteria';
 import { HoldDialog, type HoldAttribution } from '../components/HoldDialog';
+
+/** Query-string slots the chat's "Open in form" link may carry (design D9). Exported for tests. */
+export function parseSearchDeepLink(search: string): {
+  pop?: string; county?: string; q?: string; types: string[];
+  petsAllowed: boolean; wheelchairAccessible: boolean; acceptsFelonies: boolean; any: boolean;
+} {
+  const p = new URLSearchParams(search);
+  const pop = p.get('pop') || undefined;
+  const county = p.get('county') || undefined;
+  const q = p.get('q') || undefined;
+  const types = (p.get('types') || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const petsAllowed = p.get('petsAllowed') === 'true';
+  const wheelchairAccessible = p.get('wheelchairAccessible') === 'true';
+  const acceptsFelonies = p.get('acceptsFelonies') === 'true';
+  return { pop, county, q, types, petsAllowed, wheelchairAccessible, acceptsFelonies, any: Boolean(pop || county || q || types.length || petsAllowed || wheelchairAccessible || acceptsFelonies) };
+}
 
 const POPULATION_TYPES = [
   { value: '', labelId: 'search.allTypes' },
@@ -201,19 +218,41 @@ export function OutreachSearch() {
   const { isOnline } = useOnlineStatus();
   const { isAuthenticated, user } = useAuth();
   const { counties, loading: countiesLoading } = useActiveCounties();
+  // chat-command-interface design D9 — "Open in form" deep links carry the parsed
+  // slots (?pop=&county=&petsAllowed=&wheelchairAccessible=&acceptsFelonies=&types=&q=)
+  // so the chat never dead-ends. Initial state reads them once; a later navigation to
+  // the same route with new params (sheet open on this page) is applied by the effect.
+  const location = useLocation();
+  const deepLink = parseSearchDeepLink(location.search);
   const [results, setResults] = useState<BedSearchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [populationType, setPopulationType] = useState('');
-  const [petsAllowed, setPetsAllowed] = useState(false);
-  const [wheelchairAccessible, setWheelchairAccessible] = useState(false);
+  const [populationType, setPopulationType] = useState(deepLink.pop ?? '');
+  const [petsAllowed, setPetsAllowed] = useState(deepLink.petsAllowed);
+  const [wheelchairAccessible, setWheelchairAccessible] = useState(deepLink.wheelchairAccessible);
   // Slice 4 §8.3 + §9.3 + §17.M1 — advanced filters (collapsed in
   // <details> per warroom M1; chip group for shelter types per H2;
   // DV chip gated on dvAccess at render time per H1).
-  const [shelterTypes, setShelterTypes] = useState<string[]>([]);
-  const [county, setCounty] = useState('');
-  const [acceptsFelonies, setAcceptsFelonies] = useState(false);
-  const [searchText, setSearchText] = useState('');
+  const [shelterTypes, setShelterTypes] = useState<string[]>(deepLink.types);
+  const [county, setCounty] = useState(deepLink.county ?? '');
+  const [acceptsFelonies, setAcceptsFelonies] = useState(deepLink.acceptsFelonies);
+  const [searchText, setSearchText] = useState(deepLink.q ?? '');
+  // A later navigation to this route with new params (the chat sheet open on this
+  // page) re-applies them; the first render already read them via the initializers.
+  const appliedDeepLinkRef = useRef(location.search);
+  useEffect(() => {
+    if (appliedDeepLinkRef.current === location.search) return;
+    appliedDeepLinkRef.current = location.search;
+    const d = parseSearchDeepLink(location.search);
+    if (!d.any) return;
+    setPopulationType(d.pop ?? '');
+    setPetsAllowed(d.petsAllowed);
+    setWheelchairAccessible(d.wheelchairAccessible);
+    setShelterTypes(d.types);
+    setCounty(d.county ?? '');
+    setAcceptsFelonies(d.acceptsFelonies);
+    setSearchText(d.q ?? '');
+  }, [location.search]);
   const [selectedShelter, setSelectedShelter] = useState<ShelterDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [activeSurge, setActiveSurge] = useState<SurgeEventResponse | null>(null);

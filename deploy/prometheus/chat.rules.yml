@@ -1,0 +1,46 @@
+# Prometheus rules — chat command interface coverage (chat-command-interface, #257, design D8)
+#
+# Source: backend counter fabt_chat_turns_total{intent,outcome} (job fabt-backend), incremented
+# by POST /api/v1/metrics/chat-turn. The browser reports only {intent, outcome}; utterance text
+# never leaves the device. Every label pair is registered at 0 in ChatMetrics' constructor
+# (ChatMetricsTest.allPairsBornAtZero), so increase() over a quiet window is 0, not absent.
+#
+# The alert is a ratio with a volume floor: misses above 30 % of turns over 24 h AND at least
+# 50 turns in that window, sustained for 1 h. It is a ticket, not a page — the chat degrades
+# to "Open in form", nothing is down. Its purpose is to tell the operator the built-in
+# vocabulary table (design D4) is too small for how people actually talk.
+#
+# Unit tests: deploy/prometheus/tests/chat.test.yml (promtool), run by CI `prometheus-rules`
+# and rehearsal Step 4.5.
+
+groups:
+  - name: fabt_chat
+    interval: 60s
+    rules:
+
+      - record: fabt:chat_turns_24h:sum
+        expr: sum(increase(fabt_chat_turns_total{env="prod"}[24h]))
+
+      - record: fabt:chat_misses_24h:sum
+        expr: sum(increase(fabt_chat_turns_total{env="prod",outcome=~"miss|fallback"}[24h]))
+
+      - record: fabt:chat_miss_ratio_24h
+        expr: fabt:chat_misses_24h:sum / clamp_min(fabt:chat_turns_24h:sum, 1)
+
+      # ---- WARN (ticket) — the grammar is missing what people type ---------------------
+      - alert: FabtChatMissRateHigh
+        expr: |
+          fabt:chat_miss_ratio_24h > 0.30 and fabt:chat_turns_24h:sum >= 50
+        for: 1h
+        labels:
+          severity: warning
+          surface: chat
+          runbook: docs/operations/runbooks/chat-coverage.md
+        annotations:
+          summary: "Chat misses above 30% of turns over the last 24 h"
+          description: |
+            More than 30% of chat turns in the last 24 h ended in a miss or an automatic
+            fallback to the form, with at least 50 turns in the window. Nothing is down:
+            users still reach the form. Review the intent/outcome breakdown on the Chat
+            coverage Grafana panel and extend the template catalogue or the en/es
+            number and period table (frontend/src/chat/parser).

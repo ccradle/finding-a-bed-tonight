@@ -52,6 +52,34 @@ When an outreach worker finds a bed at your shelter, they can place a hold on it
 
 ---
 
+## Can I Use Chat Instead of the Forms?
+
+Yes. The speech-bubble button in the header opens a chat panel that does the same things as the forms, in plain English or Spanish, with no AI service behind it. It understands a fixed set of commands, so it is predictable: the same sentence always does the same thing, nothing you type leaves your device except the action you confirm, and it works the same on a phone with one bar of signal.
+
+**You never have to remember the wording.** When the panel opens it shows one button per thing you can do, and every follow-up question comes with buttons too. Typing is optional. If the chat does not understand you twice in a row, it opens the regular form with whatever it did understand already filled in.
+
+**What coordinators can say** (English or Spanish, in any mix):
+
+| You want to | Say something like |
+|---|---|
+| Record arrivals | "3 single adults arrived" · "2 families checked in" · "llegaron 3 adultos" |
+| Record departures | "1 single adult left" · "se fue una familia" |
+| Set a count directly | "beds 12 occupied" · "12 camas ocupadas" |
+| See holds on your beds | "show my holds" · "muestra mis reservas" |
+| Release a hold | "release the hold at Hope House" · "libera la reserva" |
+| Get help | "help" · "what can I say" · "ayuda" |
+| Back out | "cancel" · "never mind" · "cancela" |
+
+**Anything that changes a bed count or a hold asks you to confirm first.** The chat shows a short recap ("Hope House, single adults: 9 occupied of 12") with a Confirm button, and nothing is sent until you press it. Escape or "cancel" backs out from anywhere.
+
+**Outreach workers** see a different menu: find beds ("beds for a family with a dog in Wake County"), hold a bed ("hold number 2"), see their holds and referral requests. Safety shelters never appear with their details in chat; the chat offers the same screening request as the search page.
+
+**Voice.** On browsers that support it, a microphone button lets you speak one command instead of typing it. If your browser does recognition on the device, that is what is used. If it cannot, the button says so, because audio would go to your browser maker's speech service. The microphone is turned off whenever safety-shelter information is on screen.
+
+**Offline.** You can still open the chat and search when the connection drops. Buttons that would change something are greyed out until you are back online, with a line saying why.
+
+---
+
 ## Can I Edit My Shelter's Details?
 
 Yes. From your dashboard, expand your shelter card and tap **Edit Details**. You can update your shelter's phone number, hours, and operational information — the things that change week to week.

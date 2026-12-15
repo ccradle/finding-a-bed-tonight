@@ -86,6 +86,12 @@ const PAIRS: ReadonlyArray<[string, string, number]> = [
   // Body text on surfaces
   ['color-text', 'color-bg', AA_NORMAL],
   ['color-text', 'color-bg-secondary', AA_NORMAL],
+  // Chat bubbles (chat-command-interface D13): bot = text on bg-secondary (above),
+  // user = text on primary-light; secondary text inside either bubble
+  ['color-text', 'color-primary-light', AA_NORMAL],
+  ['color-text-secondary', 'color-primary-light', AA_NORMAL],
+  ['color-text-secondary', 'color-bg-secondary', AA_NORMAL],
+  ['color-text-tertiary', 'color-bg-secondary', AA_NORMAL],
   ['color-text', 'color-bg-tertiary', AA_NORMAL],
   ['color-text-secondary', 'color-bg', AA_NORMAL],
   ['color-text-tertiary', 'color-bg', AA_NORMAL],

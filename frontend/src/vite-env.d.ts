@@ -40,6 +40,8 @@ interface ImportMetaEnv {
    * design.md Decision D7.
    */
   readonly VITE_PLATFORM_UI_ENABLED: string | undefined;
+  /** Chat command interface (#257). Any value other than 'false' enables it; the chat chunk is lazy-loaded behind the header trigger. */
+  readonly VITE_CHAT_ENABLED: string | undefined;
 }
 
 interface ImportMeta {

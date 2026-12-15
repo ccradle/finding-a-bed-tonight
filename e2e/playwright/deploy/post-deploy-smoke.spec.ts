@@ -224,4 +224,42 @@ test.describe('Post-deploy smoke tests', () => {
     expect(response.status()).toBe(401);
     await expect(page).toHaveURL(/login/);
   });
+
+  test('16. Chat sheet opens via nginx and a chat search hits the same query as the form (v0.64.0, #257)', async ({ outreachPage: page }) => {
+    // Gate from the v0.64.0 runbook: the lazy chat chunk loads through nginx, the
+    // sheet is a labelled dialog, and "beds for a single adult" produces the same
+    // POST /api/v1/queries/beds answer the form produces for SINGLE_ADULT.
+    // Match on the request body: the page also fires an unfiltered search on load, and
+    // its response can land after the filter changes (v0.64.0 rehearsal run 1: 10 vs 4).
+    const isSingleAdultSearch = (r: { url(): string; request(): { method(): string; postDataJSON(): unknown } }) =>
+      r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST'
+      && JSON.stringify(r.request().postDataJSON()) === JSON.stringify({ populationType: 'SINGLE_ADULT' });
+    await page.goto(`${BASE}/outreach`);
+    const [formResponse] = await Promise.all([
+      page.waitForResponse(isSingleAdultSearch),
+      page.getByTestId('population-type-filter').selectOption('SINGLE_ADULT'),
+    ]);
+    const form = await formResponse.json() as { totalCount: number; results: Array<{ shelterId: string }> };
+
+    await page.getByTestId('chat-trigger').click();
+    const sheet = page.getByTestId('chat-sheet');
+    await expect(sheet).toBeVisible({ timeout: 10_000 });
+    await expect(sheet).toHaveAttribute('role', 'dialog');
+    await expect(page.getByTestId('chat-chip-intent-search_beds')).toBeVisible();
+
+    await page.getByTestId('chat-input').fill('beds for a single adult');
+    const [chatResponse] = await Promise.all([
+      page.waitForResponse(isSingleAdultSearch),
+      page.getByTestId('chat-send').click(),
+    ]);
+    expect(chatResponse.status(), `chat POST /api/v1/queries/beds returned ${chatResponse.status()}`).toBe(200);
+    const chat = await chatResponse.json() as { totalCount: number; results: Array<{ shelterId: string }> };
+    expect(chat.totalCount).toBe(form.totalCount);
+    expect(chat.results[0]?.shelterId).toBe(form.results[0]?.shelterId);
+    if (chat.totalCount > 0) await expect(page.getByTestId('chat-results-beds')).toBeVisible();
+
+    // the turn report is fire-and-forget; on the demo tenant it must not be DemoGuard-blocked
+    await page.getByTestId('chat-input').press('Escape');
+    await expect(sheet).toHaveCount(0);
+  });
 });
