@@ -43,6 +43,7 @@ export function ShelterEditPage() {
           constraints: {
             sobrietyRequired: boolean; idRequired: boolean; referralRequired: boolean;
             petsAllowed: boolean; wheelchairAccessible: boolean;
+            curfewTime: string | null; maxStayDays: number | null;
             populationTypesServed: string[];
             // Slice 4 §10 — eligibility_criteria is a JsonString on the
             // wire; we parse to structured EligibilityCriteria below
