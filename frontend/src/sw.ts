@@ -9,6 +9,25 @@ declare let self: ServiceWorkerGlobalScope;
 // Precache static assets (injected by vite-plugin-pwa)
 precacheAndRoute(self.__WB_MANIFEST);
 
+// Take over from the previous version at once. Otherwise it runs until every tab is closed,
+// and a privacy fix would not reach a shared computer that is left open.
+self.addEventListener('install', () => { void self.skipWaiting(); });
+
+// A page opened before the update can ask for a script that no longer exists (current ones are
+// answered by the precache above). Reload that page instead of leaving a broken screen.
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && /^\/assets\/.*\.js$/.test(url.pathname),
+  async ({ request, event }) => {
+    const response = await fetch(request);
+    const gone = !response.ok || (response.headers.get('Content-Type') ?? '').includes('text/html');
+    if (gone) {
+      const client = await self.clients.get((event as FetchEvent).clientId);
+      if (client && 'navigate' in client) await (client as WindowClient).navigate(client.url).catch(() => null);
+    }
+    return response;
+  },
+);
+
 // Runtime cache: GET /api/v1/* — NetworkFirst with 5-second timeout
 // Offline resilience for mutations (POST/PATCH) is handled entirely by the
 // app-level IndexedDB queue (offlineQueue.ts), not by the service worker.

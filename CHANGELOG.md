@@ -7,12 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.64.2] — 2026-12-15 — Privacy on shared devices and in chat (#257)
+
+Frontend only. No migration, no API change, no re-login.
+
 ### Security
 - Text typed into chat no longer goes into the page address. After a sentence chat did not understand, "Open in form" and the automatic fallback put that text in the URL, which the browser then sent to the server as the Referer, where the web server logged it (#257).
 - Data saved on a device for offline use now belongs to the user it was loaded for. It is deleted at sign-in and sign-out, and is never shown to another user of the same browser.
 - Holds and bed updates saved while offline are sent only by the user who made them.
 - Signing out in one tab signs out the other tabs.
 - Chat cards for DV shelters no longer show the county.
+- A browser that is left open now switches to a new version as soon as it finds one. Before, an open tab kept the old version until every tab was closed.
 
 ### Fixed
 - The search form opened from chat shows its results. Before this, the typed sentence was applied as a shelter name filter, which usually left the list empty.
