@@ -15,7 +15,7 @@
 
 import type { IntlShape } from 'react-intl';
 
-const POPULATION_TYPE_I18N: Record<string, string> = {
+export const POPULATION_TYPE_I18N: Record<string, string> = {
   SINGLE_ADULT: 'search.singleAdult',
   FAMILY_WITH_CHILDREN: 'search.family',
   WOMEN_ONLY: 'search.womenOnly',
