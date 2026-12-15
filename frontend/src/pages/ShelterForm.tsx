@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { api, ApiError } from '../services/api';
@@ -67,6 +67,8 @@ export interface ShelterInitialData {
     referralRequired: boolean;
     petsAllowed: boolean;
     wheelchairAccessible: boolean;
+    curfewTime?: string | null;
+    maxStayDays?: number | null;
     populationTypesServed: string[];
     // Slice 4 §10 — eligibility_criteria parsed from JsonString into
     // structured form by ShelterEditPage. The form works in structured
@@ -142,6 +144,11 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
   const [referralRequired, setReferralRequired] = useState(initialData?.constraints?.referralRequired || false);
   const [petsAllowed, setPetsAllowed] = useState(initialData?.constraints?.petsAllowed || false);
   const [wheelchairAccessible, setWheelchairAccessible] = useState(initialData?.constraints?.wheelchairAccessible || false);
+  // The server replaces the whole rules row on save: a field left out of the payload is cleared.
+  const [curfewTime, setCurfewTime] = useState(initialData?.constraints?.curfewTime?.slice(0, 5) || '');
+  const [maxStayDays, setMaxStayDays] = useState(initialData?.constraints?.maxStayDays?.toString() || '');
+  const [maxStayInvalid, setMaxStayInvalid] = useState(false);
+  const maxStayRef = useRef<HTMLInputElement>(null);
   const [populationTypesServed, setPopulationTypesServed] = useState<string[]>(
     initialData?.constraints?.populationTypesServed || []
   );
@@ -248,6 +255,12 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
       return;
     }
 
+    if (maxStayDays !== '' && !(Number.isInteger(Number(maxStayDays)) && Number(maxStayDays) >= 1)) {
+      setMaxStayInvalid(true);
+      maxStayRef.current?.focus();
+      return;
+    }
+
     const payload: Record<string, unknown> = {
       name: name.trim(),
       addressStreet: addressStreet.trim(),
@@ -274,6 +287,8 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
         referralRequired,
         petsAllowed,
         wheelchairAccessible,
+        curfewTime: curfewTime || null,
+        maxStayDays: maxStayDays === '' ? null : Number(maxStayDays),
         populationTypesServed,
         // Slice 4 §10 — normalize on save (warroom H1). Empty/default
         // state -> null so BedSearchService branch (c) stays reachable.
@@ -835,6 +850,39 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
             />
             Wheelchair Accessible
           </label>
+        </div>
+
+        <div data-testid="shelter-stay-rules" style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+          <div style={{ flex: '1 1 200px' }}>
+            <label htmlFor="shelter-curfew" style={labelStyle}><FormattedMessage id="shelter.curfew" /></label>
+            <input
+              id="shelter-curfew"
+              data-testid="shelter-curfew"
+              type="time"
+              value={curfewTime}
+              onChange={(e) => setCurfewTime(e.target.value)}
+              style={inputStyle}
+            />
+          </div>
+          <div style={{ flex: '1 1 200px' }}>
+            <label htmlFor="shelter-max-stay" style={labelStyle}><FormattedMessage id="shelter.maxStayDays" /></label>
+            <input
+              id="shelter-max-stay"
+              data-testid="shelter-max-stay"
+              ref={maxStayRef}
+              type="number"
+              value={maxStayDays}
+              onChange={(e) => { setMaxStayDays(e.target.value); setMaxStayInvalid(false); }}
+              aria-invalid={maxStayInvalid || undefined}
+              aria-describedby={maxStayInvalid ? 'shelter-max-stay-error' : undefined}
+              style={inputStyle}
+            />
+            {maxStayInvalid && (
+              <p id="shelter-max-stay-error" data-testid="shelter-max-stay-error" role="alert" style={{ margin: '6px 0 0', fontSize: text.sm, color: color.error }}>
+                <FormattedMessage id="shelter.maxStayDays.invalid" />
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Population Types Served */}
