@@ -171,4 +171,12 @@ Errors 0, no new alerts, no 5xx in the frontend log.
 
 ## Execution record
 
-To be filled at deploy.
+Website switched 2026-12-16 00:10:41Z.
+
+- **CI:** PRs #293, #294 and #295 and main (47d0e4d) green. On #293 one test needed a retry: it read a shared sign-in file while another test was writing it. Fixed in #295. On #295 the Prometheus rules job failed once because Docker Hub answered 403 to the image download; the rerun passed. The job now retries the download.
+- **Rehearsals:** runs 1 and 2 passed on 3e5bf58, which has the same files as the tagged commit.
+- **Images:** frontend `4b1758225351`, rollback `v0.64.4-lastgood` = `5d96c7abcead`. Backend untouched, build `0.64.0`.
+- **Bundle:** `index-DLfg_nhz.js` to `index-DNt-JZ9_.js`.
+- **Smoke:** 19/19, first attempt.
+- **§6.3, live with a demo account:** 3/3. The same checks gave 0/3 on v0.64.4.
+- **After:** errors 0, alerts 0, 5xx 0. The v0.64.4 one-hour check was also clean.

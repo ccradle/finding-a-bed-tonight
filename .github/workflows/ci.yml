@@ -53,6 +53,15 @@ jobs:
     # Step 4.5 so a broken or regressed rule cannot reach main.
     steps:
       - uses: actions/checkout@v4
+      - name: Download promtool image (Docker Hub sometimes refuses a request)
+        run: |
+          for attempt in 1 2 3 4; do
+            docker pull -q prom/prometheus:v2.51.0 && exit 0
+            [ "$attempt" = 4 ] || sleep $((attempt * 10))
+          done
+          echo "::error::prom/prometheus:v2.51.0 could not be downloaded after 4 attempts"
+          exit 1
+
       - name: promtool check rules
         run: |
           docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint sh prom/prometheus:v2.51.0 \
