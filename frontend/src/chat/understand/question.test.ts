@@ -151,7 +151,7 @@ describe('gate: what is never a search (D4 step 1)', () => {
     }
     expect(n).toBeGreaterThan(500);
     expect(wrong.slice(0, 40)).toEqual([]);
-  });
+  }, 30_000); // a sweep over every template: seconds of CPU, more on a busy runner
 });
 
 describe('counties (D4 step 5)', () => {

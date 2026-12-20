@@ -14,10 +14,11 @@ import en from '../i18n/en.json';
 import es from '../i18n/es.json';
 import { api } from '../services/api';
 import { runAction } from './actions/actions';
-import { buildGrammar, parseUtterance } from './parser/parser';
+import { buildGrammar } from './parser/parser';
 import { initialState, reduce } from './dialogue/reducer';
 import { toTurnReport } from './telemetry';
 import type { Chip, Context, DialogueState, Effect, Event, ShelterOption } from './dialogue/types';
+import { intentOf } from './questions/understood';
 
 /** chat-usability-fixes, U1 to U14: each block names the finding it covers. */
 const mocked = api as unknown as { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn>; patch: ReturnType<typeof vi.fn> };
@@ -49,6 +50,7 @@ const found = (...list: ShelterOption[]): Event => ({ type: 'executed', intent: 
 const last = (s: DialogueState) => s.messages[s.messages.length - 1];
 const key = (s: DialogueState) => (last(s).text as { key: string }).key;
 const executes = (e: Effect[]) => e.filter((x): x is Extract<Effect, { type: 'execute' }> => x.type === 'execute');
+
 
 describe('U1: card buttons act on their own card', () => {
   it('Hold on an earlier list names that card, also when it is not in the newest results', () => {
@@ -147,8 +149,7 @@ describe('U6: suggested phrases work in every CoC', () => {
       expect(shown.length).toBeGreaterThan(9);
       for (const [k, s] of shown) {
         expect(s, k).not.toMatch(/Wake|Hope House/);
-        const p = parseUtterance(bare, s.replace(/^[^:]*:\s*/, ''), lang);
-        expect(p?.intent, s).toBe(k === 'chat.composer.placeholder' ? 'search_beds' : k.slice('chat.example.'.length));
+        expect(intentOf(bare, s.replace(/^[^:]*:\s*/, ''), lang), s).toBe(k === 'chat.composer.placeholder' ? 'search_beds' : k.slice('chat.example.'.length));
       }
     });
   }

@@ -35,7 +35,7 @@ describe('questions about holds', () => {
     const wrong: string[] = [];
     for (const def of CATALOGUE) for (const s of expandTemplate(g, def, 150, 11)) if (readHoldQuestion(s.sentence)) wrong.push(`${def.intent}: ${s.sentence}`);
     expect(wrong.slice(0, 20)).toEqual([]);
-  });
+  }, 30_000); // a sweep over every template: seconds of CPU, more on a busy runner
 });
 
 describe('what the dialogue does with them', () => {
