@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { shouldRefuseDestructiveRender, type Variant } from './ConfirmActionModal';
+import type { Variant } from './ConfirmActionModal';
+import { shouldRefuseDestructiveRender } from './confirmActionGuards';
 
 /**
  * Round 9 #7 — pin the empty-slug refusal contract.

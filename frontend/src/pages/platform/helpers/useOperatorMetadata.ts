@@ -42,11 +42,11 @@ export function useOperatorMetadata(): State {
   const [anonymized, setAnonymized] = useState(false);
   const [tick, setTick] = useState(0);
 
-  const refetch = useCallback(() => setTick((t) => t + 1), []);
+  // loading starts true for the first fetch; a refetch marks it here, not inside the effect
+  const refetch = useCallback(() => { setLoading(true); setTick((t) => t + 1); }, []);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     (async () => {
       try {
         const response = await platformFetch('/api/v1/auth/platform/me');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseObservabilityError } from './ObservabilityActionCard';
+import { parseObservabilityError } from './observabilityError';
 
 /**
  * Pure unit coverage of the observability error-parser. Mirrors the

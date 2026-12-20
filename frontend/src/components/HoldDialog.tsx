@@ -42,10 +42,16 @@ export interface HoldAttribution {
   holdNotes?: string;
 }
 
-export function HoldDialog({
-  isOpen,
+/**
+ * The dialog body mounts when the dialog opens and unmounts when it closes, so every open starts
+ * with empty fields and no state has to be reset.
+ */
+export function HoldDialog(props: HoldDialogProps) {
+  return props.isOpen ? <HoldDialogBody {...props} /> : null;
+}
+
+function HoldDialogBody({
   shelterName,
-  populationType: _populationType,
   populationTypeLabel,
   onSubmit,
   onCancel,
@@ -67,25 +73,18 @@ export function HoldDialog({
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // Reset state on open transition + auto-focus Confirm.
+  // Auto-focus Confirm on open; return focus on close.
   useEffect(() => {
-    if (isOpen) {
-      previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
-      setName('');
-      setDob('');
-      setNotes('');
-      setSubmitting(false);
-      setError(null);
-      // Defer focus to the next tick so the modal is in the DOM.
-      const t = setTimeout(() => confirmButtonRef.current?.focus(), 0);
-      return () => clearTimeout(t);
-    }
-    // On close transition, return focus to whatever opened the dialog.
-    previouslyFocusedRef.current?.focus?.();
-    return undefined;
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+    const opener = document.activeElement as HTMLElement | null;
+    previouslyFocusedRef.current = opener;
+    // Defer focus to the next tick so the modal is in the DOM.
+    const t = setTimeout(() => confirmButtonRef.current?.focus(), 0);
+    return () => {
+      clearTimeout(t);
+      // On close, return focus to whatever opened the dialog.
+      opener?.focus?.();
+    };
+  }, []);
 
   const today = new Date().toISOString().slice(0, 10);
   const dobFloor = '1900-01-01';

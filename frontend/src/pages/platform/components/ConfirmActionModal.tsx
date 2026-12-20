@@ -16,26 +16,12 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { color } from '../../../theme/colors';
+import { shouldRefuseDestructiveRender } from './confirmActionGuards';
 
 export type Variant =
   | { kind: 'print' }
   | { kind: 'copy' }
   | { kind: 'destructive'; expectedSlug: string; actionLabel: string };
-
-/**
- * Round 9 #7 — extracted predicate so the empty-slug refusal contract
- * can be unit-tested without rendering JSX (no RTL/jsdom in this tree).
- * Returns true iff the modal must early-return rather than mount.
- *
- * The contract: a destructive variant with a falsy `expectedSlug` would
- * make the typed-confirm match logic vacuous (`'' === ''` enables the
- * confirm button on first paint), so the modal refuses to render. The
- * caller is misconfigured; surfacing as a no-render + console.error is
- * loud enough to catch in dev without leaking destructive UX in prod.
- */
-export function shouldRefuseDestructiveRender(variant: Variant): boolean {
-  return variant.kind === 'destructive' && !variant.expectedSlug;
-}
 
 interface Props {
   open: boolean;
@@ -97,8 +83,15 @@ function actionLabel(variant: Variant): string {
   }
 }
 
-export function ConfirmActionModal({
-  open,
+/**
+ * The body mounts when the modal opens, so the typed slug starts empty on every open and no
+ * state has to be reset.
+ */
+export function ConfirmActionModal(props: Props) {
+  return props.open ? <ConfirmActionModalBody {...props} /> : null;
+}
+
+function ConfirmActionModalBody({
   variant,
   heading,
   body,
@@ -109,16 +102,11 @@ export function ConfirmActionModal({
   const slugInputId = useId();
   const [typedSlug, setTypedSlug] = useState('');
 
-  // Default-focus Cancel + reset typed slug whenever the modal opens.
+  // Default-focus Cancel when the modal opens.
   useEffect(() => {
-    if (open) {
-      setTypedSlug('');
-      // Defer to next microtask so the modal is mounted before focus.
-      Promise.resolve().then(() => cancelRef.current?.focus());
-    }
-  }, [open]);
-
-  if (!open) return null;
+    // Defer to next microtask so the modal is mounted before focus.
+    Promise.resolve().then(() => cancelRef.current?.focus());
+  }, []);
 
   // Round 8 N3 / round 9 #7 — refuse to render a destructive modal
   // with an empty expectedSlug. The typed-slug match logic

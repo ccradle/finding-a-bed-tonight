@@ -1,11 +1,12 @@
 import { useState, useEffect, useContext, useRef } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
-import { api, ApiError } from '../../../services/api';
+import { api } from '../../../services/api';
 import { useTenantConfig } from '../../../tenant/TenantConfigContext';
 import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
 
 import { AuthContext } from '../../../auth/AuthContext';
+import { parseDvPolicyError } from './dvPolicyError';
 
 /**
  * Pure helper extracted for Vitest coverage (codebase convention: no
@@ -24,19 +25,6 @@ import { AuthContext } from '../../../auth/AuthContext';
 export type DvPolicyErrorParse =
   | { kind: 'structured'; remainingDvShelters: number }
   | { kind: 'generic'; message?: string };
-
-export function parseDvPolicyError(err: unknown): DvPolicyErrorParse {
-  if (!(err instanceof ApiError)) {
-    return { kind: 'generic' };
-  }
-  const errorCode = err.context?.errorCode as string | undefined;
-  const remainingRaw = err.context?.remaining_dv_shelter_count;
-  if (errorCode === 'tenant.dvPolicy.cannotDisableWhileDvSheltersExist'
-      && typeof remainingRaw === 'number') {
-    return { kind: 'structured', remainingDvShelters: remainingRaw };
-  }
-  return { kind: 'generic', message: err.message };
-}
 
 /**
  * dv-policy-tenant-flag — admin panel section letting a COC_ADMIN flip

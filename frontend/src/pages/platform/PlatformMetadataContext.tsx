@@ -10,18 +10,10 @@
  * {@link usePlatformMetadata} — one fetch, two readers.
  */
 
-import { createContext, useContext, type ReactNode } from 'react';
-import { useOperatorMetadata, type PlatformOperatorMe } from './helpers/useOperatorMetadata';
+import type { ReactNode } from 'react';
+import { useOperatorMetadata } from './helpers/useOperatorMetadata';
+import { PlatformMetadataContext } from './usePlatformMetadata';
 
-interface PlatformMetadataValue {
-  data: PlatformOperatorMe | null;
-  loading: boolean;
-  error: Error | null;
-  anonymized: boolean;
-  refetch: () => void;
-}
-
-const PlatformMetadataContext = createContext<PlatformMetadataValue | null>(null);
 
 export function PlatformMetadataProvider({ children }: { children: ReactNode }) {
   const value = useOperatorMetadata();
@@ -30,14 +22,4 @@ export function PlatformMetadataProvider({ children }: { children: ReactNode }) 
       {children}
     </PlatformMetadataContext.Provider>
   );
-}
-
-export function usePlatformMetadata(): PlatformMetadataValue {
-  const ctx = useContext(PlatformMetadataContext);
-  if (!ctx) {
-    throw new Error(
-      'usePlatformMetadata must be used inside <PlatformMetadataProvider>',
-    );
-  }
-  return ctx;
 }

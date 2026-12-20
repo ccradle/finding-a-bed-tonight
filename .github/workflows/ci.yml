@@ -213,7 +213,8 @@ jobs:
         run: npm ci
       - name: Lint
         working-directory: frontend
-        run: npm run lint 2>/dev/null || echo "No lint script configured"
+        # A lint error fails the build. Until 2026-12-20 this step ended in `|| echo`, which hid 26 errors.
+        run: npm run lint
       - name: Build
         working-directory: frontend
         run: npm run build

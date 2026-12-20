@@ -1,9 +1,10 @@
 import { useState, useEffect, useContext, useRef } from 'react';
-import { FormattedMessage, useIntl, type IntlShape } from 'react-intl';
-import { api, ApiError } from '../../../services/api';
+import { FormattedMessage, useIntl } from 'react-intl';
+import { api } from '../../../services/api';
 import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
 import { AuthContext } from '../../../auth/AuthContext';
+import { parseTemperatureError } from './temperatureError';
 
 /**
  * Pure helper extracted for Vitest coverage (codebase convention: no
@@ -22,20 +23,6 @@ import { AuthContext } from '../../../auth/AuthContext';
 export type TemperatureErrorParse =
   | { kind: 'out-of-range'; message: string }
   | { kind: 'generic'; message?: string };
-
-export function parseTemperatureError(err: unknown, intl: IntlShape): TemperatureErrorParse {
-  if (!(err instanceof ApiError)) {
-    return { kind: 'generic' };
-  }
-  const errorCode = err.context?.errorCode as string | undefined;
-  if (errorCode === 'tenant.surgeThreshold.outOfRange') {
-    return {
-      kind: 'out-of-range',
-      message: intl.formatMessage({ id: 'admin.observability.thresholdError' }),
-    };
-  }
-  return { kind: 'generic', message: err.message };
-}
 
 /**
  * surge-temperature-threshold — admin-panel section letting a COC_ADMIN

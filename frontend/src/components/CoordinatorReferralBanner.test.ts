@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-  computeBannerClickTarget,
-  type BannerClickTarget,
-} from './CoordinatorReferralBanner';
+import type { BannerClickTarget } from './CoordinatorReferralBanner';
+import { computeBannerClickTarget } from './coordinatorReferralBannerTarget';
 
 /**
  * Pure-function tests for {@link computeBannerClickTarget} — the target-

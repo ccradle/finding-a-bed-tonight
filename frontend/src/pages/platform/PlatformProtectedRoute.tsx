@@ -18,7 +18,7 @@
 
 import { Navigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { usePlatformAuth } from '../../auth/PlatformAuthContext';
+import { usePlatformAuth } from '../../auth/usePlatformAuth';
 import { isExpired } from './helpers/platformJwt';
 
 /**

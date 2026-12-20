@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../../services/api';
-import { parseTemperatureError } from './SurgeTemperatureSettings';
+import type { IntlShape } from 'react-intl';
+import { parseTemperatureError } from './temperatureError';
 
 /**
  * platform-observability-split tasks §6.5 + §10.1 — pure unit coverage of
@@ -15,9 +16,9 @@ import { parseTemperatureError } from './SurgeTemperatureSettings';
  * Anything else → generic fallback.
  */
 
-const intl: any = {
+const intl = {
   formatMessage: ({ id }: { id: string }) => `[i18n:${id}]`,
-};
+} as unknown as IntlShape;
 
 describe('parseTemperatureError', () => {
   it('returns out-of-range with localized message for the spec error code', () => {

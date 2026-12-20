@@ -19,7 +19,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { color } from '../../theme/colors';
-import { usePlatformAuth } from '../../auth/PlatformAuthContext';
+import { usePlatformAuth } from '../../auth/usePlatformAuth';
 import { platformFetch } from './helpers/platformApi';
 
 interface VerifyResponse {

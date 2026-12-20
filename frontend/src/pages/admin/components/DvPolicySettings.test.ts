@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../../services/api';
-import { parseDvPolicyError } from './DvPolicySettings';
+import { parseDvPolicyError } from './dvPolicyError';
 
 /**
  * dv-policy-tenant-flag tasks §9.1 + §9.2 — pure unit coverage of the

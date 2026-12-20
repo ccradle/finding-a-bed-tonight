@@ -17,7 +17,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { color } from '../../theme/colors';
-import { usePlatformAuth } from '../../auth/PlatformAuthContext';
+import { usePlatformAuth } from '../../auth/usePlatformAuth';
 
 const SESSION_EXPIRED_TOAST_KEY = 'fabt.platform.toast.session-expired';
 

@@ -16,14 +16,13 @@
  */
 
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
 } from 'react';
 import type { ReactNode } from 'react';
+import { PlatformAuthContext, type PlatformAuthContextValue } from './usePlatformAuth';
 import {
   clearPlatformJwt,
   isExpired,
@@ -31,26 +30,7 @@ import {
   readPlatformJwt,
   writePlatformJwt,
 } from '../pages/platform/helpers/platformJwt';
-import type { PlatformJwtClaims } from '../pages/platform/helpers/platformJwt';
 
-interface PlatformAuthContextValue {
-  /** Raw JWT string from sessionStorage, or null. */
-  jwt: string | null;
-  /** Parsed claims of the current JWT, or null. */
-  claims: PlatformJwtClaims | null;
-  /** Convenience: claims.sub if present. */
-  operatorId: string | null;
-  /** True iff a JWT is present and `exp` is in the future. */
-  isAuthenticated: boolean;
-  /** True iff the JWT has `mfaVerified=true` (post-MFA access tokens). */
-  isMfaVerified: boolean;
-  /** Persists the token in sessionStorage and refreshes context state. */
-  login: (token: string) => void;
-  /** Wipes the token + context state. Does NOT call the backend. */
-  logout: () => void;
-}
-
-const PlatformAuthContext = createContext<PlatformAuthContextValue | null>(null);
 
 export function PlatformAuthProvider({ children }: { children: ReactNode }) {
   const [jwt, setJwt] = useState<string | null>(() => readPlatformJwt());
@@ -97,12 +77,4 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
       {children}
     </PlatformAuthContext.Provider>
   );
-}
-
-export function usePlatformAuth(): PlatformAuthContextValue {
-  const ctx = useContext(PlatformAuthContext);
-  if (!ctx) {
-    throw new Error('usePlatformAuth must be used within a PlatformAuthProvider');
-  }
-  return ctx;
 }

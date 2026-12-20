@@ -1,11 +1,9 @@
-/* eslint-disable react/no-danger -- This file explicitly forbids dangerouslySetInnerHTML
-   per warroom round 3 BLOCKER M1; lint rule check is here as a regression guard. */
 /**
  * One-shot backup-codes display (F11 task 4.3 / spec Requirement: Backup
  * codes one-shot display with confirmation gate).
  *
  * Codes render via React text-node interpolation only (NEVER
- * dangerouslySetInnerHTML — Marcus condition + ESLint rule above).
+ * dangerouslySetInnerHTML — Marcus condition; enforced app-wide by the no-restricted-syntax rule in eslint.config.js).
  * Continue button is disabled until the operator checks "I have saved
  * my backup codes." Print + Copy each go through ConfirmActionModal.
  *

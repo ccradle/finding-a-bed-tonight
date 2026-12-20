@@ -19,10 +19,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { color } from '../../../theme/colors';
-import { usePlatformAuth } from '../../../auth/PlatformAuthContext';
+import { usePlatformAuth } from '../../../auth/usePlatformAuth';
 import { secondsUntilExpiry } from '../helpers/platformJwt';
 import { platformFetch } from '../helpers/platformApi';
-import { usePlatformMetadata } from '../PlatformMetadataContext';
+import { usePlatformMetadata } from '../usePlatformMetadata';
 import { maskEmail } from '../helpers/maskEmail';
 
 const SESSION_EXPIRED_TOAST_KEY = 'fabt.platform.toast.session-expired';
