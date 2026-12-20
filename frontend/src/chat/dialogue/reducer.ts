@@ -6,6 +6,7 @@
 import { INTENTS, intentsForUser, type IntentName } from '../parser/intents';
 import { isDangerSignal, isLocationQuestion } from '../understand/safety';
 import { findTopic } from '../understand/topics';
+import { readHoldQuestion, type HoldQuestion } from '../understand/holds';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
@@ -65,7 +66,7 @@ function slotChips(intent: IntentName, slot: SlotName, ctx: Context, slots: Slot
     case 'reservation':
       return ctx.myHolds.map((h) => ({ kind: 'slot', slot, value: h.id, text: t('chat.chip.hold', { shelter: h.shelterName, population: '' }), secondary: POPULATION_LABEL_KEYS[h.populationType] }));
     case 'period':
-      return (['tonight', 'last7', 'last30', 'thisMonth', 'lastMonth'] as const).map((k) => ({ kind: 'slot', slot, value: k, text: t(`chat.period.${k}`) }));
+      return (['tonight', 'yesterday', 'last7', 'last30', 'thisMonth', 'lastMonth'] as const).map((k) => ({ kind: 'slot', slot, value: k, text: t(`chat.period.${k}`) }));
     case 'counts':
       return []; // free text only: "3 families arrived"; the question explains the form
     default: {
@@ -214,6 +215,23 @@ function fixedReply(state: DialogueState, text: Text, reply: Message['reply'], c
   const prev = open ? [...state.messages].reverse().find((m) => m.from === 'bot' && m.chips?.length) : undefined;
   const s = push({ ...state, missStreak: 0 }, { from: 'bot', text, chips: prev?.chips ?? chips, card: prev?.card, openInForm: prev?.openInForm ?? '/outreach', reply });
   return { state: s, effects: [helpMetric] };
+}
+
+/**
+ * Questions about holds (D15). Fixed texts count as help; an opened page as open_form. Chat never asks the
+ * server for a shelter's holds: the user's own list, or the page that already shows them.
+ */
+function holdQuestion(state: DialogueState, kind: HoldQuestion): Step {
+  const ctx = state.ctx;
+  if (kind === 'extend') return fixedReply(state, t('chat.holdInfo.extend'), 'info', intentChips(ctx));
+  if (kind === 'length') return fixedReply(state, t('chat.holdInfo.length'), 'info', intentChips(ctx));
+  const page = kind !== 'shelter' ? null : ctx.roles.includes('COORDINATOR') ? '/coordinator' : ctx.roles.includes('COC_ADMIN') ? '/bed-maintenance' : null;
+  if (page) {
+    const s = idleReply({ ...state, missStreak: 0 }, t(page === '/coordinator' ? 'chat.holdInfo.openDashboard' : 'chat.openingBedMaintenance'), { openInForm: page, reply: 'open' });
+    return { state: s, effects: [{ type: 'metric', intent: 'open_form', outcome: 'matched' }, { type: 'openForm', url: page }] };
+  }
+  const step = advance({ ...state, missStreak: 0 }, 'my_holds', {});
+  return { state: step.state, effects: [{ type: 'metric', intent: 'my_holds', outcome: 'matched' }, ...step.effects] };
 }
 
 /** What chat cannot judge (D16). Nothing about the person is sent: the counter is the same as for help. */
@@ -578,6 +596,10 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         const asked = topic.kind === 'stop' ? question() : null;
         return topicReply(s, topic, asked?.kind === 'search' ? searchSlots({ ...asked, unused: [] }, template) : template ?? null);
       }
+      // Questions about holds (D15): strict patterns, checked before the templates so that
+      // "can you hold a bed for 3 hours" is answered and never starts a hold.
+      const aboutHolds = readHoldQuestion(raw);
+      if (aboutHolds) return holdQuestion(s, aboutHolds);
       if (HELLO.test(fold(raw))) return smallTalk(s, t('chat.small.hello'));
       if (THANKS.test(fold(raw))) return smallTalk(s, t('chat.small.thanks'));
       // "show all holds": every hold for those who manage them, their own for everyone else

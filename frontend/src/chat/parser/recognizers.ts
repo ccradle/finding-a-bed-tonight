@@ -13,7 +13,7 @@ export interface Period {
   from: string;
   to: string;
   /** stable key for replies and deep links */
-  key: 'tonight' | 'tomorrow' | 'last7' | 'last30' | 'thisMonth' | 'lastMonth';
+  key: 'tonight' | 'tomorrow' | 'yesterday' | 'last7' | 'last30' | 'thisMonth' | 'lastMonth';
 }
 
 export interface NumberDateRecognizer {
@@ -37,6 +37,7 @@ const PERIODS: Record<string, Period['key']> = {
   // en
   tonight: 'tonight', today: 'tonight', 'this evening': 'tonight',
   tomorrow: 'tomorrow', 'tomorrow night': 'tomorrow',
+  yesterday: 'yesterday', 'last night': 'yesterday',
   'last 7 nights': 'last7', 'last seven nights': 'last7', 'last 7 days': 'last7', 'last seven days': 'last7',
   'past 7 nights': 'last7', 'past week': 'last7', 'last week': 'last7', 'this week': 'last7',
   'last 30 nights': 'last30', 'last 30 days': 'last30', 'past 30 days': 'last30', 'past month': 'last30',
@@ -45,6 +46,7 @@ const PERIODS: Record<string, Period['key']> = {
   // es
   'esta noche': 'tonight', hoy: 'tonight', 'esta tarde': 'tonight',
   manana: 'tomorrow', 'manana por la noche': 'tomorrow',
+  ayer: 'yesterday', anoche: 'yesterday',
   'ultimas 7 noches': 'last7', 'ultimas siete noches': 'last7', 'ultimos 7 dias': 'last7', 'ultimos siete dias': 'last7',
   'ultima semana': 'last7', 'la semana pasada': 'last7', 'semana pasada': 'last7', 'esta semana': 'last7',
   'ultimos 30 dias': 'last30', 'ultimas 30 noches': 'last30', 'ultimo mes': 'last30',
@@ -63,6 +65,7 @@ export function resolvePeriod(key: Period['key'], today: Date = new Date()): Per
   switch (key) {
     case 'tonight': return { key, from: iso(t), to: iso(t) };
     case 'tomorrow': { const d = addDays(t, 1); return { key, from: iso(d), to: iso(d) }; }
+    case 'yesterday': { const d = addDays(t, -1); return { key, from: iso(d), to: iso(d) }; }
     case 'last7': return { key, from: iso(addDays(t, -6)), to: iso(t) };
     case 'last30': return { key, from: iso(addDays(t, -29)), to: iso(t) };
     case 'thisMonth': return { key, from: iso(new Date(t.getFullYear(), t.getMonth(), 1)), to: iso(t) };
