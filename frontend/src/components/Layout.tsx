@@ -86,6 +86,10 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
   );
 
   const intl = useIntl();
+  // The reconnect-replay effect below registers once; read the current locale
+  // through a ref so a language switch after mount still applies (#85).
+  const intlRef = useRef(intl);
+  useEffect(() => { intlRef.current = intl; }, [intl]);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const { notifications, unreadCount, markRead, markAllRead, dismiss, loadMore, hasMore, loadingMore, connected } = useNotifications();
   const [queueSize, setQueueSize] = useState(0);
@@ -149,18 +153,19 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
         // Notify components (e.g., OutreachSearch) of replay outcomes
         window.dispatchEvent(new CustomEvent<ReplayResult>('fabt-queue-replayed', { detail: result }));
 
+        const fmt = (id: string, count: number) => intlRef.current.formatMessage({ id }, { count });
         const messages: string[] = [];
         if (result.succeeded > 0) {
-          messages.push(`${result.succeeded} queued action${result.succeeded > 1 ? 's' : ''} sent`);
+          messages.push(fmt('offline.replay.sent', result.succeeded));
         }
         if (result.expired.length > 0) {
-          messages.push(`${result.expired.length} hold${result.expired.length > 1 ? 's' : ''} expired while offline`);
+          messages.push(fmt('offline.replay.holdsExpired', result.expired.length));
         }
         if (result.conflicts.length > 0) {
-          messages.push(`${result.conflicts.length} bed${result.conflicts.length > 1 ? 's were' : ' was'} taken while offline`);
+          messages.push(fmt('offline.replay.conflicts', result.conflicts.length));
         }
         if (result.failed > 0) {
-          messages.push(`${result.failed} action${result.failed > 1 ? 's' : ''} failed — will retry`);
+          messages.push(fmt('offline.replay.failed', result.failed));
         }
         // Show summary as a brief notification if anything happened
         if (messages.length > 0) {
@@ -281,6 +286,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
       <CriticalNotificationBanner notifications={notifications} />
       {replayMessage && (
         <div
+          data-testid="offline-replay-summary"
           role="status"
           aria-live="polite"
           style={{
