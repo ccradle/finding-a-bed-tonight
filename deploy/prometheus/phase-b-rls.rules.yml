@@ -28,11 +28,20 @@ groups:
       # tolerable steady-state rate is zero — non-zero means a publisher
       # is writing audit rows without a TenantContext wrap. Investigate
       # the `action` tag to locate the publisher.
+      # #270: the counter is created on the first fallback per action, so that
+      # series is born at 1 and increase() over it is 0. The `unless offset`
+      # branch fires on a newly created series; both branches use 1h windows
+      # so a lone event and a post-restart event are both caught.
       - alert: FabtPhaseBSystemTenantFallback
         expr: |
           sum by (action) (
-            rate(fabt_audit_system_insert_count_total[15m])
+            increase(fabt_audit_system_insert_count_total[1h])
           ) > 0
+          or
+          sum by (action) (
+            (fabt_audit_system_insert_count_total > 0)
+            unless (fabt_audit_system_insert_count_total offset 1h)
+          )
         for: 15m
         labels:
           severity: warning
@@ -41,9 +50,9 @@ groups:
         annotations:
           summary: "Phase B: audit row persisted under SYSTEM_TENANT_ID (publisher missed TenantContext)"
           description: |
-            Action {{ $labels.action }} is producing audit rows under the
-            SYSTEM_TENANT_ID sentinel at {{ $value | humanize }}/s over the
-            last 15 minutes. This means the publisher did not bind
+            Action {{ $labels.action }} produced about {{ $value | humanize }}
+            audit row(s) under the SYSTEM_TENANT_ID sentinel in the last
+            hour. This means the publisher did not bind
             TenantContext.runWithContext before ApplicationEventPublisher.
             Audit rows are being attributed to the SYSTEM tenant; real
             tenant history is incomplete.
@@ -62,11 +71,17 @@ groups:
       # blocked by Phase B, (2) a publisher that bound the wrong
       # TenantContext, (3) a SET LOCAL that died at statement end
       # (the classic Bug D autoCommit=true trap).
+      # #270: series born at 1 per (action, sqlstate); see SystemTenantFallback.
       - alert: FabtPhaseBRlsRejection
         expr: |
           sum by (action, sqlstate) (
-            rate(fabt_audit_rls_rejected_count_total{sqlstate="42501"}[10m])
+            increase(fabt_audit_rls_rejected_count_total{sqlstate="42501"}[1h])
           ) > 0
+          or
+          sum by (action, sqlstate) (
+            (fabt_audit_rls_rejected_count_total{sqlstate="42501"} > 0)
+            unless (fabt_audit_rls_rejected_count_total{sqlstate="42501"} offset 1h)
+          )
         for: 10m
         labels:
           severity: critical
@@ -75,8 +90,8 @@ groups:
         annotations:
           summary: "Phase B: audit INSERT rejected by FORCE ROW LEVEL SECURITY"
           description: |
-            Action {{ $labels.action }} is producing RLS-rejected audit
-            INSERTs at {{ $value | humanize }}/s (SQLState 42501). The
+            Action {{ $labels.action }} produced about {{ $value | humanize }}
+            RLS-rejected audit INSERT(s) in the last hour (SQLState 42501). The
             write path is binding a tenant_id that the RLS policy does
             not accept on the target table, OR the connection's
             app.tenant_id GUC was cleared before the INSERT executed.
@@ -143,11 +158,17 @@ groups:
       # constraint / connectivity problem. The main service catches +
       # logs these but also counts them so we can alert. Separated from
       # the 42501 alert because severity + runbook differ.
+      # #270: series born at 1 per (action, sqlstate); see SystemTenantFallback.
       - alert: FabtPhaseBAuditPersistFailure
         expr: |
           sum by (action, sqlstate) (
-            rate(fabt_audit_rls_rejected_count_total{sqlstate!="42501"}[10m])
+            increase(fabt_audit_rls_rejected_count_total{sqlstate!="42501"}[1h])
           ) > 0
+          or
+          sum by (action, sqlstate) (
+            (fabt_audit_rls_rejected_count_total{sqlstate!="42501"} > 0)
+            unless (fabt_audit_rls_rejected_count_total{sqlstate!="42501"} offset 1h)
+          )
         for: 10m
         labels:
           severity: warning
@@ -157,7 +178,7 @@ groups:
           summary: "Phase B: audit INSERT failing with non-RLS error"
           description: |
             Action {{ $labels.action }} is failing to persist with
-            SQLState {{ $labels.sqlstate }} at {{ $value | humanize }}/s.
+            SQLState {{ $labels.sqlstate }}, about {{ $value | humanize }} time(s) in the last hour.
             Not an RLS violation — investigate schema / connection /
             application-side bug. Audit rows are being dropped after
             the outer request has already returned 2xx, so users do not

@@ -147,11 +147,19 @@ groups:
       # security control is offline, (b) the aspect rejects the request
       # so no actual exposure occurred — but the next code change might
       # not be defended.
+      # #270: the counter is created on the first occurrence per action, so
+      # that series is born at 1 and rate() over it is 0. The `unless offset`
+      # branch fires on a newly created series.
       - alert: FabtPlatformActionWithoutJustification
         expr: |
           sum(
             rate(fabt_platform_action_without_justification_total{env="prod"}[5m])
           ) > 0
+          or
+          sum(
+            (fabt_platform_action_without_justification_total{env="prod"} > 0)
+            unless (fabt_platform_action_without_justification_total{env="prod"} offset 5m)
+          )
         for: 0m
         labels:
           severity: critical

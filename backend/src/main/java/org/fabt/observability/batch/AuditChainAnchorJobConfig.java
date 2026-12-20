@@ -80,6 +80,8 @@ public class AuditChainAnchorJobConfig {
     private final BatchJobScheduler batchJobScheduler;
     private final OciAuditAnchorProperties props;
     private final MeterRegistry meterRegistry;
+    /** #271: drives FabtAuditAnchorStalled; see {@link LastRunGauge}. */
+    private final LastRunGauge lastRun;
 
     public AuditChainAnchorJobConfig(JobRepository jobRepository,
                                       JdbcTemplate jdbc,
@@ -93,6 +95,10 @@ public class AuditChainAnchorJobConfig {
         this.batchJobScheduler = batchJobScheduler;
         this.props = props;
         this.meterRegistry = meterRegistryProvider.getIfAvailable();
+        this.lastRun = LastRunGauge.register(meterRegistry,
+                "fabt.audit.anchor.last_run.epoch_seconds",
+                "Epoch seconds of the last completed OCI audit-anchor run (seeded with start time)",
+                java.time.Clock.systemUTC(), LastRunGauge.jdbcStore(jdbc), JOB_NAME);
     }
 
     @Bean
@@ -174,6 +180,7 @@ public class AuditChainAnchorJobConfig {
                 }
             }
 
+            lastRun.markCompleted();
             log.info("OCI audit-anchor batch complete — runId={} succeeded={} failed={} skipped={} startedAt={}",
                     runId, succeeded, failed, skipped, runStart);
 

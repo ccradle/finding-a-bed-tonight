@@ -8,9 +8,9 @@
 # alert cannot fire until the counter is registered at 0 in a constructor
 # (feedback_counter_born_at_one_increase_zero, AuthThrottleCounterPrometheusNameTest).
 #
-# Every "lazily registered" entry below is therefore a known dead-alert risk, not
-# a settled state. The fix is the 0b05e77 pattern (register in the constructor,
-# pin the `X 0.0` sample in a test), after which the entry must be removed.
+# A "lazily registered" entry is a dead-alert risk unless its rule either registers
+# the counter at 0 (the 0b05e77 pattern, after which the entry is removed) or
+# carries the new-series branch (#270) with a promtool test proving it fires.
 #
 # First real run: 2026-12-14 against the local dev backend (lite,dev profiles).
 
@@ -22,19 +22,18 @@ fabt_backup_last_run_success                    # scripts/ops/db-backup.sh:60 (n
 fabt_backup_last_success_timestamp_seconds      # scripts/ops/db-backup.sh:56 (node-exporter textfile)
 fabt_backup_kek_generation                      # scripts/ops/db-backup.sh:69 (node-exporter textfile)
 
-# --- `_created` series: Micrometer does not emit them ---------------------------
-# PrometheusMeterRegistry (micrometer-registry-prometheus) emits no `_created`
-# samples in either the text or the OpenMetrics exposition (verified 2026-12-14:
-# zero fabt_*_created lines with Accept: application/openmetrics-text). Both
-# "Stalled" rules therefore can never fire and need a redesign (e.g. a gauge of
-# the last-run epoch set by the job) — tracked as a #245 follow-up.
-fabt_audit_chain_verify_runs_count_total_created        # FabtAuditChainVerifierStalled; counter is fabt.audit.chain_verify.runs.count (AuditChainVerifierJobConfig.java:228) — no _created sample exists
-fabt_audit_anchor_tenants_anchored_count_total_created  # FabtAuditAnchorStalled; counter is fabt.audit.anchor.tenants_anchored.count (AuditChainAnchorJobConfig.java:166) — no _created sample exists
+# --- conditional beans ------------------------------------------------------------
+# AuditChainAnchorJobConfig is @ConditionalOnProperty(fabt.oci.audit-anchor.enabled);
+# CI and dev run without it, so its gauge is absent there. Prod enables it.
+fabt_audit_anchor_last_run_epoch_seconds        # LastRunGauge registered in AuditChainAnchorJobConfig constructor (#271); bean absent unless fabt.oci.audit-anchor.enabled=true
 
 # --- lazily registered counters (first appear on the event they count) ---------
 # Each is built with Counter.builder(...).register(registry).increment() inside
 # the code path it measures, so a fresh backend exports nothing and the first
-# sample is 1 — increase()/rate() > 0 over it is 0 forever. Guard WARNs on these.
+# sample is 1 — increase()/rate() > 0 over it is 0. Every rule over these now adds
+# the new-series branch `(X > 0) unless (X offset w)` (#270), which fires on that
+# first sample; promtool tests in deploy/prometheus/tests/ prove it per rule. The
+# guard treats a rule carrying that branch as covered and does not warn.
 fabt_audit_chain_verify_drift_count_total       # AuditChainVerifierJobConfig.java:202, inside the verifier tasklet per tenant
 fabt_audit_chain_verify_error_count_total       # AuditChainVerifierJobConfig.java:218, inside the verifier tasklet catch block
 fabt_audit_anchor_upload_count_total            # AuditChainAnchorJobConfig.java:144/155, inside the anchor tasklet per tenant

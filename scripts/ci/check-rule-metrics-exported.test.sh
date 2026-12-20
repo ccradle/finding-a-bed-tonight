@@ -123,6 +123,46 @@ rc=$?
 set -e
 if [[ $rc -eq 2 ]]; then echo "  ok   missing rules -> 2"; else echo "  FAIL missing rules exit $rc (expected 2)"; failures=$((failures + 1)); fi
 
+# ---------------------------------------------------------------------------
+echo "Case 5: new-series branch (#270) covers its own metric, not a different one"
+cat > "$WORK/rules5.yml" <<'EOF'
+groups:
+  - name: fx5
+    rules:
+      - alert: FxCovered
+        expr: |
+          sum by (tenant) (
+            increase(fabt_fx_lazy_total{env="prod"}[1h])
+          ) > 0
+          or
+          sum by (tenant) (
+            (fabt_fx_lazy_total{env="prod"} > 0)
+            unless (fabt_fx_lazy_total{env="prod"} offset 1h)
+          )
+        labels:
+          severity: critical
+      - alert: FxWrongMetricInBranch
+        expr: |
+          sum(increase(fabt_fx_lazy_b_total[1h])) > 0
+          or
+          sum((fabt_fx_other_total > 0) unless (fabt_fx_other_total offset 1h))
+        labels:
+          severity: critical
+EOF
+{
+    echo 'fabt_fx_lazy_total    # lazy'
+    echo 'fabt_fx_lazy_b_total  # lazy'
+    echo 'fabt_fx_other_total   # lazy'
+} > "$WORK/allow5.txt"
+set +e
+SCRAPE_FILE="$FIX/scrape.txt" RULE_FILES="$WORK/rules5.yml" ALLOWLIST="$WORK/allow5.txt" \
+    bash "$GUARD" > "$WORK/run6.txt" 2>&1
+rc=$?
+set -e
+assert_not_contains "covered rule not warned"              "rule=FxCovered" "$WORK/run6.txt"
+assert_contains     "branch on another metric still warns" "fabt_fx_lazy_b_total  rule=FxWrongMetricInBranch" "$WORK/run6.txt"
+if [[ $rc -eq 0 ]]; then echo "  ok   exit code 0 (warnings only)"; else echo "  FAIL exit code $rc (expected 0)"; failures=$((failures + 1)); cat "$WORK/run6.txt"; fi
+
 echo
 if [[ $failures -eq 0 ]]; then
     echo "check-rule-metrics-exported.test.sh: all assertions passed"
