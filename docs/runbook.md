@@ -119,10 +119,10 @@ The Observability tab allows PLATFORM_OPERATOR users (post-G-4.4 platform admin 
 **Log level:** WARNING
 **Severity:** Medium
 
-**What it means:** One or more shelters have not published an availability snapshot in 8+ hours. Outreach workers may be seeing stale data.
+**What it means:** One or more active shelters have a bed count that no person has reported in 8+ hours (or ever), counted across all communities. Holds, reconciliation and shelter-detail edits do not refresh a count; only a coordinator update, an import with an occupied number, or "Counts are still right" does. Outreach workers may be seeing stale data.
 
 **Investigation:**
-1. Check the WARNING log for the specific shelter IDs and last update times
+1. Check the WARNING log for the specific shelter IDs and oldest report times (`oldestReport=null` means a group was never reported)
 2. Verify the shelter coordinator is still active (check app_user table)
 3. Check if the shelter's availability API endpoint is reachable
 4. Review recent bed_availability table entries: `SELECT * FROM bed_availability WHERE shelter_id = '<id>' ORDER BY snapshot_ts DESC LIMIT 5;`

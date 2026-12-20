@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.fabt.availability.domain.BedAvailability;
+import org.fabt.availability.api.CountReport;
 import org.fabt.availability.repository.BedAvailabilityRepository;
 import org.fabt.observability.DataFreshness;
 import org.fabt.observability.ObservabilityMetrics;
@@ -37,15 +38,16 @@ public class AvailabilityService {
             boolean acceptingNewGuests,
             int overflowBeds,
             Instant snapshotTs,
-            long dataAgeSeconds,
+            Long dataAgeSeconds,
             String dataFreshness,
             String updatedBy,
-            String notes
+            String notes,
+            Instant countReportedAt
     ) {
         public static AvailabilitySnapshot from(BedAvailability ba) {
-            long ageSeconds = ba.getSnapshotTs() != null
-                    ? Duration.between(ba.getSnapshotTs(), Instant.now()).getSeconds()
-                    : 0;
+            // Age of this group's last report (shelter-facts D1/D2); null = never reported.
+            Long ageSeconds = org.fabt.availability.api.CountAge.ageSeconds(
+                    java.util.Collections.singletonList(ba.getCountReportedAt()), Instant.now());
             return new AvailabilitySnapshot(
                     ba.getId(), ba.getShelterId(), ba.getPopulationType(),
                     ba.getBedsTotal(), ba.getBedsOccupied(), ba.getBedsOnHold(),
@@ -53,7 +55,7 @@ public class AvailabilityService {
                     ba.getOverflowBeds() != null ? ba.getOverflowBeds() : 0,
                     ba.getSnapshotTs(), ageSeconds,
                     DataFreshness.fromAgeSeconds(ageSeconds).name(),
-                    ba.getUpdatedBy(), ba.getNotes()
+                    ba.getUpdatedBy(), ba.getNotes(), ba.getCountReportedAt()
             );
         }
     }
@@ -87,16 +89,21 @@ public class AvailabilityService {
     public AvailabilitySnapshot createSnapshot(UUID shelterId, String populationType,
                                                 int bedsTotal, int bedsOccupied, int bedsOnHold,
                                                 boolean acceptingNewGuests, String notes,
-                                                String updatedBy) {
+                                                String updatedBy, CountReport report) {
         return createSnapshot(shelterId, populationType, bedsTotal, bedsOccupied, bedsOnHold,
-                acceptingNewGuests, notes, updatedBy, 0);
+                acceptingNewGuests, notes, updatedBy, 0, report);
     }
 
+    /**
+     * @param report how this row relates to a person's report of the count
+     *               (shelter-facts-in-answers D1). Required; no default.
+     */
     @Transactional
     public AvailabilitySnapshot createSnapshot(UUID shelterId, String populationType,
                                                 int bedsTotal, int bedsOccupied, int bedsOnHold,
                                                 boolean acceptingNewGuests, String notes,
-                                                String updatedBy, int overflowBeds) {
+                                                String updatedBy, int overflowBeds,
+                                                CountReport report) {
         io.micrometer.core.instrument.Timer.Sample timerSample = io.micrometer.core.instrument.Timer.start();
         UUID tenantId = TenantContext.getTenantId();
 
@@ -152,7 +159,7 @@ public class AvailabilityService {
                 acceptingNewGuests, updatedBy, notes
         );
         ba.setOverflowBeds(overflowBeds);
-        BedAvailability saved = repository.insert(ba);
+        BedAvailability saved = repository.insert(ba, report);
 
         // Synchronous cache invalidation BEFORE returning 200 (Design rule D6).
         // Per D-4.b-2: caller-side tenant prefix stripped; wrapper re-prefixes.

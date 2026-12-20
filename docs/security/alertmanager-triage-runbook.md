@@ -119,7 +119,7 @@ race, no action. `details` carries `jti` and `familyId` only, never a token.
 ### FabtPhaseBAuditPersistFailure (Phase B, WARNING)
 
 **Source:** `deploy/prometheus/phase-b-rls.rules.yml`
-**PromQL:** `sum by (action, sqlstate) (rate(fabt_audit_rls_rejected_count_total{sqlstate!="42501"}[10m])) > 0`
+**PromQL:** `sum by (action, sqlstate) (increase(fabt_audit_rls_rejected_count_total{sqlstate!="42501"}[1h])) > 0 or sum by (action, sqlstate) ((fabt_audit_rls_rejected_count_total{sqlstate!="42501"} > 0) unless (… offset 1h))` (a lazily created counter is born at 1, so increase() alone misses the first event — #270)
 **Meaning:** Audit-row INSERT is failing with a non-RLS error (any
 SQLState other than `42501`). Indicates schema / constraint /
 connectivity problem; rows are dropped after the outer request has
@@ -156,7 +156,7 @@ regression, full rollback to last-good image via tag-swap.
 ### FabtPhaseBRlsRejection (Phase B, CRITICAL)
 
 **Source:** `deploy/prometheus/phase-b-rls.rules.yml`
-**PromQL:** `sum by (action, sqlstate) (rate(fabt_audit_rls_rejected_count_total{sqlstate="42501"}[10m])) > 0`
+**PromQL:** `sum by (action, sqlstate) (increase(fabt_audit_rls_rejected_count_total{sqlstate="42501"}[1h])) > 0 or sum by (action, sqlstate) ((fabt_audit_rls_rejected_count_total{sqlstate="42501"} > 0) unless (… offset 1h))` (a lazily created counter is born at 1, so increase() alone misses the first event — #270)
 **Meaning:** Audit INSERT rejected by FORCE ROW LEVEL SECURITY (`42501`
 = insufficient privilege). A write path is binding a tenant_id that
 the RLS policy does not accept on the target table, OR the
@@ -173,7 +173,7 @@ executed (the classic `autoCommit=true` Bug D trap).
 ### FabtPhaseBSystemTenantFallback (Phase B, WARNING)
 
 **Source:** `deploy/prometheus/phase-b-rls.rules.yml`
-**PromQL:** `sum by (action) (rate(fabt_audit_system_insert_count_total[15m])) > 0`
+**PromQL:** `sum by (action) (increase(fabt_audit_system_insert_count_total[1h])) > 0 or sum by (action) ((fabt_audit_system_insert_count_total > 0) unless (… offset 1h))` (a lazily created counter is born at 1, so increase() alone misses the first event — #270)
 **Meaning:** `AuditEventService` could not resolve a tenant from
 `TenantContext` or the session's `app.tenant_id` GUC and fell back to
 the `SYSTEM_TENANT_ID` sentinel. After v0.43 + 7d, steady-state should
@@ -234,7 +234,7 @@ the same window.
 ### FabtPhaseCDetachedAuditPersistFailure (Phase C, WARNING)
 
 **Source:** `deploy/prometheus/phase-c-cache-isolation.rules.yml`
-**PromQL:** `sum by (action) (rate(fabt_audit_detached_failed_count_total{env="prod"}[15m])) > 0`
+**PromQL:** `sum by (action) (increase(fabt_audit_detached_failed_count_total{env="prod"}[1h])) > 0 or sum by (action) ((fabt_audit_detached_failed_count_total{env="prod"} > 0) unless (… offset 1h))` (a lazily created counter is born at 1, so increase() alone misses the first event — #270)
 **Meaning:** `DetachedAuditPersister.persistDetached` swallowed a
 persistence exception, losing a security-evidence audit row. Non-
 CRITICAL because the caller's business logic continued, but the

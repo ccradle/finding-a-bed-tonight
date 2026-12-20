@@ -39,7 +39,9 @@ public class AvailabilityRetryService {
                                                          int bedsTotal, int bedsOccupied, int bedsOnHold,
                                                          boolean acceptingNewGuests, String notes,
                                                          String updatedBy, int overflowBeds) {
+        // Only the coordinator/admin/API-key PATCH path uses this method: a report.
         return availabilityService.createSnapshot(shelterId, populationType, bedsTotal, bedsOccupied,
-                bedsOnHold, acceptingNewGuests, notes, updatedBy, overflowBeds);
+                bedsOnHold, acceptingNewGuests, notes, updatedBy, overflowBeds,
+                org.fabt.availability.api.CountReport.REPORTED_NOW);
     }
 }

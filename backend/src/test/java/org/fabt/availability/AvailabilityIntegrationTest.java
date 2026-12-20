@@ -87,8 +87,10 @@ class AvailabilityIntegrationTest extends BaseIntegrationTest {
 
         // Query as outreach worker
         HttpHeaders outreachHeaders = authHelper.outreachWorkerHeaders();
+        // The limit is wide on purpose: the test tenant is shared across the suite,
+        // and under CI's class order more than 20 shelters rank above this one.
         String body = """
-                {"populationType": "SINGLE_ADULT", "limit": 20}
+                {"populationType": "SINGLE_ADULT", "limit": 1000}
                 """;
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 "/api/v1/queries/beds",
@@ -104,11 +106,15 @@ class AvailabilityIntegrationTest extends BaseIntegrationTest {
         List<Map<String, Object>> results = (List<Map<String, Object>>) response.getBody().get("results");
         assertThat(results).isNotEmpty();
 
-        // Verify results have availability data
-        Map<String, Object> firstResult = results.get(0);
-        assertThat(firstResult).containsKey("availability");
-        assertThat(firstResult).containsKey("dataAgeSeconds");
-        assertThat(firstResult).containsKey("dataFreshness");
+        // Verify this test's shelter has availability data and a known age (its
+        // SINGLE_ADULT group was just reported; other shelters in the tenant may
+        // never have been reported, and their age is unknown, so the field is absent).
+        Map<String, Object> ours = results.stream()
+                .filter(r -> shelterId.toString().equals(r.get("shelterId")))
+                .findFirst().orElseThrow();
+        assertThat(ours).containsKey("availability");
+        assertThat(ours).containsKey("dataAgeSeconds");
+        assertThat(ours).containsKey("dataFreshness");
     }
 
     // -------------------------------------------------------------------------
@@ -198,9 +204,19 @@ class AvailabilityIntegrationTest extends BaseIntegrationTest {
     @Test
     void test_dataAgeSeconds_computedFromSnapshotTs() {
         HttpHeaders coordHeaders = authHelper.coordinatorHeaders();
+        HttpHeaders outreachHeaders = authHelper.outreachWorkerHeaders();
         submitAvailability(shelterId, coordHeaders, "SINGLE_ADULT", 50, 30, 0);
 
-        HttpHeaders outreachHeaders = authHelper.outreachWorkerHeaders();
+        // shelter-facts D2: the FAMILY_WITH_CHILDREN group has never been reported,
+        // so the shelter's age is unknown, not the age of the fresh adult count.
+        ResponseEntity<Map<String, Object>> partial = restTemplate.exchange(
+                "/api/v1/shelters/" + shelterId, HttpMethod.GET,
+                new HttpEntity<>(outreachHeaders), new ParameterizedTypeReference<>() {});
+        assertThat(partial.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(partial.getBody().get("data_age_seconds")).isNull();
+        assertThat(partial.getBody().get("data_freshness")).isEqualTo("UNKNOWN");
+
+        submitAvailability(shelterId, coordHeaders, "FAMILY_WITH_CHILDREN", 20, 5, 0);
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 "/api/v1/shelters/" + shelterId,
                 HttpMethod.GET,
@@ -209,7 +225,7 @@ class AvailabilityIntegrationTest extends BaseIntegrationTest {
         );
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        // data_age_seconds should be very small since we just submitted
+        // data_age_seconds should be very small since both groups were just reported
         Object dataAge = response.getBody().get("data_age_seconds");
         assertThat(dataAge).isNotNull();
         assertThat(((Number) dataAge).longValue()).isLessThan(60);

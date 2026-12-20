@@ -157,6 +157,13 @@ resilience4j:
 
 fabt:
   deployment-tier: ${FABT_DEPLOYMENT_TIER:lite}
+  # shelter-facts-in-answers D11: demo tenants re-report their unchanged counts on
+  # this schedule so the demo does not show every count as days old. Comma-separated
+  # tenant ids; EMPTY (off) by default. Never list a real community.
+  demo-count-refresh:
+    tenant-ids: ${FABT_DEMO_COUNT_REFRESH_TENANT_IDS:}
+    cron: ${FABT_DEMO_COUNT_REFRESH_CRON:0 0 9 * * *}
+    zone: ${FABT_DEMO_COUNT_REFRESH_ZONE:UTC}
   platform:
     # Public contact email for the FABT project team. Set via env var
     # FABT_PLATFORM_CONTACT_EMAIL on prod (~/fabt-secrets/.env.prod) and dev

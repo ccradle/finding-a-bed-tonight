@@ -67,7 +67,7 @@ psql pattern from `docs/security/dv-incident-response.md` step 3
 |---|---|---|---|
 | `FabtPlatformLoginFailureBurst` | warning | rate > 5/min sustained 2 min | This file → "Login failure burst" |
 | `FabtPlatformUserLockedOut` | info | rate > 0 over 5 min | This file → "Account lockout" |
-| `FabtPlatformActionWithoutJustification` | critical | rate > 0 over 5 min | This file → "Filter chain broken" |
+| `FabtPlatformActionWithoutJustification` | critical | rate > 0 over 5 min, or a new series (first occurrence; #270) | This file → "Filter chain broken" |
 
 ### `f11-platform-operator-ui.rules.yml` (F11 §5.4 v0.54)
 

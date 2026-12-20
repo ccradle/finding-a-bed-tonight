@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.fabt.availability.domain.BedAvailability;
+import org.fabt.availability.api.CountReport;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -33,6 +34,8 @@ public class BedAvailabilityRepository {
         ba.setUpdatedBy(rs.getString("updated_by"));
         ba.setNotes(rs.getString("notes"));
         ba.setOverflowBeds(rs.getObject("overflow_beds", Integer.class));
+        Timestamp reported = rs.getTimestamp("count_reported_at");
+        ba.setCountReportedAt(reported != null ? reported.toInstant() : null);
         return ba;
     };
 
@@ -112,13 +115,29 @@ public class BedAvailabilityRepository {
      * dropped. For system-driven writes (reservations), the advisory lock serializes
      * transactions so clock_timestamp() guarantees distinct timestamps.
      */
-    public BedAvailability insert(BedAvailability ba) {
+    public BedAvailability insert(BedAvailability ba, CountReport report) {
+        java.util.Objects.requireNonNull(report, "CountReport is required (shelter-facts-in-answers D1)");
+        // count_reported_at per design D1. CARRY_FORWARD reads the group's latest
+        // report inside this statement, not earlier in Java, so a hold event that
+        // races a coordinator report loses the race by at most the report's own
+        // uncommitted window; the next report corrects it.
         List<BedAvailability> results = jdbcTemplate.query(
                 """
+                WITH t AS (SELECT clock_timestamp() AS now)
                 INSERT INTO bed_availability
                     (shelter_id, tenant_id, population_type, beds_total, beds_occupied,
-                     beds_on_hold, accepting_new_guests, snapshot_ts, updated_by, notes, overflow_beds)
-                VALUES (?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, ?, ?)
+                     beds_on_hold, accepting_new_guests, snapshot_ts, updated_by, notes, overflow_beds,
+                     count_reported_at)
+                SELECT ?, ?, ?, ?, ?, ?, ?, t.now, ?, ?, ?,
+                        CASE ?
+                            WHEN 'REPORTED_NOW' THEN t.now
+                            WHEN 'CARRY_FORWARD' THEN (
+                                SELECT max(prev.count_reported_at)
+                                FROM bed_availability prev
+                                WHERE prev.shelter_id = ? AND prev.population_type = ?)
+                            ELSE NULL
+                        END
+                FROM t
                 ON CONFLICT ON CONSTRAINT uq_bed_avail_shelter_pop_ts DO NOTHING
                 RETURNING *
                 """,
@@ -126,7 +145,8 @@ public class BedAvailabilityRepository {
                 ba.getShelterId(), ba.getTenantId(), ba.getPopulationType(),
                 ba.getBedsTotal(), ba.getBedsOccupied(), ba.getBedsOnHold(),
                 ba.isAcceptingNewGuests(), ba.getUpdatedBy(), ba.getNotes(),
-                ba.getOverflowBeds() != null ? ba.getOverflowBeds() : 0
+                ba.getOverflowBeds() != null ? ba.getOverflowBeds() : 0,
+                report.name(), ba.getShelterId(), ba.getPopulationType()
         );
         if (results.isEmpty()) {
             // Concurrent insert — silently dropped per HSDS spec. Return the input as-is.
@@ -145,6 +165,41 @@ public class BedAvailabilityRepository {
      * domain types — the SQL JOIN is the only place reservation data crosses into
      * availability code.</p>
      */
+    /**
+     * Writes a new row for the group with the same numbers as its newest row and
+     * {@code count_reported_at = now}: "the counts are still right" (shelter-facts
+     * D3, D11). Must run inside a transaction: it first takes the same advisory
+     * lock as hold creation, so a hold placed at the same moment cannot be
+     * overwritten by the copied {@code beds_on_hold}.
+     *
+     * @return the new row, or null when the group has no row to confirm
+     */
+    public BedAvailability reportUnchanged(UUID shelterId, String populationType, String updatedBy) {
+        // Same key as ReservationRepository.acquireAdvisoryLock; if that formula
+        // changes, change this one with it.
+        long lockKey = (shelterId.hashCode() * 31L) + populationType.hashCode();
+        jdbcTemplate.execute("SELECT pg_advisory_xact_lock(" + lockKey + ")");
+        List<BedAvailability> rows = jdbcTemplate.query(
+                """
+                WITH t AS (SELECT clock_timestamp() AS now),
+                     prev AS (
+                         SELECT * FROM bed_availability
+                         WHERE shelter_id = ? AND population_type = ?
+                         ORDER BY snapshot_ts DESC LIMIT 1)
+                INSERT INTO bed_availability
+                    (shelter_id, tenant_id, population_type, beds_total, beds_occupied,
+                     beds_on_hold, accepting_new_guests, snapshot_ts, updated_by, notes, overflow_beds,
+                     count_reported_at)
+                SELECT prev.shelter_id, prev.tenant_id, prev.population_type, prev.beds_total, prev.beds_occupied,
+                       prev.beds_on_hold, prev.accepting_new_guests, t.now, ?, NULL, prev.overflow_beds, t.now
+                FROM prev, t
+                ON CONFLICT ON CONSTRAINT uq_bed_avail_shelter_pop_ts DO NOTHING
+                RETURNING *
+                """,
+                ROW_MAPPER, shelterId, populationType, updatedBy);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
     public record DriftRow(UUID tenantId, UUID shelterId, String populationType,
                            int snapshotValue, int actualCount) {
         public int delta() { return actualCount - snapshotValue; }

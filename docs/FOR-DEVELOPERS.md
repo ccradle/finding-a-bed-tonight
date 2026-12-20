@@ -120,6 +120,8 @@ Slice G-0 (issue #98) typed the `action` field from `String` to `AuditEventType`
 
 **Operator-driven rows carry the operator as actor**: `BED_HOLD_FORCE_RELEASED` (bed-maintenance, #101) is written once per hold a CoC admin releases, with `actor_user_id` = the admin and payload `{reservation_id, shelter_id, population_type, created_by_user_id, reason, state_at_release, hold_age_seconds, release_mode}`. Contrast `BED_HOLDS_RECONCILED`, which is system-driven (`actor_user_id` null). Both go through `ApplicationEventPublisher` from a controller-initiated path; only the batch tasklet writes via the repository directly (see its Javadoc for why).
 
+**Demo count refresh rows**: `DEMO_COUNTS_REFRESHED` is written once per listed demo tenant per run of the demo count refresh (`DemoCountRefreshService`, shelter-facts-in-answers D11), with `shelters` and `rows` in the details and no actor. The job acts only on tenant ids in `FABT_DEMO_COUNT_REFRESH_TENANT_IDS` (comma-separated; empty = off, the default; never list a real community) on the schedule `FABT_DEMO_COUNT_REFRESH_CRON` in the zone `FABT_DEMO_COUNT_REFRESH_ZONE` (defaults `0 0 9 * * *`, `UTC`; the public demo uses `0 0 6-22/2 * * *` in `America/New_York`, because one nightly run would read as stale from midday under the 8-hour rule). It re-reports each active shelter's counts unchanged (`updated_by = 'demo-refresh'`), so a demo nobody staffs does not show every count as days old.
+
 **Test-only rows**: use `AuditEventType.TEST_PROBE` for synthetic audit rows fabricated by tests exercising audit plumbing (RLS binding, orphan-path fallback, counter deltas). Pair with a UUID probe token in the details payload for row isolation. Never reuse a business case like `BED_HOLDS_RECONCILED` for test rows — it pollutes operator-facing counters + audit-trail semantics.
 
 **Wire-name stability is a hard contract**. The `.name()` of each enum case is what's stored in `audit_events.action`, what external compliance queries filter on, and what Phase G chain hashing ingests. Renaming a case requires a data migration of historical rows and any external system consuming them.
@@ -671,7 +673,7 @@ curl -s -X POST http://localhost:8080/api/v1/queries/beds \
   -H "Content-Type: application/json" \
   -d '{"populationType": "SINGLE_ADULT", "limit": 5}' | python3 -m json.tool
 
-# Hold a bed
+# Hold a bed (409 for a DV shelter: use a screening request, POST /api/v1/dv-referrals)
 curl -s -X POST http://localhost:8080/api/v1/reservations \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
@@ -915,7 +917,7 @@ Custom metrics exposed via `/actuator/prometheus`:
 | `fabt.availability.update.count` | Counter | Availability snapshots created |
 | `fabt.reservation.count` | Counter | Reservation state transitions (tag: status) |
 | `fabt.surge.active` | Gauge | 1 if surge active, 0 if not |
-| `fabt.shelter.stale.count` | Gauge | Shelters with no update in 8+ hours |
+| `fabt.shelter.stale.count` | Gauge | Active shelters, across all communities, whose oldest count report is over 8 hours old or was never reported (holds and detail edits do not count as reports) |
 | `fabt.dv.canary.pass` | Gauge | 1 if DV canary passes, 0 if fails |
 | `fabt.webhook.delivery.count` | Counter | Webhook delivery attempts (tag: status) |
 
@@ -926,7 +928,7 @@ Every `fabt_*` name used in a `deploy/prometheus/*.rules.yml` expression has to 
 Two lessons the guard encodes:
 
 - **Suffix stripping.** The Prometheus client renames counters: `fabt.dv.referrals.created` is exported as `fabt_dv_referrals_total`, not `fabt_dv_referrals_created_total` — the reserved `_created` and `_total` suffixes are stripped from the base name and `_total` is re-appended. #234 shipped a rule against the un-stripped name; the alert could never fire. Micrometer's `PrometheusMeterRegistry` emits **no** `_created` samples in either exposition format, so a rule naming `*_created` is dead by construction.
-- **Born at zero.** `increase(X[..]) > 0` / `rate(X[..]) > 0` only works if `X` exists with value `0.0` on a fresh start. A counter built lazily with `Counter.builder(..).register(registry).increment()` inside the code path it measures first appears with value 1, and `increase()` over it is 0 forever (`FabtRefreshTokenReuse` before commit 0b05e77). Register rare-event counters in the constructor and pin the `X 0.0` sample in a test (`AuthThrottleCounterPrometheusNameTest`). The guard fails such rules when the metric is absent; for allowlisted lazy counters it prints a WARNING — every one of those is a known dead alert until the counter moves to a constructor.
+- **Born at zero.** `increase(X[..]) > 0` / `rate(X[..]) > 0` only works if `X` exists with value `0.0` on a fresh start. A counter built lazily with `Counter.builder(..).register(registry).increment()` inside the code path it measures first appears with value 1, and `increase()` over it is 0 forever (`FabtRefreshTokenReuse` before commit 0b05e77). Register rare-event counters in the constructor and pin the `X 0.0` sample in a test (`AuthThrottleCounterPrometheusNameTest`). The guard fails such rules when the metric is absent; for allowlisted lazy counters it prints a WARNING — every one of those is a known dead alert until the counter moves to a constructor. When the counter cannot be registered at 0 because its labels are dynamic (tenant, action, sqlstate), add the new-series branch instead: `increase(X[w]) > 0 or ((X > 0) unless (X offset w))` fires on the first (born-at-1) sample, and the guard treats a rule carrying it as covered (#270). Prove it with a promtool case whose input is `_x29 1x…` (absent, then 1) — see `deploy/prometheus/tests/phase-b-rls.test.yml`. For "job has not run" alerts, use a last-run epoch gauge seeded with the start time (`LastRunGauge`, #271), not `_created`.
 
 Run it locally against `./dev-start.sh --observability` (management port, no auth) with `bash scripts/ci/check-rule-metrics-exported.sh`, or against a plain dev backend with `METRICS_URL=http://localhost:8080/actuator/prometheus METRICS_LOGIN_EMAIL=admin@dev.fabt.org METRICS_LOGIN_PASSWORD=admin123`. `scripts/ci/check-rule-metrics-exported.test.sh` exercises the parser offline against fixtures.
 

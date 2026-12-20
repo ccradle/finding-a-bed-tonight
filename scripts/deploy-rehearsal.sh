@@ -1525,6 +1525,33 @@ fi
 
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 8.19: count-age schema + demo count refresh wiring (shelter-facts-in-answers, v0.65) ──
+# V103 (count_reported_at + carry-forward index + backfill) and V104
+# (scheduled_job_last_run) applied; the demo refresh settings reached the JVM and
+# the job reports ON for exactly the listed tenant; the two last-run gauges exist
+# and are not born at 0.
+log "=== Step 8.19: count-age schema + demo count refresh wiring ==="
+[[ "$(rehearsal_psql "select count(*) from information_schema.columns where table_name='bed_availability' and column_name='count_reported_at'")" == "1" ]] \
+    && ok "  V103: bed_availability.count_reported_at exists" || fail "STEP_8.19_COLUMN" "bed_availability.count_reported_at is missing (V103 not applied)"
+[[ "$(rehearsal_psql "select count(*) from pg_indexes where indexname='idx_bed_avail_group_reported'")" == "1" ]] \
+    && ok "  V103: idx_bed_avail_group_reported exists" || fail "STEP_8.19_INDEX" "idx_bed_avail_group_reported is missing"
+[[ "$(rehearsal_psql "select count(*) from information_schema.tables where table_name='scheduled_job_last_run'")" == "1" ]] \
+    && ok "  V104: scheduled_job_last_run exists" || fail "STEP_8.19_TABLE" "scheduled_job_last_run is missing (V104 not applied)"
+SF_GRANT="$(rehearsal_psql "select has_table_privilege('fabt_app','scheduled_job_last_run','INSERT') and has_table_privilege('fabt_app','scheduled_job_last_run','UPDATE')")"
+[[ "$SF_GRANT" == "t" ]] && ok "  V104: fabt_app can write scheduled_job_last_run" || fail "STEP_8.19_GRANT" "fabt_app cannot write scheduled_job_last_run (got '$SF_GRANT')"
+SF_BE="$(docker ps --filter "name=fabt-rehearsal-backend" --format '{{.Names}}' | head -1)"
+SF_ON=0; for _ in $(seq 1 10); do   # startup line; poll, the log pipeline can lag (run-5 lesson)
+    SF_ON="$(docker logs "$SF_BE" 2>&1 | grep -c 'Demo count refresh is ON for 1 tenant(s)' || true)"; [[ "$SF_ON" -ge 1 ]] && break; sleep 2
+done
+[[ "$SF_ON" -ge 1 ]] && ok "  demo count refresh is ON for exactly 1 tenant (settings reached the JVM)" \
+    || fail "STEP_8.19_DEMO_ON" "startup line 'Demo count refresh is ON for 1 tenant(s)' not found — FABT_DEMO_COUNT_REFRESH_TENANT_IDS did not bind (prod: .env.prod + compose environment block)"
+for g in fabt_audit_chain_verify_last_run_epoch_seconds; do   # the anchor gauge exists only with OCI anchoring on
+    # Fetch first, then parse: an awk that exits early closes the pipe, curl returns 23, and pipefail ends the script (run-1 lesson).
+    SF_M="$(curl -sf "$METRICS" 2>/dev/null || true)"
+    SF_V="$(printf '%s\n' "$SF_M" | awk -v m="$g" '$1 ~ "^"m"(\\{|$)" && !d {printf "%d", $NF; d=1}')"
+    [[ -n "$SF_V" && "$SF_V" -gt 1700000000 ]] && ok "  $g = $SF_V (seeded, not 0)" || fail "STEP_8.19_GAUGE" "$g missing or born at 0 (got '${SF_V:-absent}')"
+done
+
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
 # Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI

@@ -7,6 +7,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.65.0] — 2026-12-20 — Count ages you can trust; DV beds go through screening
+
+Backend and frontend. Two migrations (V103, V104). Everyone signs in again after the deploy.
+
+### Changed
+- A bed count's age is now when a person last reported it. Placing, cancelling or expiring a hold, the reconciliation job, and saving shelter details no longer make an old count read as "just now". A shelter shows the age of its oldest group; if any group was never reported, the age shows as unknown. The fallback to the shelter's last edit is removed.
+- `POST /api/v1/reservations` answers 409 for a DV shelter, for every role. Beds there go through a screening request. Staff holds (`manual-hold`) and existing holds are unchanged.
+- The stale-shelter gauge (`fabt.shelter.stale.count`) counts active shelters across all communities. It used to show whichever community was checked last, and it counted deactivated shelters.
+
+### Added
+- Demo count refresh: tenants listed in `FABT_DEMO_COUNT_REFRESH_TENANT_IDS` re-report their unchanged counts on a schedule (`FABT_DEMO_COUNT_REFRESH_CRON`, `FABT_DEMO_COUNT_REFRESH_ZONE`). Off by default; for demo tenants only. One `DEMO_COUNTS_REFRESHED` audit row per tenant per run.
+- `fabt.http.client_error.count` counter for requests rejected as client errors.
+
+### Fixed
+- An import or shelter save that says 0 beds occupied now sets 0. It was ignored.
+- Requests with the wrong method, an unreadable body, or an id of the wrong type answer 405 or 400. They used to log an error and answer 500 (#268).
+- Ten security alert rules that could never fire now do: counters created on their first event are caught on that event, and the two "job has not run" rules read a last-run time that survives restarts (#270, #271).
+- An unknown count age no longer risks showing as `NaN` in the browser.
+
 ## [v0.64.5] — 2026-12-15 — Chat lists only active holds (#257)
 
 Frontend only. No migration, no API change, no re-login.

@@ -70,6 +70,16 @@ public enum AuditEventType {
     BED_HOLDS_RECONCILED,
 
     /**
+     * The demo count refresh re-reported unchanged counts for a listed demo
+     * tenant (shelter-facts-in-answers D11). One row per tenant per run, with
+     * the number of shelters and rows written. Never emitted for a tenant
+     * outside {@code fabt.demo-count-refresh.tenant-ids}.
+     *
+     * <p>Actor: {@code null} (system-driven).</p>
+     */
+    DEMO_COUNTS_REFRESHED,
+
+    /**
      * A CoC admin released a HELD reservation through Bed Maintenance
      * (bed-maintenance #101, design D7). One row per released hold.
      *

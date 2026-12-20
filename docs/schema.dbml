@@ -232,9 +232,10 @@ Table "bed_availability" {
   "updated_by" "character varying(255)"
   "notes" "character varying(500)"
   "overflow_beds" integer [default: 0]
-
+  "count_reported_at" timestamp [note: 'When a person last reported this group''s count (V103). Set by coordinator/admin/API-key/import reports and "counts are still right"; copied forward by hold events, reconciliation, deactivation and details saves; NULL = never reported (age unknown).']
 
   Indexes {
+    (shelter_id, population_type, count_reported_at) [type: btree, name: "idx_bed_avail_group_reported"]
     (shelter_id, population_type, snapshot_ts) [unique, name: "uq_bed_avail_shelter_pop_ts"]
     (shelter_id, population_type, snapshot_ts) [type: btree, name: "idx_bed_avail_latest"]
     snapshot_ts [type: brin, name: "idx_bed_avail_snapshot_brin"]
@@ -495,6 +496,13 @@ Table "platform_config" {
   "updated_by" uuid [note: 'platform_user.id of the operator who last applied a change, or NULL for the initial-seed row. Cross-references the audit_events row for each PLATFORM_OBSERVABILITY_UPDATED emission.']
 
   Note: 'Platform-wide observability + scheduler config (V98, platform-observability-split, 2026-05). Single-row table enforced by the platform_config_singleton CHECK constraint. Read by PlatformConfigService at startup + on every monitor reschedule; written by PUT /api/v1/platform/observability (PLATFORM_OPERATOR + @PlatformAdminOnly + X-Platform-Justification header). Houses the 6 tenant-agnostic fields the /admin#observability tab used to (incorrectly) store per-tenant — temperature_threshold_f stays per-tenant via /admin#surge.'
+}
+
+Table "scheduled_job_last_run" {
+  "job_name" "character varying(100)" [pk, not null]
+  "completed_at" timestamp [not null]
+
+  Note: 'Last completed run per scheduled job (V104). Seeds the *_last_run_epoch_seconds gauges at startup so a restart does not hide a stalled job (#271). Not tenant data; no RLS.'
 }
 
 Table "platform_key_material" {

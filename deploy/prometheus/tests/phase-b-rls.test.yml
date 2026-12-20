@@ -1,0 +1,109 @@
+# promtool unit tests — Phase B audit-loss rules (#270 born-at-one fix)
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/phase-b-rls.test.yml
+# The counters are created lazily on their first event, so the first sample a
+# fresh series ever has is 1 (input `_x29 1x...`: absent for 30m, then 1).
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY.
+rule_files:
+  - ../phase-b-rls.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # --- Case 1: first-ever event per label set (born at 1). All three MUST fire.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_audit_system_insert_count_total{action="X_ACTION"}'
+        values: '_x29 1x150'
+      - series: 'fabt_audit_rls_rejected_count_total{action="A_ACTION",sqlstate="42501"}'
+        values: '_x29 1x150'
+      - series: 'fabt_audit_rls_rejected_count_total{action="B_ACTION",sqlstate="23503"}'
+        values: '_x29 1x150'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: FabtPhaseBSystemTenantFallback
+        exp_alerts:
+          - exp_labels: {alertname: FabtPhaseBSystemTenantFallback, action: X_ACTION, severity: warning, surface: phase-b-rls, runbook: docs/security/phase-b-silent-audit-write-failures-runbook.md}
+            exp_annotations:
+              description: |
+                Action X_ACTION produced about 1
+                audit row(s) under the SYSTEM_TENANT_ID sentinel in the last
+                hour. This means the publisher did not bind
+                TenantContext.runWithContext before ApplicationEventPublisher.
+                Audit rows are being attributed to the SYSTEM tenant; real
+                tenant history is incomplete.
+
+                Triage: grep the codebase for publishAuditEvent calls with
+                action=X_ACTION and wrap the call site in
+                runWithContext(tenantId, dvAccess, () -> ...). See runbook
+                section "Publisher forgot to bind TenantContext".
+              summary: "Phase B: audit row persisted under SYSTEM_TENANT_ID (publisher missed TenantContext)"
+      - eval_time: 50m
+        alertname: FabtPhaseBRlsRejection
+        exp_alerts:
+          - exp_labels: {alertname: FabtPhaseBRlsRejection, action: A_ACTION, sqlstate: "42501", severity: critical, surface: phase-b-rls, runbook: docs/security/phase-b-silent-audit-write-failures-runbook.md}
+            exp_annotations:
+              description: |
+                Action A_ACTION produced about 1
+                RLS-rejected audit INSERT(s) in the last hour (SQLState 42501). The
+                write path is binding a tenant_id that the RLS policy does
+                not accept on the target table, OR the connection's
+                app.tenant_id GUC was cleared before the INSERT executed.
+
+                Triage: check TenantContext binding at the call site AND
+                verify @Transactional wraps the runWithContext (B11 ordering
+                invariant). See runbook section "42501 rejection pattern".
+              summary: "Phase B: audit INSERT rejected by FORCE ROW LEVEL SECURITY"
+      - eval_time: 50m
+        alertname: FabtPhaseBAuditPersistFailure
+        exp_alerts:
+          - exp_labels: {alertname: FabtPhaseBAuditPersistFailure, action: B_ACTION, sqlstate: "23503", severity: warning, surface: phase-b-rls, runbook: docs/security/phase-b-silent-audit-write-failures-runbook.md}
+            exp_annotations:
+              description: |
+                Action B_ACTION is failing to persist with
+                SQLState 23503, about 1 time(s) in the last hour.
+                Not an RLS violation — investigate schema / connection /
+                application-side bug. Audit rows are being dropped after
+                the outer request has already returned 2xx, so users do not
+                see the failure.
+              summary: "Phase B: audit INSERT failing with non-RLS error"
+      # More than an hour later with no further events: the alerts MUST resolve
+      # (a constant series is not a new one, and its increase is 0).
+      - eval_time: 140m
+        alertname: FabtPhaseBSystemTenantFallback
+        exp_alerts: []
+      - eval_time: 140m
+        alertname: FabtPhaseBRlsRejection
+        exp_alerts: []
+      - eval_time: 140m
+        alertname: FabtPhaseBAuditPersistFailure
+        exp_alerts: []
+
+  # --- Case 2: a series at 0 (registered eagerly) MUST NOT fire; a later
+  #     increment on a long-lived series MUST fire through increase().
+  - interval: 1m
+    input_series:
+      - series: 'fabt_audit_system_insert_count_total{action="Y_ACTION"}'
+        values: '0x89 1x60'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: FabtPhaseBSystemTenantFallback
+        exp_alerts: []
+      - eval_time: 110m
+        alertname: FabtPhaseBSystemTenantFallback
+        exp_alerts:
+          - exp_labels: {alertname: FabtPhaseBSystemTenantFallback, action: Y_ACTION, severity: warning, surface: phase-b-rls, runbook: docs/security/phase-b-silent-audit-write-failures-runbook.md}
+            exp_annotations:
+              description: |
+                Action Y_ACTION produced about 1
+                audit row(s) under the SYSTEM_TENANT_ID sentinel in the last
+                hour. This means the publisher did not bind
+                TenantContext.runWithContext before ApplicationEventPublisher.
+                Audit rows are being attributed to the SYSTEM tenant; real
+                tenant history is incomplete.
+
+                Triage: grep the codebase for publishAuditEvent calls with
+                action=Y_ACTION and wrap the call site in
+                runWithContext(tenantId, dvAccess, () -> ...). See runbook
+                section "Publisher forgot to bind TenantContext".
+              summary: "Phase B: audit row persisted under SYSTEM_TENANT_ID (publisher missed TenantContext)"

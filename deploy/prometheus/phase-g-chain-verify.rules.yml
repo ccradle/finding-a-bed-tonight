@@ -51,10 +51,18 @@ groups:
         # (AuditChainVerifierIntegrationTest tamper tests) intentionally
         # trigger drift on CI scrapes. Without this label, a Prometheus
         # instance scraping both CI and prod would false-page.
+        # #270: the drift counter is created on the first drift per tenant, so
+        # that series is born at 1 and increase() over it is 0. The `unless
+        # offset` branch fires on a newly created series.
         expr: |
           sum by (tenant_id) (
             increase(fabt_audit_chain_verify_drift_count_total{env="prod"}[1h])
           ) > 0
+          or
+          sum by (tenant_id) (
+            (fabt_audit_chain_verify_drift_count_total{env="prod"} > 0)
+            unless (fabt_audit_chain_verify_drift_count_total{env="prod"} offset 1h)
+          )
         for: 0m
         labels:
           severity: critical
@@ -91,10 +99,16 @@ groups:
       # an investigation because it leaves that tenant's chain
       # un-verified.
       - alert: FabtAuditChainVerifierError
+        # #270: born at 1 per tenant; see FabtAuditChainDriftDetected.
         expr: |
           sum by (tenant_id) (
             increase(fabt_audit_chain_verify_error_count_total{env="prod"}[1h])
           ) > 0
+          or
+          sum by (tenant_id) (
+            (fabt_audit_chain_verify_error_count_total{env="prod"} > 0)
+            unless (fabt_audit_chain_verify_error_count_total{env="prod"} offset 1h)
+          )
         for: 15m
         labels:
           severity: warning
@@ -116,9 +130,14 @@ groups:
       # Defensive: cron is 0 0 4 * * * (daily at 04:00 UTC). If no run
       # has happened in 36h, scheduler is wedged or the job is disabled
       # — both leave the chain un-verified for an extended window.
+      # #271: previously queried runs_count_total_created, which Micrometer
+      # never emits, so the rule could not fire. The gauge is seeded from the
+      # job's last recorded run (scheduled_job_last_run, V104) and set at the
+      # end of every run (LastRunGauge), so a restart does not reset the stall
+      # clock. A job with no recorded run yet is seeded with the start time.
       - alert: FabtAuditChainVerifierStalled
         expr: |
-          (time() - fabt_audit_chain_verify_runs_count_total_created{env="prod"}) > 129600
+          (time() - fabt_audit_chain_verify_last_run_epoch_seconds{env="prod"}) > 129600
         for: 1h
         labels:
           severity: warning
@@ -127,8 +146,9 @@ groups:
         annotations:
           summary: "Phase G: audit chain verifier has not run in over 36h"
           description: |
-            No AuditChainVerifierJobConfig run has emitted runs_count in
-            over 36 hours. Expected cadence is daily at 04:00 UTC.
+            No AuditChainVerifierJobConfig run has completed in over 36
+            hours (a job with no recorded run yet counts from the backend
+            start). Expected cadence is daily at 04:00 UTC.
             Check BatchJobScheduler state via GET /api/v1/batch/jobs;
             verify cron is 0 0 4 * * * and enabled=true.
 
@@ -152,10 +172,17 @@ groups:
       # tamper-evidence — so WARN is the right severity unless failures
       # are sustained for several days (then escalate manually).
       - alert: FabtAuditAnchorUploadFailing
+        # #270: the failure series is created on the first failure per tenant,
+        # so it is born at 1; the `unless offset` branch fires on it.
         expr: |
           sum by (tenant_id) (
             increase(fabt_audit_anchor_upload_count_total{result="failure",env="prod"}[1h])
           ) > 0
+          or
+          sum by (tenant_id) (
+            (fabt_audit_anchor_upload_count_total{result="failure",env="prod"} > 0)
+            unless (fabt_audit_anchor_upload_count_total{result="failure",env="prod"} offset 1h)
+          )
         for: 30m
         labels:
           severity: warning
@@ -183,9 +210,12 @@ groups:
       # Cadence is weekly Monday 05:00 UTC. >10 days means the scheduler
       # is wedged or the job is disabled — leaving the chain un-anchored
       # externally for an extended window.
+      # #271: previously queried tenants_anchored_count_total_created, which
+      # Micrometer never emits. Same LastRunGauge pattern as the verifier. The
+      # gauge exists only when fabt.oci.audit-anchor.enabled=true.
       - alert: FabtAuditAnchorStalled
         expr: |
-          (time() - fabt_audit_anchor_tenants_anchored_count_total_created{env="prod"}) > 864000
+          (time() - fabt_audit_anchor_last_run_epoch_seconds{env="prod"}) > 864000
         for: 1h
         labels:
           severity: warning
@@ -194,8 +224,9 @@ groups:
         annotations:
           summary: "Phase G: OCI audit-anchor job has not produced an upload in over 10 days"
           description: |
-            No auditChainAnchor run has emitted tenants_anchored_count in
-            over 10 days. Expected cadence is weekly Monday 05:00 UTC.
+            No auditChainAnchor run has completed in over 10 days (a job with
+            no recorded run yet counts from the backend start). Expected
+            cadence is weekly Monday 05:00 UTC.
             Check BatchJobScheduler via GET /api/v1/batch/jobs; verify
             cron is 0 0 5 * * MON and enabled=true; verify
             fabt.oci.audit-anchor.enabled=true is set on the running JVM.
