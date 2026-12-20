@@ -42,7 +42,8 @@
       "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2, "fillOpacity": 15, "stacking": { "mode": "normal" } } }, "overrides": [
         { "matcher": { "id": "byName", "options": "miss" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } } ] },
         { "matcher": { "id": "byName", "options": "fallback" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } } ] },
-        { "matcher": { "id": "byName", "options": "matched" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } } ] }
+        { "matcher": { "id": "byName", "options": "matched" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } } ] },
+        { "matcher": { "id": "byName", "options": "partial" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } } ] }
       ] }
     },
     {
@@ -50,7 +51,7 @@
       "description": "Which commands people actually use. A heavily used intent with a rising miss share is the first place to extend the template catalogue.",
       "type": "bargauge",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
-      "targets": [{ "expr": "sum by (intent) (increase(fabt_chat_turns_total{outcome=\"matched\",intent!=\"none\"}[24h]))", "legendFormat": "{{intent}}", "refId": "A" }],
+      "targets": [{ "expr": "sum by (intent) (increase(fabt_chat_turns_total{outcome=~\"matched|partial\",intent!=\"none\"}[24h]))", "legendFormat": "{{intent}}", "refId": "A" }],
       "fieldConfig": { "defaults": { "unit": "short", "min": 0, "color": { "mode": "palette-classic" } }, "overrides": [] },
       "options": { "orientation": "horizontal", "displayMode": "gradient", "reduceOptions": { "calcs": ["lastNotNull"] } }
     },

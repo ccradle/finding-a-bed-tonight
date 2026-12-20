@@ -981,6 +981,7 @@
   "chat.coverage.title": "Cobertura del chat",
   "chat.coverage.note": "Solo conteos, de toda la plataforma, desde el último reinicio del servidor. Lo que la gente escribe nunca se guarda.",
   "chat.coverage.turns": "Turnos",
+  "chat.coverage.partial": "Entendidas en parte",
   "chat.coverage.misses": "Fallos y desvíos al formulario",
   "chat.coverage.missRatio": "Tasa de fallos",
   "chat.coverage.byIntent": "Turnos entendidos por intención",

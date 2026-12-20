@@ -123,6 +123,6 @@ export type Effect =
   | { type: 'execute'; intent: IntentName; slots: Slots }
   | { type: 'loadCounts'; shelterId: string }
   | { type: 'openForm'; url: string }
-  | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'miss' | 'fallback' };
+  | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'partial' | 'miss' | 'fallback' };
 
 export type { IntentName, Lang, CountChange, Period, ParsedIntent };

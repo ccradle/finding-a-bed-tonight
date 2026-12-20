@@ -981,6 +981,7 @@
   "chat.coverage.title": "Chat coverage",
   "chat.coverage.note": "Counts only, platform-wide, since the last backend start. What people typed is never stored.",
   "chat.coverage.turns": "Turns",
+  "chat.coverage.partial": "Partly understood",
   "chat.coverage.misses": "Misses and fallbacks",
   "chat.coverage.missRatio": "Miss ratio",
   "chat.coverage.byIntent": "Matched turns by intent",

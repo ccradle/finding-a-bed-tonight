@@ -13,7 +13,7 @@ import java.util.Set;
  * <p>The browser parses every utterance locally and reports only the outcome of
  * the turn — never the text. {@code fabt.chat.turns} is tagged by the intent the
  * grammar matched ({@code none} for a miss) and by outcome
- * ({@code matched | miss | fallback}). Every label pair is registered at zero in
+ * ({@code matched | partial | miss | fallback}). Every label pair is registered at zero in
  * the constructor so {@code increase()} over a quiet window is 0, not absent
  * (v0.60.0 born-at-one lesson); the {@code FabtChatMissRateHigh} rule divides by
  * the total and would otherwise never evaluate on a fresh backend.</p>
@@ -28,7 +28,11 @@ public class ChatMetrics {
             "search_beds", "place_hold", "release_hold", "my_holds", "my_referrals",
             "update_counts", "unmet_demand", "help", "cancel", "open_form", "none");
 
-    public static final Set<String> OUTCOMES = Set.of("matched", "miss", "fallback");
+    /**
+     * {@code partial} (chat-natural-questions D8): a search ran and some words were not used.
+     * It is not a miss; it shows whether a lower miss rate came from understanding or from ignoring.
+     */
+    public static final Set<String> OUTCOMES = Set.of("matched", "partial", "miss", "fallback");
 
     private final MeterRegistry registry;
 

@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChatMetricsController {
 
     static final String INTENT_PATTERN = "search_beds|place_hold|release_hold|my_holds|my_referrals|update_counts|unmet_demand|help|cancel|open_form|none";
-    static final String OUTCOME_PATTERN = "matched|miss|fallback";
+    static final String OUTCOME_PATTERN = "matched|partial|miss|fallback";
 
     private final ChatMetrics metrics;
 
@@ -38,7 +38,7 @@ public class ChatMetricsController {
     @Operation(
         summary = "Report the outcome of one chat turn",
         description = "Called by the chat sheet after each turn. Increments fabt.chat.turns tagged by "
-                + "the matched intent (or 'none') and outcome (matched / miss / fallback). The "
+                + "the matched intent (or 'none') and outcome (matched / partial / miss / fallback; partial = a search ran and some words were not used). The "
                 + "utterance text never leaves the browser; only these two enumerated values are sent. "
                 + "Any authenticated role may call.")
     @PostMapping("/chat-turn")
