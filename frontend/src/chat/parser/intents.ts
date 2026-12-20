@@ -49,5 +49,5 @@ export function intentsForUser(roles: readonly string[], dvAccess: boolean): Int
     .map((d) => d.name);
 }
 
-/** A count change for update_counts: a signed delta or an absolute occupied figure. */
-export type CountChange = { unit: string; delta: number } | { unit: string; occupied: number };
+/** A count change for update_counts: a signed delta, an absolute occupied figure, or an open-bed figure (held beds stay as they are). */
+export type CountChange = { unit: string; delta: number } | { unit: string; occupied: number } | { unit: string; open: number };

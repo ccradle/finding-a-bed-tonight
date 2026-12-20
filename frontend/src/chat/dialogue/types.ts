@@ -6,6 +6,7 @@
 import type { IntentName, Lang, CountChange } from '../parser/intents';
 import type { ParsedIntent, ParsedSlots } from '../parser/parser';
 import type { Period } from '../parser/recognizers';
+import type { CountReport } from '../understand/counts';
 
 /** A shelter the user can refer to by name or ordinal: last search results or the coordinator's shelters. */
 export interface ShelterOption {
@@ -16,7 +17,7 @@ export interface ShelterOption {
 /** One of the user's active holds. */
 export interface HoldOption { id: string; shelterId: string; shelterName: string; populationType: string; expiresAt: string }
 /** Coordinator snapshot for one population at one shelter (from GET /api/v1/shelters/{id}). */
-export interface Snapshot { populationType: string; bedsTotal: number; bedsOccupied: number; bedsOnHold: number; overflowBeds: number }
+export interface Snapshot { populationType: string; bedsTotal: number; bedsOccupied: number; bedsOnHold: number; overflowBeds: number; acceptingNewGuests?: boolean }
 
 export interface Slots extends ParsedSlots {
   shelterId?: string;
@@ -24,6 +25,10 @@ export interface Slots extends ParsedSlots {
   reservationId?: string;
   /** groups offered on the card a hold was started from; narrows the group question */
   groups?: string[];
+  /** a coordinator report that named no group (D14); it becomes `counts` once the shelter's counts are loaded */
+  report?: CountReport;
+  /** occupied beds per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */
+  expected?: Record<string, number>;
   /** question search (chat-natural-questions D5 to D7) */
   alsoPopulations?: string[];
   /** the search came from a typed question: its reply says what was searched (D7) */
@@ -62,6 +67,8 @@ export type Chip =
   /** card buttons: they carry what they act on, so an older card never acts on a newer list */
   | { kind: 'hold'; shelter: ShelterOption; text: Text }
   | { kind: 'release'; reservationId: string; text: Text }
+  /** one of two readings of a coordinator report (D14) */
+  | { kind: 'counts'; counts: CountChange[]; text: Text }
   /** repeat a search that found nothing, with one filter dropped */
   /** after a reply about something chat cannot judge: run the search that the sentence asked for */
   | { kind: 'searchAnyway'; slots: Slots; text: Text }
@@ -142,7 +149,8 @@ export type Event =
   | { type: 'cancel' }
   | { type: 'context'; patch: Partial<Context> }
   | { type: 'executed'; intent: IntentName; summary: Text; results?: unknown; patch?: Partial<Context> }
-  | { type: 'counts'; shelterId: string; snapshots: Record<string, Snapshot> }
+  /** `moved`: read at Confirm, and the result differs from the card, so nothing was sent */
+  | { type: 'counts'; shelterId: string; snapshots: Record<string, Snapshot>; moved?: boolean }
   | { type: 'countsFailed'; shelterId: string }
   | { type: 'failed'; status?: number; retryAfterSeconds?: number };
 

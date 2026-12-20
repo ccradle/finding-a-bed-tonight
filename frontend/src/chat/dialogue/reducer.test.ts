@@ -63,7 +63,9 @@ describe('search executes immediately; state-changing intents confirm (3.4)', ()
     const r1 = run(ctx, [say('3 families checked in'), { type: 'counts', shelterId: 'c1', snapshots }]);
     expect(r1.state.phase.kind).toBe('confirming');
     expect(r1.effects.some((e) => e.type === 'execute')).toBe(false);
-    expect(last(r1.state).card?.lines.map((l) => l.key)).toEqual(['chat.recap.updateAt', 'chat.recap.arrived']);
+    // the last line says where the group ends: occupied, held and open (chat-natural-questions D14)
+    expect(last(r1.state).card?.lines.map((l) => l.key)).toEqual(['chat.recap.updateAt', 'chat.recap.arrived', 'chat.recap.countsNow']);
+    expect(last(r1.state).card?.lines[2].values).toEqual({ population: 'FAMILY_WITH_CHILDREN', occupied: 13, held: 2, open: 5 });
     expect(last(r1.state).card?.lines[1].values).toMatchObject({ n: 3, occupied: 13 });
     const confirm = last(r1.state).chips!.find((c) => c.kind === 'confirm')!;
     const r2 = reduce(r1.state, { type: 'chip', chip: confirm }, deps);

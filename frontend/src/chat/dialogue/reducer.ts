@@ -9,6 +9,9 @@ import { findTopic } from '../understand/topics';
 import { readHoldQuestion, type HoldQuestion } from '../understand/holds';
 import { readChange, readPosition, type Position } from '../understand/followup';
 import { listOf } from './lists';
+import { readCountReport, type CountReport } from '../understand/counts';
+import { impossible, openLimit, resultOf } from './counts';
+import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
@@ -121,7 +124,8 @@ function missingSlot(intent: IntentName, slots: Slots, ctx: Context): SlotName |
     if (req === 'shelter' && !slots.shelterId) return 'shelter';
     if (req === 'population' && !slots.population) return 'population';
     if (req === 'reservation' && !slots.reservationId) return 'reservation';
-    if (req === 'counts' && !(slots.counts && slots.counts.length)) return 'counts';
+    // a report without a group becomes counts once the shelter's counts are loaded (D14)
+    if (req === 'counts' && !(slots.counts && slots.counts.length) && !slots.report) return 'counts';
   }
   void ctx;
   return null;
@@ -139,15 +143,16 @@ function recap(intent: IntentName, slots: Slots, ctx: Context): RecapCard {
     lines.push(t('chat.recap.release', { shelter: h?.shelterName ?? shelter }));
   } else if (intent === 'update_counts') {
     lines.push(t('chat.recap.updateAt', { shelter }));
-    // same arithmetic as the action: changes add up, and stay between 0 and the shelter's beds
-    const now: Record<string, number> = {};
-    for (const c of slots.counts ?? []) {
-      const snap = ctx.snapshots[c.unit];
-      const target = 'delta' in c ? (now[c.unit] ?? snap.bedsOccupied) + c.delta : c.occupied;
-      now[c.unit] = Math.max(0, Math.min(snap.bedsTotal, target));
-      if ('delta' in c) lines.push(t(c.delta >= 0 ? 'chat.recap.arrived' : 'chat.recap.left', { n: Math.abs(c.delta), population: c.unit, occupied: now[c.unit] }));
-      else lines.push(t('chat.recap.occupied', { n: now[c.unit], population: c.unit }));
-    }
+    // same arithmetic as the action (dialogue/counts.ts): changes add up, and stay between 0 and the shelter's beds
+    const counts = slots.counts ?? [];
+    counts.forEach((c, i) => {
+      const occupied = resultOf(counts.slice(0, i + 1), ctx.snapshots)?.[c.unit]?.occupied ?? 0;
+      if ('delta' in c) lines.push(t(c.delta >= 0 ? 'chat.recap.arrived' : 'chat.recap.left', { n: Math.abs(c.delta), population: c.unit, occupied }));
+      else if ('open' in c) lines.push(t(c.open === 0 ? 'chat.recap.full' : 'chat.recap.openBeds', { n: c.open, population: c.unit, occupied }));
+      else lines.push(t('chat.recap.occupied', { n: occupied, population: c.unit }));
+    });
+    // where each group ends: occupied, held and open, so an open-bed report can be checked on the card (D14)
+    for (const [unit, r] of Object.entries(resultOf(counts, ctx.snapshots) ?? {})) lines.push(t('chat.recap.countsNow', { population: unit, occupied: r.occupied, held: r.held, open: r.open }));
   }
   return { intent, lines };
 }
@@ -170,8 +175,8 @@ function helpItems(ctx: Context) {
   return intentsForUser(ctx.roles, ctx.dvAccess).map((intent) => ({ intent, example: t(`chat.example.${intent}`) }));
 }
 
-function askConfirm(state: DialogueState, intent: IntentName, slots: Slots): DialogueState {
-  return push(setPhase(state, { kind: 'confirming', intent, slots }), { from: 'bot', text: t('chat.confirm.question'), card: recap(intent, slots, state.ctx), chips: [confirmChip, cancelChip], openInForm: openFormUrl(intent, slots) });
+function askConfirm(state: DialogueState, intent: IntentName, slots: Slots, text: Text = t('chat.confirm.question')): DialogueState {
+  return push(setPhase(state, { kind: 'confirming', intent, slots }), { from: 'bot', text, card: recap(intent, slots, state.ctx), chips: [confirmChip, cancelChip], openInForm: openFormUrl(intent, slots) });
 }
 
 /** After a search that found nothing: the same search with one filter dropped. */
@@ -234,6 +239,25 @@ function holdQuestion(state: DialogueState, kind: HoldQuestion): Step {
   }
   const step = advance({ ...state, missStreak: 0 }, 'my_holds', {});
   return { state: step.state, effects: [{ type: 'metric', intent: 'my_holds', outcome: 'matched' }, ...step.effects] };
+}
+
+/**
+ * A report that named no group, for one group (D14). A departure with an open figure is one change when
+ * the departure leads to that figure; when it does not, the coordinator is asked which is right.
+ */
+function fromReport(report: CountReport, unit: string, snap: { bedsTotal: number; bedsOccupied: number; bedsOnHold: number }):
+  { counts: CountChange[] } | { ask: { n: number; leaves: number; stated: number; left: CountChange; open: CountChange } } {
+  switch (report.kind) {
+    case 'delta': return { counts: [{ unit, delta: report.n }] };
+    case 'occupied': return { counts: [{ unit, occupied: report.n }] };
+    case 'open': return { counts: [{ unit, open: report.n }] };
+    case 'leftAndOpen': {
+      const left: CountChange = { unit, delta: -report.left };
+      const leaves = Math.max(0, snap.bedsTotal - snap.bedsOnHold - Math.max(0, snap.bedsOccupied - report.left));
+      if (leaves === report.open) return { counts: [left] };
+      return { ask: { n: report.left, leaves, stated: report.open, left, open: { unit, open: report.open } } };
+    }
+  }
 }
 
 /** The newest list in this conversation. A card that a follow-up showed again is not a list. */
@@ -605,6 +629,14 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
           const step = advance(next, 'place_hold', { shelterId: shelter.id, shelterName: shelter.name, ...(groups.length > 0 ? { groups } : {}) });
           return { state: step.state, effects: [{ type: 'metric', intent: 'place_hold', outcome: 'matched' }, ...step.effects] };
         }
+        case 'counts': {
+          // one of the two readings of a report; it still goes through the counts read and Confirm
+          const ph = state.phase;
+          if (ph.kind !== 'fillingSlot' || ph.intent !== 'update_counts') return { state, effects: [] };
+          const { report: _report, population: _population, ...rest } = ph.slots;
+          void _report; void _population;
+          return advance({ ...state, missStreak: 0 }, 'update_counts', { ...rest, counts: chip.counts });
+        }
         case 'release': {
           const held = ctx.myHolds.some((h) => h.id === chip.reservationId);
           return held ? advance({ ...state, missStreak: 0 }, 'release_hold', { reservationId: chip.reservationId }) : advance({ ...state, missStreak: 0 }, 'my_holds', {});
@@ -703,6 +735,12 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         const changed = changeChoice(s, s.phase, raw, deps);
         if (changed) return changed;
       }
+      // A coordinator report that names no group (D14): the same path as a typed count change, so the role
+      // check, the counts read and Confirm are the same code.
+      if (candidates.length === 0) {
+        const report = readCountReport(raw);
+        if (report) return handleParsed(s, { intent: 'update_counts', lang: ctx.locale, slots: { report } as Slots, bound: 1, textSlots: 0, mode: 'strict', template: '' });
+      }
       // A position on the list that is on screen (D13). A template that matched ("hold number 2") comes first.
       if (candidates.length === 0 || candidates[0].intent === 'search_beds') {
         const pos = readPosition(raw);
@@ -740,14 +778,53 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
 
     case 'counts': {
       const ph = state.phase;
-      if (ph.kind !== 'loadingCounts' || ph.slots.shelterId !== event.shelterId) return { state, effects: [] };
+      // read before the card, or read again at Confirm with a result that differs from the card (D14)
+      const moved = ph.kind === 'executing' && ph.intent === 'update_counts' && event.moved === true;
+      if ((ph.kind !== 'loadingCounts' && !moved) || !('slots' in ph) || ph.slots.shelterId !== event.shelterId) return { state, effects: [] };
       const next = { ...state, ctx: { ...ctx, snapshots: event.snapshots } };
       const url = openFormUrl(ph.intent, ph.slots);
-      const missing = (ph.slots.counts ?? []).find((c) => !event.snapshots[c.unit]);
-      if (missing) {
-        return { state: idleReply(next, t('chat.counts.notServed', { shelter: ph.slots.shelterName ?? '', population: missing.unit }), { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] };
+      const stop = (text: Text) => ({ state: idleReply(next, text, { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] });
+      const shelter = ph.slots.shelterName ?? '';
+      let slots = ph.slots;
+      if (slots.report && !slots.counts?.length) {
+        // The report named no group: use the only one the shelter lists, or ask. Never pick.
+        const units = Object.keys(event.snapshots);
+        const unit = slots.population ?? (units.length === 1 ? units[0] : undefined);
+        if (!unit) {
+          if (units.length === 0) return stop(t('chat.counts.loadFailed'));
+          const chips: Chip[] = units.map((u) => ({ kind: 'slot', slot: 'population', value: u, text: t(`chat.population.${u}`) }));
+          const s = push(setPhase(next, { kind: 'fillingSlot', intent: ph.intent, slots, slot: 'population' }), { from: 'bot', text: t('chat.ask.countGroup'), chips: [...chips, cancelChip], openInForm: url });
+          return { state: s, effects: [] };
+        }
+        const snap = event.snapshots[unit];
+        if (!snap) return stop(t('chat.counts.notServed', { shelter, population: unit }));
+        const built = fromReport(slots.report, unit, snap);
+        const { report: _report, population: _population, ...rest } = slots;
+        void _report; void _population;
+        if ('ask' in built) {
+          const chips: Chip[] = [
+            { kind: 'counts', counts: [built.ask.left], text: t('chat.counts.pickLeft', { n: built.ask.n, open: built.ask.leaves }) },
+            { kind: 'counts', counts: [built.ask.open], text: t('chat.counts.pickOpen', { n: built.ask.stated }) },
+          ];
+          const s = push(setPhase(next, { kind: 'fillingSlot', intent: ph.intent, slots: rest, slot: 'counts' }), {
+            from: 'bot', text: t('chat.counts.conflict', { n: built.ask.n, leaves: built.ask.leaves, stated: built.ask.stated }), chips: [...chips, cancelChip], openInForm: url,
+          });
+          return { state: s, effects: [] };
+        }
+        slots = { ...rest, counts: built.counts };
       }
-      return { state: askConfirm(next, ph.intent, ph.slots), effects: [] };
+      const counts = slots.counts ?? [];
+      const missing = counts.find((c) => !event.snapshots[c.unit]);
+      if (missing) return stop(t('chat.counts.notServed', { shelter, population: missing.unit }));
+      // an open figure the shelter cannot have: say so, and offer no Confirm
+      const bad = counts.find((c) => impossible(event.snapshots[c.unit], c));
+      if (bad && 'open' in bad) {
+        const snap = event.snapshots[bad.unit];
+        return stop(t('chat.counts.impossible', { n: bad.open, population: bad.unit, total: snap.bedsTotal, held: snap.bedsOnHold, max: openLimit(snap) }));
+      }
+      const result = resultOf(counts, event.snapshots) ?? {};
+      slots = { ...slots, expected: Object.fromEntries(Object.entries(result).map(([unit, r]) => [unit, r.occupied])) };
+      return { state: askConfirm(next, ph.intent, slots, moved ? t('chat.counts.moved') : undefined), effects: [] };
     }
 
     case 'countsFailed': {
