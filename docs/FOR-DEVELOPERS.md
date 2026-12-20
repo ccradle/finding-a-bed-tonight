@@ -671,7 +671,7 @@ curl -s -X POST http://localhost:8080/api/v1/queries/beds \
   -H "Content-Type: application/json" \
   -d '{"populationType": "SINGLE_ADULT", "limit": 5}' | python3 -m json.tool
 
-# Hold a bed
+# Hold a bed (409 for a DV shelter: use a screening request, POST /api/v1/dv-referrals)
 curl -s -X POST http://localhost:8080/api/v1/reservations \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \

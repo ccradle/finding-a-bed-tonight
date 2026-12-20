@@ -307,18 +307,15 @@ class AdminBedHoldsIntegrationTest extends BaseIntegrationTest {
     @Test
     void dv_shelter_hold_is_hidden_from_admin_without_dv_access_and_release_reads_404() {
         User dvAdmin = authHelper.setupUserWithDvAccess("dvadmin-bedmaint@test.fabt.org", "DV Admin", new String[] {"COC_ADMIN"});
-        User dvWorker = authHelper.setupUserWithDvAccess("dvworker-bedmaint@test.fabt.org", "DV Worker", new String[] {"OUTREACH_WORKER"});
         HttpHeaders dvAdminHeaders = authHelper.headersForUser(dvAdmin);
         UUID dvShelterId = createDvShelter(dvAdminHeaders);
         assignCoordinator(dvShelterId, coordinatorId);
         // DV coordinator path for availability: use the dv admin (COC_ADMIN) headers.
         submitAvailability(dvShelterId, dvAdminHeaders, "DV_SURVIVOR", 10, 2, 0);
-        String body = """
-                {"shelterId": "%s", "populationType": "DV_SURVIVOR", "notes": "dv hold"}
-                """.formatted(dvShelterId);
-        ResponseEntity<Map<String, Object>> created = restTemplate.exchange("/api/v1/reservations", HttpMethod.POST,
-                new HttpEntity<>(body, json(authHelper.headersForUser(dvWorker))), new ParameterizedTypeReference<>() {});
-        assertThat(created.getStatusCode()).as("dv worker places a hold on the dv shelter").isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<Map<String, Object>> created = restTemplate.exchange(
+                "/api/v1/shelters/" + dvShelterId + "/manual-hold", HttpMethod.POST,
+                new HttpEntity<>("{\"populationType\": \"DV_SURVIVOR\"}", json(dvAdminHeaders)), new ParameterizedTypeReference<>() {});
+        assertThat(created.getStatusCode()).as("staff hold at the dv shelter").isEqualTo(HttpStatus.CREATED);
         String dvReservationId = (String) created.getBody().get("id");
 
         // Plain COC_ADMIN (no dv_access): hold absent from the list, release reads as 404.
