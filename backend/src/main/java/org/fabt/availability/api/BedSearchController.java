@@ -31,7 +31,10 @@ public class BedSearchController {
             summary = "Search for available shelter beds with constraint filters",
             description = "Searches for shelters with real-time bed availability data, ranked to surface " +
                     "the most actionable placements first. Accepts optional filters: populationType " +
-                    "(e.g., SINGLE_ADULT, FAMILY_WITH_CHILDREN), constraint filters (petsAllowed, " +
+                    "(e.g., SINGLE_ADULT, FAMILY_WITH_CHILDREN), alsoPopulationTypes (further population " +
+                    "types for the same search: a shelter matches if it serves populationType or any of " +
+                    "them, only requested types are returned, and populationType is required with it; " +
+                    "unknown values return 400), constraint filters (petsAllowed, " +
                     "wheelchairAccessible, sobrietyRequired, idRequired, referralRequired), location " +
                     "(latitude, longitude, radiusMiles — accepted for schema compatibility but distance " +
                     "ranking is deferred until PostGIS geo-search change), and limit (default 20). " +
@@ -59,10 +62,35 @@ public class BedSearchController {
         // spec scenario expects a 400 with a list of valid values; we surface
         // it as IllegalArgumentException → GlobalExceptionHandler 400.
         validateShelterTypes(request.shelterTypes());
+        validateAlsoPopulationTypes(request);
 
         boolean surgeActive = surgeEventService.getActive().isPresent();
         BedSearchResponse response = bedSearchService.search(request, surgeActive);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * chat-natural-questions D6: {@code alsoPopulationTypes} widens a search
+     * that already names a primary type, and every value must be a known
+     * population type. Anything else is a 400, not a silently empty result.
+     */
+    private static void validateAlsoPopulationTypes(BedSearchRequest request) {
+        java.util.List<String> also = request.alsoPopulationTypes();
+        if (also == null || also.isEmpty()) return;
+        if (request.populationType() == null || request.populationType().isBlank()) {
+            throw new IllegalArgumentException("alsoPopulationTypes needs populationType");
+        }
+        for (String s : also) {
+            boolean known = s != null && Arrays.stream(org.fabt.shelter.domain.PopulationType.values())
+                    .anyMatch(p -> p.name().equals(s));
+            if (!known) {
+                String valid = Arrays.stream(org.fabt.shelter.domain.PopulationType.values())
+                        .map(Enum::name)
+                        .collect(java.util.stream.Collectors.joining(", "));
+                throw new IllegalArgumentException(
+                        "Unknown population type in alsoPopulationTypes: '" + s + "'. Valid values: " + valid);
+            }
+        }
     }
 
     private static void validateShelterTypes(java.util.List<String> shelterTypes) {

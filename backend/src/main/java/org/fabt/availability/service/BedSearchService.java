@@ -177,17 +177,20 @@ public class BedSearchService {
             // Get availability for this shelter
             List<BedAvailability> shelterAvail = byShelter.getOrDefault(shelter.getId(), List.of());
 
-            // Filter by population type if specified
-            if (request.populationType() != null && !request.populationType().isBlank()) {
+            // Filter by population type if specified. With alsoPopulationTypes
+            // (chat-natural-questions D6) a shelter matches when it serves any
+            // requested type, and only requested types are returned.
+            java.util.Set<String> requestedTypes = request.requestedPopulationTypes();
+            if (!requestedTypes.isEmpty()) {
                 shelterAvail = shelterAvail.stream()
-                        .filter(ba -> ba.getPopulationType().equals(request.populationType()))
+                        .filter(ba -> requestedTypes.contains(ba.getPopulationType()))
                         .toList();
 
-                // Also check if shelter serves this population type
+                // Also check if shelter serves one of the requested types
                 if (constraints != null && constraints.getPopulationTypesServed() != null) {
                     boolean serves = false;
                     for (String pt : constraints.getPopulationTypesServed()) {
-                        if (pt.equals(request.populationType())) {
+                        if (requestedTypes.contains(pt)) {
                             serves = true;
                             break;
                         }

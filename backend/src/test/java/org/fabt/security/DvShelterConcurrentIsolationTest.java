@@ -243,6 +243,37 @@ class DvShelterConcurrentIsolationTest extends BaseIntegrationTest {
                 .contains(dvShelterName);
     }
 
+    @Test
+    @DisplayName("Bed search with alsoPopulationTypes: naming DV_SURVIVOR does not reveal a DV shelter (chat-natural-questions D6)")
+    void bedSearchAlsoPopulationTypes_dvSurvivorDoesNotLeakToOutreachWorker() {
+        createAvailabilitySnapshot(dvAdminToken, dvShelterId);
+        createAvailabilitySnapshot(dvAdminToken, regularShelterId);
+        String widened = """
+                {"populationType": "SINGLE_ADULT", "alsoPopulationTypes": ["DV_SURVIVOR"]}
+                """;
+
+        // Proves the request shape reaches the DV shelter for a user who may see it.
+        assertThat(searchBeds(dvAdminToken, widened))
+                .as("DV admin must see the DV shelter with the widened search (proves test data valid)")
+                .contains(dvShelterName)
+                .contains(regularShelterName);
+
+        for (String body : new String[] {
+                widened,
+                """
+                {"populationType": "DV_SURVIVOR", "alsoPopulationTypes": ["SINGLE_ADULT"]}
+                """}) {
+            String response = searchBeds(outreachToken, body);
+            assertThat(response)
+                    .as("widened search must NOT contain the DV shelter for a user without DV access: %s", body)
+                    .doesNotContain(dvShelterName)
+                    .doesNotContain(dvShelterId.toString());
+            assertThat(response)
+                    .as("the regular shelter is still returned (proves the query ran)")
+                    .contains(regularShelterName);
+        }
+    }
+
     private void createAvailabilitySnapshot(String token, UUID shelterId) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
@@ -262,6 +293,10 @@ class DvShelterConcurrentIsolationTest extends BaseIntegrationTest {
     }
 
     private String searchBeds(String token) {
+        return searchBeds(token, "{}");
+    }
+
+    private String searchBeds(String token, String requestBody) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
         headers.set("Content-Type", "application/json");
@@ -269,7 +304,7 @@ class DvShelterConcurrentIsolationTest extends BaseIntegrationTest {
         ResponseEntity<String> response = restTemplate.exchange(
                 "/api/v1/queries/beds",
                 HttpMethod.POST,
-                new HttpEntity<>("{}", headers),
+                new HttpEntity<>(requestBody, headers),
                 String.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         return response.getBody();
