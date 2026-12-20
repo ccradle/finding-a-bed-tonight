@@ -163,6 +163,7 @@ fabt:
   demo-count-refresh:
     tenant-ids: ${FABT_DEMO_COUNT_REFRESH_TENANT_IDS:}
     cron: ${FABT_DEMO_COUNT_REFRESH_CRON:0 0 9 * * *}
+    zone: ${FABT_DEMO_COUNT_REFRESH_ZONE:UTC}
   platform:
     # Public contact email for the FABT project team. Set via env var
     # FABT_PLATFORM_CONTACT_EMAIL on prod (~/fabt-secrets/.env.prod) and dev

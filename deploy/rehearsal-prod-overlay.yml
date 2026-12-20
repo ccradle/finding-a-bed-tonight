@@ -69,6 +69,13 @@ services:
       # enrolment cutover. Prod compose mirrors both; Step 8.7 asserts passthrough.
       FABT_BUCKET4J_ENABLED: ${FABT_BUCKET4J_ENABLED:?set FABT_BUCKET4J_ENABLED in .env.rehearsal}
       FABT_AUTH_REFRESH_ENROL_BEFORE: ${FABT_AUTH_REFRESH_ENROL_BEFORE:?set FABT_AUTH_REFRESH_ENROL_BEFORE in .env.rehearsal}
+      # shelter-facts-in-answers D11 (v0.65): demo count refresh. Prod compose mirrors
+      # all three; Step 8.2 asserts passthrough and Step 8.19 the startup line. The
+      # tenant list is REQUIRED here so a missing mapping cannot pass silently; on a
+      # deployment with no demo tenants the prod value is empty (job off).
+      FABT_DEMO_COUNT_REFRESH_TENANT_IDS: ${FABT_DEMO_COUNT_REFRESH_TENANT_IDS:?set FABT_DEMO_COUNT_REFRESH_TENANT_IDS in .env.rehearsal}
+      FABT_DEMO_COUNT_REFRESH_CRON: ${FABT_DEMO_COUNT_REFRESH_CRON:?set FABT_DEMO_COUNT_REFRESH_CRON in .env.rehearsal}
+      FABT_DEMO_COUNT_REFRESH_ZONE: ${FABT_DEMO_COUNT_REFRESH_ZONE:?set FABT_DEMO_COUNT_REFRESH_ZONE in .env.rehearsal}
     depends_on:
       postgres:
         condition: service_healthy

@@ -77,7 +77,7 @@ public class DemoCountRefreshService {
         }
     }
 
-    @Scheduled(cron = "${fabt.demo-count-refresh.cron:0 0 9 * * *}", zone = "UTC")
+    @Scheduled(cron = "${fabt.demo-count-refresh.cron:0 0 9 * * *}", zone = "${fabt.demo-count-refresh.zone:UTC}")
     public void scheduledRefresh() {
         if (tenantIds.isEmpty()) {
             return;
