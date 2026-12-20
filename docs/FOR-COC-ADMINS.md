@@ -79,6 +79,8 @@ Every signed-in user has a chat panel (the speech-bubble button in the header) t
 
 **Knowing when the chat is not understanding people.** Each turn reports two words to the server, the matched command and whether it matched, missed, or missed twice in a row. No text. The **Chat coverage** card at the bottom of the Analytics tab shows turns, misses, the miss ratio and matched turns by command, platform-wide since the last restart. When misses exceed 30 percent of at least 50 turns over a day, the platform operator receives a `FabtChatMissRateHigh` warning. The fix for a high miss rate is to widen the catalogue with the wording people actually use, never to raise the threshold; the operator runbook `docs/operations/runbooks/chat-coverage.md` describes the triage.
 
+**Reading "Partly understood".** Plain questions ("are there beds for a family tonight?") search without an AI service: fixed word tables pick out who the bed is for, the county and the needs. When a search ran but some of the words could not be used, the turn is counted as **Partly understood**, not as a miss, and the person sees those words named in the reply. A falling miss ratio together with a rising Partly understood count means the chat is searching more often while leaving words out, which is a vocabulary gap of a different kind: ask staff which words were named back to them. Still no text is recorded, only the command and one of four outcomes (matched, partly understood, missed, missed twice).
+
 **Safety shelters.** The chat applies the same DV rules as the rest of the application. Flagged shelters are never described in chat replies, addresses are never requested or shown, and the microphone is disabled while any safety-shelter content is on screen.
 
 ## HUD Reporting

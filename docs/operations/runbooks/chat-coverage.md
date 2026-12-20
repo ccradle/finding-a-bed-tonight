@@ -21,11 +21,17 @@ The browser reports exactly two enumerated strings per turn: the matched intent 
 3. **Look at "Matched turns by intent"** for the same window. The intents that are matching tell you what people are trying to do; the gap is usually a neighbouring phrasing of the top intent.
 4. **Ask the tenant admin**, not the counter. The CoC admin's Chat coverage card in the admin panel shows the same numbers. Ask what their staff were trying to say. That conversation is the only source of the missing phrasing.
 
+### The `partial` outcome
+
+A turn is `partial` when a question search ran and some typed words were not used (the person sees those words named in the reply). It counts as a turn but not as a miss (the ratio is `miss` plus `fallback` over all turns), so a `partial` turn lowers the ratio and never raises this alert. Read it beside the miss ratio: if misses fall while `partial` rises, the chat is searching more and understanding less of each sentence. The fix is the same as for a miss, in the word tables named below. A rise in `partial` alone, with a flat miss ratio, usually means people are adding detail the search has no field for (a street, a landmark, a time); that is expected and needs no change.
+
 ## Fix
 
 Extend the grammar, never the alert threshold.
 
 - New phrasing for an existing intent: add an alternative to the matching template in `frontend/src/chat/parser/catalogue.ts`. The seeded corpus test (`corpus.test.ts`) generates sentences from every template, so the new form is exercised automatically.
+- A word in a plain question that the chat names back as unused: add it to the right list in `frontend/src/chat/understand/question.ts` (who the bed is for, a need, a place word) and add the sentence to `frontend/src/chat/questions/questions.corpus.ts` with the outcome the design gives it. The corpus test has four gates; the first two (safety and location replies, and sentences that must never search) allow no failure.
+- A danger or location phrase that was not recognised: `frontend/src/chat/understand/safety.ts`. These lists are reviewed by a person with DV advocacy experience before release; do not ship an addition without that review.
 - New number or period word: add it to the table in `frontend/src/chat/parser/recognizers.ts` and its test.
 - A whole new intent is a scope change: open a follow-up OpenSpec change rather than growing the catalogue ad hoc. The intent catalogue is the scope boundary (see `frontend/src/chat/README.md`).
 
