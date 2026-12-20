@@ -324,7 +324,25 @@ If the deploy lands after 22:00 Eastern, the first tick is 06:00 the next mornin
 
 ## Execution record
 
-_To be filled at deploy time._
+**2026-12-20 — v0.65.0 — executed from the operator laptop (scripted SSH), 20:56Z–21:00Z; smoke and live checks done by 21:10Z.**
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Merge and tag | 20:38–20:56 | PR #300 merged as `6cf5c24`; main CI, E2E and Push green; tag `v0.65.0`, release published |
+| From-state | 20:56:51 | v0.64.5 / build 0.64.0 / HWM 102 / 33 rules / 2,974 `bed_availability` rows / 0 alerts; bundle `index-DNt-JZ9_.js`; 134 ERROR lines in 24 h (the method-not-allowed noise this release removes) |
+| §5.1 dump | 20:56:52 | `fabt-pre-v0.65.0-20261220-205652.dump`, 3,650,309 bytes, 42 table-data entries |
+| §5.2 last-good | 20:56 | `fabt-backend:v0.64.0-lastgood` `f7c96c1e71d5`, `fabt-frontend:v0.64.5-lastgood` `4b1758225351` |
+| §5.3 checkout, window | 20:56 | exact match; V103 + V104 added; four rule files and the allowlist modified, four test files added |
+| §5.4 env + compose | 20:57 | three ids from the database (three tenants exist, all demo); 3 env lines, 0 lint hits; scripted compose insert, 3 lines; render exit 0 with the three keys as expected |
+| §5.5 promtool | 20:57 | 21 SUCCESS (10 rule files + 11 test files) |
+| §5.6 build | 20:58:13–20:59:22 | one JAR, `0.65.0`; backend `ea8ba961153c`, frontend `58b3439bc830` |
+| §5.6 recreate | 20:59:22–20:59:42 | healthy after about 21 s; one forced re-login; Flyway 103 and 104 applied; 3 settings in the container; "Demo count refresh is ON for 3 tenant(s)" |
+| §5.7 rules | 21:00 | reload 200; 33 rules, none unhealthy; both stalled-job rules read the last-run gauges |
+| §6.1 | 21:00 | `{"version":"0.65"}`; build 0.65.0; bundle `index-Co2QiL_3.js`; index present; 2,974 rows; backfill 33 groups reported, 0 unknown; both last-run gauges seeded; 0 alerts; 0 errors |
+| §6.2 smoke | 21:05 | 19/19 first attempt (`logs/post-deploy-smoke-v0.65.0.log`) |
+| §6.3 | 21:00–21:10 | `GET /api/v1/auth/login` 405, counted under `status="405"`, no ERROR logged; hold on a DV shelter: 409 with DV access, 404 without; held-reservation count unchanged |
+
+**Observed.** `fabt_shelter_stale_count` read 21 after the deploy, as §6.4 expects before the first refresh tick (first tick 23:00Z). The §5.1 listing command `ls | tail -1` shows the alphabetically last file, not the new dump; the dump was verified by name.
 
 ## Related changes
 
