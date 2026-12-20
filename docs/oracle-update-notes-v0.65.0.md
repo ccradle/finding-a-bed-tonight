@@ -129,8 +129,8 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green** on the release head, incl. Step 8.2 (three new vars reach the container) and Step 8.19 (V103/V104 objects, grant, "Demo count refresh is ON for 1 tenant(s)", last-run gauge seeded). Logs: `logs/rehearsal-v0.65.0-run*.log`.
-- [ ] **Backend suite green on the release head** (`logs/mvn-test-release-v0.65.0-run*.log`); frontend build + unit tests green.
+- [x] **Rehearsal within 72 h, twice, green** — run 2 (`logs/rehearsal-v0.65.0-run2-20261220T1943Z.log`) and run 3 (`…-run3-20261220T1950Z.log`), both `REHEARSAL PASS` on 0c185fa: 11 rule test files passed, smoke 17 passed + 2 skipped (the demo-site-only tests), Step 8.2 passthrough incl. the three new vars, Step 8.19 (V103/V104 objects, grant, "Demo count refresh is ON for 1 tenant(s)", last-run gauge seeded). Run 1 ended inside Step 8.19 on a harness fault in the new step (a `curl | awk … exit` pipe under `pipefail`, exit 23); fixed in 0c185fa, no product change.
+- [x] **Backend suite green** — 1731 tests, 0 failures on the release code (`logs/mvn-test-release-v0.65.0-run2.log`; later commits touch only the rehearsal script, runbook and docs). Frontend build and 577 unit tests green on the shelter-facts commit.
 - [ ] **PR merged; CI green on main** incl. `Backend`, `E2E` (nginx image — the browser gate for this release; no local nginx Playwright run was possible on the authoring laptop), `prometheus-rules` (four new test files), rule-metric guard, legal-language scan.
 - [ ] **pom is 0.65.0**; **CHANGELOG `[v0.65.0]`** heading carries the ship date.
 - [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.64.0) — the backend recreate is one forced tenant re-login.
