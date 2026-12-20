@@ -3,7 +3,8 @@ import { useIntl } from 'react-intl';
 import { useChatDialogue } from '../useChatDialogue';
 import { useChatText } from '../useChatText';
 import type { Chip, Message } from '../dialogue/types';
-import { Chips, isStateChanging } from './Chips';
+import { Chips } from './Chips';
+import { isStateChanging } from './chipHelpers';
 import { RecapCardView } from './RecapCard';
 import { ResultCards } from './ResultCards';
 import { useSpeechRecognition } from '../voice/useSpeechRecognition';
@@ -33,6 +34,8 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   const intl = useIntl();
   const tx = useChatText();
   const { state, busy, dispatch, navigate, locale } = useChatDialogue({ open, onClose });
+
+  const [draft, setDraft] = useState('');
 
   // Voice (D10, tasks 7.1/7.2, DV lockout 5.2): one utterance into the same parser.
   const speech = useSpeechRecognition((transcript) => {
@@ -64,7 +67,6 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   }, []);
 
   const [visible, setVisible] = useState(false);
-  const [draft, setDraft] = useState('');
   const sheetRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,13 +78,13 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   const currentIntent = 'intent' in state.phase ? state.phase.intent : undefined;
   const online = state.ctx.online;
 
-  // Open/close: slide in next frame, restore focus on close.
+  // Closing drops the slide-in flag during render; the effect slides in on the next frame and restores focus on close.
+  if (!open && visible) setVisible(false);
   useEffect(() => {
     if (open) {
       const t = requestAnimationFrame(() => setVisible(true));
       return () => cancelAnimationFrame(t);
     }
-    setVisible(false);
     returnFocusTo?.current?.focus?.();
     return undefined;
   }, [open, returnFocusTo]);

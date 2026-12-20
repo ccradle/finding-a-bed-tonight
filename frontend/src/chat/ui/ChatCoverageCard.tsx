@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { api } from '../../services/api';
 import { color } from '../../theme/colors';
@@ -17,16 +17,13 @@ export function ChatCoverageCard() {
   const [rows, setRows] = useState<TurnCount[] | null>(null);
   const [error, setError] = useState(false);
 
-  const load = useCallback(async () => {
-    setError(false);
-    try {
-      const data = await api.get<{ turns: TurnCount[] }>('/api/v1/metrics/chat-summary');
-      setRows(data?.turns ?? []);
-    } catch {
-      setError(true);
-    }
+  useEffect(() => {
+    let cancelled = false;
+    api.get<{ turns: TurnCount[] }>('/api/v1/metrics/chat-summary')
+      .then((data) => { if (!cancelled) setRows(data?.turns ?? []); })
+      .catch(() => { if (!cancelled) setError(true); });
+    return () => { cancelled = true; };
   }, []);
-  useEffect(() => { void load(); }, [load]);
 
   const total = rows?.reduce((n, r) => n + r.count, 0) ?? 0;
   const misses = rows?.filter((r) => r.outcome !== 'matched').reduce((n, r) => n + r.count, 0) ?? 0;

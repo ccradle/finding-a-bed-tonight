@@ -19,5 +19,13 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // Raw HTML injection is forbidden everywhere in the app (backup codes, chat echoes and
+      // shelter text are all rendered as text nodes). This is the regression guard.
+      'no-restricted-syntax': ['error', {
+        selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+        message: 'dangerouslySetInnerHTML is forbidden: render text nodes, never raw HTML.',
+      }],
+    },
   },
 ])

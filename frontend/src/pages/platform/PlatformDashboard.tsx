@@ -28,7 +28,7 @@
 
 import { useState, useEffect, useCallback, Fragment } from 'react';
 import { color } from '../../theme/colors';
-import { usePlatformMetadata } from './PlatformMetadataContext';
+import { usePlatformMetadata } from './usePlatformMetadata';
 import {
   CATEGORY_LABELS,
   CATEGORY_ORDER,

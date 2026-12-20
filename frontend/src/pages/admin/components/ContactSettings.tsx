@@ -1,11 +1,12 @@
 import { useState, useEffect, useContext } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
-import { api, ApiError } from '../../../services/api';
+import { api } from '../../../services/api';
 import { useTenantConfig } from '../../../tenant/TenantConfigContext';
 import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
 
 import { AuthContext } from '../../../auth/AuthContext';
+import { parseContactEmailError } from './contactEmailError';
 
 /**
  * Pure helper extracted for Vitest coverage (codebase convention — same
@@ -31,21 +32,6 @@ export type ContactEmailErrorParse =
     | { kind: 'dvPolicyForbidden' }
     | { kind: 'beanValidation'; detail: string }
     | { kind: 'generic'; message?: string };
-
-export function parseContactEmailError(err: unknown): ContactEmailErrorParse {
-    if (!(err instanceof ApiError)) {
-        return { kind: 'generic' };
-    }
-    const errorCode = err.context?.errorCode as string | undefined;
-    if (errorCode === 'tenant.contactEmail.dvPolicyForbidden') {
-        return { kind: 'dvPolicyForbidden' };
-    }
-    const detail = err.context?.detail;
-    if (typeof detail === 'string' && detail.length > 0) {
-        return { kind: 'beanValidation', detail };
-    }
-    return { kind: 'generic', message: err.message };
-}
 
 const TOAST_DISMISS_MS = 4000;
 

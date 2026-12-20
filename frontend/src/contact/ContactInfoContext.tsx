@@ -1,4 +1,4 @@
-import { createContext, useState, useEffect, useCallback, useContext, type ReactNode } from 'react';
+import { createContext, useState, useEffect, useContext, type ReactNode } from 'react';
 import { api } from '../services/api';
 import { AuthContext } from '../auth/AuthContext';
 
@@ -146,20 +146,32 @@ export function ContactInfoProvider({ children }: { children: ReactNode }) {
 
     const [state, setState] = useState<ContactInfoState>(INITIAL_STATE);
 
-    const fetchContactInfo = useCallback(async () => {
-        // Mark loading without clobbering previously-fetched values — keeps
-        // the UI from flicker-hiding the email during a re-fetch on auth
-        // transition.
+    // Mark loading when the signed-in identity changes, without clobbering
+    // previously-fetched values — keeps the UI from flicker-hiding the email
+    // during a re-fetch on auth transition. Done during render (React's
+    // "adjust state when a prop changes" pattern), not in the effect.
+    const identity = `${isAuthenticated}|${tenantId ?? ''}`;
+    const [fetchedFor, setFetchedFor] = useState(identity);
+    if (identity !== fetchedFor) {
+        setFetchedFor(identity);
         setState((prev) => ({ ...prev, isLoading: true, error: null }));
-        try {
+    }
+
+    useEffect(() => {
+        let cancelled = false;
+        // 'cancelled' drops a response that arrives after the identity changed again or the
+        // provider unmounted, so an older answer can never overwrite a newer one.
+        (async () => {
+          try {
             // 'no-cache' = always revalidate with the server (ETag/If-None-Match
             // still applies, so a 304 is cheap). Belt-and-suspenders for the
             // backend's Vary: Authorization fix (v0.57.5): the anonymous body
             // cached on the login page must never satisfy the authenticated
             // fetch that drives the DV-policy mailto gate.
             const body = await api.get<ContactInfoResponse>('/api/v1/public/contact-info', undefined, 'no-cache');
-            setState(deriveContactInfoState(body));
-        } catch (err) {
+            if (!cancelled) setState(deriveContactInfoState(body));
+          } catch (err) {
+            if (cancelled) return;
             // Defense-in-depth fallback per §6 D6: on fetch failure the
             // consumer renders the GH-issues link. Surface the error in
             // state so a debug pane can read it; never throw.
@@ -171,17 +183,15 @@ export function ContactInfoProvider({ children }: { children: ReactNode }) {
                 isLoading: false,
                 error: err instanceof Error ? err : new Error(String(err)),
             });
-        }
-    }, []);
-
+          }
+        })();
+        return () => { cancelled = true; };
     // Refetch on mount AND on auth-state transition. The dependency list
     // intentionally includes both isAuthenticated AND tenantId — a tenant
     // claim change (future admin-switch-tenant feature) flips tenantId
     // without flipping isAuthenticated, and the response body's
     // tenant.slug + tenant.email would change with it.
-    useEffect(() => {
-        void fetchContactInfo();
-    }, [fetchContactInfo, isAuthenticated, tenantId]);
+    }, [isAuthenticated, tenantId]);
 
     return (
         <ContactInfoContext.Provider value={state}>

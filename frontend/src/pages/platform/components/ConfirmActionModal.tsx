@@ -16,26 +16,12 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { color } from '../../../theme/colors';
+import { shouldRefuseDestructiveRender } from './confirmActionGuards';
 
 export type Variant =
   | { kind: 'print' }
   | { kind: 'copy' }
   | { kind: 'destructive'; expectedSlug: string; actionLabel: string };
-
-/**
- * Round 9 #7 — extracted predicate so the empty-slug refusal contract
- * can be unit-tested without rendering JSX (no RTL/jsdom in this tree).
- * Returns true iff the modal must early-return rather than mount.
- *
- * The contract: a destructive variant with a falsy `expectedSlug` would
- * make the typed-confirm match logic vacuous (`'' === ''` enables the
- * confirm button on first paint), so the modal refuses to render. The
- * caller is misconfigured; surfacing as a no-render + console.error is
- * loud enough to catch in dev without leaking destructive UX in prod.
- */
-export function shouldRefuseDestructiveRender(variant: Variant): boolean {
-  return variant.kind === 'destructive' && !variant.expectedSlug;
-}
 
 interface Props {
   open: boolean;
@@ -109,10 +95,17 @@ export function ConfirmActionModal({
   const slugInputId = useId();
   const [typedSlug, setTypedSlug] = useState('');
 
-  // Default-focus Cancel + reset typed slug whenever the modal opens.
+  // Reset the typed slug whenever the modal opens, during render (React's "adjust
+  // state when a prop changes" pattern) so a stale slug is never painted.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setTypedSlug('');
+  }
+
+  // Default-focus Cancel whenever the modal opens.
   useEffect(() => {
     if (open) {
-      setTypedSlug('');
       // Defer to next microtask so the modal is mounted before focus.
       Promise.resolve().then(() => cancelRef.current?.focus());
     }

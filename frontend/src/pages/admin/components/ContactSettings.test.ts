@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../../services/api';
-import { parseContactEmailError } from './ContactSettings';
+import { parseContactEmailError } from './contactEmailError';
 
 /**
  * info-email-contact §5.9 — pure-helper tests for the contact-email

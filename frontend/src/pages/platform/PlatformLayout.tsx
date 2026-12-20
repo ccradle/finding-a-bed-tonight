@@ -16,7 +16,7 @@ import { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import { PlatformOperatorBanner } from './components/PlatformOperatorBanner';
 import { PlatformMetadataProvider } from './PlatformMetadataContext';
-import { usePlatformAuth } from '../../auth/PlatformAuthContext';
+import { usePlatformAuth } from '../../auth/usePlatformAuth';
 import { color } from '../../theme/colors';
 
 /**

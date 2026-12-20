@@ -45,7 +45,6 @@ export interface HoldAttribution {
 export function HoldDialog({
   isOpen,
   shelterName,
-  populationType: _populationType,
   populationTypeLabel,
   onSubmit,
   onCancel,
@@ -67,15 +66,24 @@ export function HoldDialog({
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // Reset state on open transition + auto-focus Confirm.
-  useEffect(() => {
+  // Reset the fields on the open transition, during render (React's "adjust state
+  // when a prop changes" pattern) so the dialog never paints stale values.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
-      previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
       setName('');
       setDob('');
       setNotes('');
       setSubmitting(false);
       setError(null);
+    }
+  }
+
+  // Auto-focus Confirm on open; return focus on close.
+  useEffect(() => {
+    if (isOpen) {
+      previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
       // Defer focus to the next tick so the modal is in the DOM.
       const t = setTimeout(() => confirmButtonRef.current?.focus(), 0);
       return () => clearTimeout(t);

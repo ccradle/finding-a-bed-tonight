@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, lazy, Suspense } from 'react';
 import { FormattedMessage } from 'react-intl';
 import { useLocation } from 'react-router-dom';
 import { color } from '../../theme/colors';
@@ -85,10 +85,14 @@ export function AdminPanel() {
   // React to subsequent hash changes — e.g. user already on /admin clicks the
   // banner CTA, the URL gains '#dvEscalations'. The pathname is unchanged so
   // the AdminPanel component does NOT remount; this effect bridges the gap.
-  useEffect(() => {
+  // Done during render (React's "adjust state when a prop changes" pattern), so the
+  // tab switches in the same paint as the navigation.
+  const [seenHash, setSeenHash] = useState(location.hash);
+  if (location.hash !== seenHash) {
+    setSeenHash(location.hash);
     const fromHash = tabKeyFromHash(location.hash);
     if (fromHash) setActiveTab(fromHash);
-  }, [location.hash]);
+  }
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>

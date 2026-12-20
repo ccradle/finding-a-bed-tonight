@@ -25,7 +25,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { color } from '../../theme/colors';
-import { usePlatformAuth } from '../../auth/PlatformAuthContext';
+import { usePlatformAuth } from '../../auth/usePlatformAuth';
 import { platformFetch } from './helpers/platformApi';
 import { BackupCodesDisplay } from './components/BackupCodesDisplay';
 import { PLATFORM_OPERATOR_USER_GUIDE_URL } from './constants';

@@ -18,7 +18,8 @@ import { api } from '../services/api';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
 import { useContactInfo } from '../contact/useContactInfo';
-import { FooterReportProblemLink, buildIssueChooserUrl, shouldRouteToMailto } from './ReportProblemLink';
+import { FooterReportProblemLink } from './ReportProblemLink';
+import { buildIssueChooserUrl, shouldRouteToMailto } from './reportProblemUrls';
 
 /**
  * Visually hidden styles — content accessible to screen readers but not visible.

@@ -39,8 +39,6 @@ export function useActiveCounties(): {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     api
       .get<ActiveCountiesResponse>('/api/v1/active-counties')
       .then((data) => {
