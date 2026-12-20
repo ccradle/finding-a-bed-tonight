@@ -1546,7 +1546,9 @@ done
 [[ "$SF_ON" -ge 1 ]] && ok "  demo count refresh is ON for exactly 1 tenant (settings reached the JVM)" \
     || fail "STEP_8.19_DEMO_ON" "startup line 'Demo count refresh is ON for 1 tenant(s)' not found — FABT_DEMO_COUNT_REFRESH_TENANT_IDS did not bind (prod: .env.prod + compose environment block)"
 for g in fabt_audit_chain_verify_last_run_epoch_seconds; do   # the anchor gauge exists only with OCI anchoring on
-    SF_V="$(curl -sf "$METRICS" 2>/dev/null | awk -v m="$g" '$1 ~ "^"m"(\\{|$)" {printf "%d", $NF; exit}')"
+    # Fetch first, then parse: an awk that exits early closes the pipe, curl returns 23, and pipefail ends the script (run-1 lesson).
+    SF_M="$(curl -sf "$METRICS" 2>/dev/null || true)"
+    SF_V="$(printf '%s\n' "$SF_M" | awk -v m="$g" '$1 ~ "^"m"(\\{|$)" && !d {printf "%d", $NF; d=1}')"
     [[ -n "$SF_V" && "$SF_V" -gt 1700000000 ]] && ok "  $g = $SF_V (seeded, not 0)" || fail "STEP_8.19_GAUGE" "$g missing or born at 0 (got '${SF_V:-absent}')"
 done
 
