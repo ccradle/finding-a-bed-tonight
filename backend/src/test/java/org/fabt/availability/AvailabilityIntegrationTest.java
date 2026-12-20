@@ -87,8 +87,10 @@ class AvailabilityIntegrationTest extends BaseIntegrationTest {
 
         // Query as outreach worker
         HttpHeaders outreachHeaders = authHelper.outreachWorkerHeaders();
+        // The limit is wide on purpose: the test tenant is shared across the suite,
+        // and under CI's class order more than 20 shelters rank above this one.
         String body = """
-                {"populationType": "SINGLE_ADULT", "limit": 20}
+                {"populationType": "SINGLE_ADULT", "limit": 1000}
                 """;
         ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 "/api/v1/queries/beds",
