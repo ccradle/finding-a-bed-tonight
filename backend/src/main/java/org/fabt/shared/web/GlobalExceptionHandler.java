@@ -112,6 +112,35 @@ public class GlobalExceptionHandler {
                 .increment();
     }
 
+    /**
+     * A path or query parameter that cannot be converted to its declared type,
+     * e.g. a numeric notification id sent to a {@code UUID} path variable (#268).
+     * This is a client error, so 400 and no ERROR log; the counter keeps a buggy
+     * client visible on the dashboard. The rejected value is not echoed back.
+     */
+    @ExceptionHandler(org.springframework.beans.TypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(org.springframework.beans.TypeMismatchException ex) {
+        String param = ex instanceof org.springframework.web.method.annotation.MethodArgumentTypeMismatchException mat
+                ? mat.getName() : ex.getPropertyName();
+        log.debug("Bad request: parameter '{}' has the wrong type", param);
+        countClientError(HttpStatus.BAD_REQUEST.value(), ex);
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse("bad_request",
+                        "Invalid value for parameter '" + (param == null ? "unknown" : param) + "'.", 400));
+    }
+
+    /** A missing or malformed request body (bad JSON, wrong field type). Client error: 400, no ERROR log. */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(
+            org.springframework.http.converter.HttpMessageNotReadableException ex) {
+        log.debug("Bad request: unreadable body: {}", ex.getMessage());
+        countClientError(HttpStatus.BAD_REQUEST.value(), ex);
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse("bad_request", "The request body could not be read.", 400));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         // Honor @ResponseStatus annotations (e.g., AvailabilityInvariantViolation → 422).
@@ -123,6 +152,27 @@ public class GlobalExceptionHandler {
             return ResponseEntity
                     .status(status)
                     .body(new ErrorResponse(status.name().toLowerCase(), ex.getMessage(), status.value()));
+        }
+
+        // Spring MVC framework exceptions that already know their HTTP status:
+        // wrong method (405, with Allow), unsupported or unacceptable media type
+        // (415/406), missing parameter or header (400), and so on. Before this
+        // branch they all fell through to the ERROR + 500 path below; a crawler
+        // sending GET to the POST-only /api/v1/auth/* endpoints produced 138
+        // ERROR lines and 138 HTTP 500s on prod between 2026-12-19 and 12-20.
+        if (ex instanceof org.springframework.web.ErrorResponse springError) {
+            int code = springError.getStatusCode().value();
+            if (code < 500) {
+                log.debug("Client error {} ({}): {}", code, ex.getClass().getSimpleName(), ex.getMessage());
+                countClientError(code, ex);
+                HttpStatus status = HttpStatus.resolve(code);
+                String error = status != null ? status.name().toLowerCase(Locale.ROOT) : "client_error";
+                String detail = springError.getBody().getDetail();
+                return ResponseEntity
+                        .status(code)
+                        .headers(springError.getHeaders())
+                        .body(new ErrorResponse(error, detail != null ? detail : "The request was not accepted.", code));
+            }
         }
 
         log.error("Unhandled exception", ex);
@@ -385,6 +435,19 @@ public class GlobalExceptionHandler {
                 .status(413)
                 .body(new ErrorResponse("file_too_large",
                         "File exceeds the maximum upload size of 10MB.", 413));
+    }
+
+    /**
+     * Client-error counter. Tags are bounded: an HTTP status and an exception
+     * class name. Never tag with the path (crawlers would explode the series).
+     */
+    private void countClientError(int status, Exception ex) {
+        Counter.builder("fabt.http.client_error.count")
+                .description("Requests rejected as client errors by the global exception handler")
+                .tag("status", Integer.toString(status))
+                .tag("exception_class", ex.getClass().getSimpleName())
+                .register(meterRegistry)
+                .increment();
     }
 
     private static String extractFirstPathSegment(String path) {
