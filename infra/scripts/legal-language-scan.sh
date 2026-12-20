@@ -68,7 +68,9 @@ EXCLUDE_ARGS=(
 # Load allowlist patterns
 ALLOWLIST_PATTERNS=()
 if [[ -f "$ALLOWLIST" ]]; then
-  while IFS= read -r line; do
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    # A checkout with Windows line endings leaves a carriage return on every pattern, and then none matches
+    line="${line%$'\r'}"
     # Skip comments and blank lines
     [[ -z "$line" || "$line" =~ ^# ]] && continue
     ALLOWLIST_PATTERNS+=("$line")
