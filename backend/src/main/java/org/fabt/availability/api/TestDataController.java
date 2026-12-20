@@ -34,8 +34,12 @@ public class TestDataController {
             @PathVariable UUID id,
             @RequestParam(defaultValue = "9") int hours) {
         int updated = jdbcTemplate.update(
-                "UPDATE bed_availability SET snapshot_ts = NOW() - INTERVAL '1 hour' * ? WHERE shelter_id = ? AND snapshot_ts = (SELECT MAX(snapshot_ts) FROM bed_availability WHERE shelter_id = ?)",
-                hours, id, id
+                // shelter-facts D1: a count's age is count_reported_at, so backdate it with
+                // the row; otherwise the shelter would still read as freshly reported.
+                "UPDATE bed_availability SET snapshot_ts = NOW() - INTERVAL '1 hour' * ?, "
+                        + "count_reported_at = NOW() - INTERVAL '1 hour' * ? "
+                        + "WHERE shelter_id = ? AND snapshot_ts = (SELECT MAX(snapshot_ts) FROM bed_availability WHERE shelter_id = ?)",
+                hours, hours, id, id
         );
         return ResponseEntity.ok("Backdated " + updated + " snapshot(s) by " + hours + " hours");
     }
