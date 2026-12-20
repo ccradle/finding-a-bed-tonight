@@ -9,8 +9,8 @@ import { findTopic } from '../understand/topics';
 import { readHoldQuestion, type HoldQuestion } from '../understand/holds';
 import { readChange, readPosition, type Position } from '../understand/followup';
 import { listOf } from './lists';
-import { readCountReport, type CountReport } from '../understand/counts';
-import { impossible, openLimit, resultOf } from './counts';
+import { ownShelter, readCountReport, type CountReport } from '../understand/counts';
+import { openLimit, problemIn, resultOf } from './counts';
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
@@ -320,11 +320,17 @@ function changeChoice(state: DialogueState, phase: Extract<Phase, { kind: 'confi
   if (named) {
     const v = fold(named);
     for (const [canonical, forms] of deps.grammar.lexicons.population.entries) {
-      if (forms.includes(v)) return hold({ shelter: phase.slots.shelterName, population: canonical });
+      // the shelter stays the one on the card, by id: its name may match another shelter in a newer list
+      if (forms.includes(v)) return hold({ shelterId: phase.slots.shelterId, shelterName: phase.slots.shelterName, population: canonical });
     }
   }
-  const byName = resolveName(text, ctx.lastResults);
-  if (byName && byName !== 'ambiguous') {
+  // A shelter name replaces the choice only when the sentence is the name, or change wording is followed
+  // by the name or a part of it. A question that mentions a shelter ("is Pine Lodge full") changes nothing.
+  const want = fold(text).replace(/^(?:the|el|la) /, '');
+  const whole = ctx.lastResults.filter((o) => fold(o.name) === want);
+  const part = named && want.length >= 4 ? ctx.lastResults.filter((o) => fold(o.name).includes(want)) : [];
+  const byName = whole.length === 1 ? whole[0] : whole.length === 0 && part.length === 1 ? part[0] : null;
+  if (byName) {
     const keeps = phase.slots.population && groupsAt(ctx, byName.id).includes(phase.slots.population);
     return hold({ shelter: byName.name, ...(keeps ? { population: phase.slots.population } : {}) });
   }
@@ -738,7 +744,10 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       // A coordinator report that names no group (D14): the same path as a typed count change, so the role
       // check, the counts read and Confirm are the same code.
       if (candidates.length === 0) {
-        const report = readCountReport(raw);
+        // from someone who cannot update counts, only a sentence about their own shelter ("we are full") is
+        // a report; "there are 2 beds available" from a searcher goes on to the question matcher
+        const may = intentsForUser(ctx.roles, ctx.dvAccess).includes('update_counts');
+        const report = may || ownShelter(raw) ? readCountReport(raw) : null;
         if (report) return handleParsed(s, { intent: 'update_counts', lang: ctx.locale, slots: { report } as Slots, bound: 1, textSlots: 0, mode: 'strict', template: '' });
       }
       // A position on the list that is on screen (D13). A template that matched ("hold number 2") comes first.
@@ -817,13 +826,10 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       const missing = counts.find((c) => !event.snapshots[c.unit]);
       if (missing) return stop(t('chat.counts.notServed', { shelter, population: missing.unit }));
       // an open figure the shelter cannot have: say so, and offer no Confirm
-      const bad = counts.find((c) => impossible(event.snapshots[c.unit], c));
-      if (bad && 'open' in bad) {
-        const snap = event.snapshots[bad.unit];
-        return stop(t('chat.counts.impossible', { n: bad.open, population: bad.unit, total: snap.bedsTotal, held: snap.bedsOnHold, max: openLimit(snap) }));
-      }
+      const bad = problemIn(counts, event.snapshots);
+      if (bad) return stop(t('chat.counts.impossible', { n: bad.change.open, population: bad.change.unit, total: bad.snap.bedsTotal, held: bad.snap.bedsOnHold, max: openLimit(bad.snap) }));
       const result = resultOf(counts, event.snapshots) ?? {};
-      slots = { ...slots, expected: Object.fromEntries(Object.entries(result).map(([unit, r]) => [unit, r.occupied])) };
+      slots = { ...slots, expected: Object.fromEntries(Object.entries(result).map(([unit, r]) => [unit, { occupied: r.occupied, held: r.held }])) };
       return { state: askConfirm(next, ph.intent, slots, moved ? t('chat.counts.moved') : undefined), effects: [] };
     }
 

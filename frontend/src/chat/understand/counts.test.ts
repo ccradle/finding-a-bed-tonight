@@ -4,7 +4,7 @@ import es from '../../i18n/es.json';
 import { buildGrammar } from '../parser/parser';
 import { CATALOGUE } from '../parser/catalogue';
 import { expandTemplate } from '../parser/corpus';
-import { readCountReport } from './counts';
+import { ownShelter, readCountReport } from './counts';
 import { applyCount, impossible, openLimit, resultOf } from '../dialogue/counts';
 
 /** chat-natural-questions D14, tasks 5a.1 and 5a.2. */
@@ -38,6 +38,17 @@ describe('coordinator reports that name no group', () => {
       'we have 3 open beds at Oak Commons', 'someone is leaving tomorrow', 'two people might check in']) {
       expect(readCountReport(text), text).toBeNull();
     }
+  });
+
+  it('a question is never a report', () => {
+    for (const text of ['hay 2 camas libres?', '¿Hay dos camas libres?', 'quedan 3 camas libres?', 'there are 2 beds available?', '2 beds available?', 'one bed left?', 'we are full?']) {
+      expect(readCountReport(text), text).toBeNull();
+    }
+  });
+
+  it('"we" and "tenemos" mark the speaker\'s own shelter; "there are" and "hay" do not', () => {
+    for (const text of ['we are full', "we've got two free beds", 'tenemos 2 camas libres', 'ya estamos llenos', 'no tenemos camas']) expect(ownShelter(text), text).toBe(true);
+    for (const text of ['there are 2 beds available', 'hay 2 camas libres', '2 beds left', 'the shelter is full', 'someone just left']) expect(ownShelter(text), text).toBe(false);
   });
 
   it('no sample of any template is read as a report', () => {

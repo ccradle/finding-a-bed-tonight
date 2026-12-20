@@ -99,9 +99,11 @@ describe('release_hold / my_holds (4.3)', () => {
 });
 
 describe('update_counts (4.4) — absolute counts from a fresh snapshot', () => {
-  it('applyCount clamps to [0, bedsTotal]', () => {
+  it('applyCount stays between 0 and what fits beside the held beds (the server refuses occupied + held above the total)', () => {
     const snap = { populationType: 'FAMILY_WITH_CHILDREN', bedsTotal: 20, bedsOccupied: 18, bedsOnHold: 1, overflowBeds: 0 };
-    expect(applyCount(snap, { unit: 'x', delta: 3 })).toBe(20);
+    expect(applyCount(snap, { unit: 'x', delta: 3 })).toBe(19);
+    expect(applyCount(snap, { unit: 'x', occupied: 20 })).toBe(19);
+    expect(applyCount({ ...snap, overflowBeds: 5 }, { unit: 'x', delta: 3 })).toBe(20);
     expect(applyCount(snap, { unit: 'x', delta: -30 })).toBe(0);
     expect(applyCount(snap, { unit: 'x', occupied: 7 })).toBe(7);
   });

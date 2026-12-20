@@ -27,8 +27,8 @@ export interface Slots extends ParsedSlots {
   groups?: string[];
   /** a coordinator report that named no group (D14); it becomes `counts` once the shelter's counts are loaded */
   report?: CountReport;
-  /** occupied beds per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */
-  expected?: Record<string, number>;
+  /** occupied and held beds per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */
+  expected?: Record<string, { occupied: number; held: number }>;
   /** question search (chat-natural-questions D5 to D7) */
   alsoPopulations?: string[];
   /** the search came from a typed question: its reply says what was searched (D7) */

@@ -215,3 +215,40 @@ describe('changing the choice at a hold\'s Confirm card', () => {
     }
   });
 });
+
+describe('text typed at a hold\'s Confirm card (independent review, 5a.7)', () => {
+  const at = (...lines: string[]) => chat(ctx(), [OAK, NEW, PINE], 'hold number 3', ...lines);
+  const shelterOf = (s: DialogueState) => (s.phase as { slots?: { shelterId?: string } }).slots?.shelterId;
+
+  it('a word, a part of a name or a question that mentions a shelter does not replace the choice', () => {
+    expect(shelterOf(at().state)).toBe('s3');
+    for (const text of ['oak', 'commons', 'new', 'start', 'does Oak Commons take pets', 'is oak commons full', 'not oak commons', 'what about new start beds']) {
+      const c = at(text);
+      expect(['s3', undefined], text).toContain(shelterOf(c.state));
+      // a question may run a search; it never places a hold
+      expect(c.all.some((e) => e.type === 'execute' && e.intent === 'place_hold'), text).toBe(false);
+    }
+  });
+
+  it('the whole name, or change wording with the name or a part of it, does', () => {
+    expect(shelterOf(at('New Start').state)).toBe('s2');
+    expect(shelterOf(at('the new start').state)).toBe('s2');
+    expect(shelterOf(at('change it to New Start').state)).toBe('s2');
+    expect(shelterOf(at('actually commons').state)).toBe('s1');
+    expect(at('New Start').all.some((e) => e.type === 'execute')).toBe(false);
+  });
+
+  it('change wording around a question about a shelter changes nothing', () => {
+    expect(['s3', undefined]).toContain(shelterOf(at('actually does oak commons take pets').state));
+  });
+
+  it('a new group keeps the shelter on the card, even when a newer list has a shelter with a longer name', () => {
+    const c = chat(ctx(), [OAK], 'hold the first one', 'single adults');
+    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { shelterId: 's1' } });
+    const ANNEX: ShelterOption = { id: 's9', name: 'Oak Commons Annex', dvShelter: false, open: { FAMILY_WITH_CHILDREN: 2 } };
+    const later: DialogueState = { ...c.state, ctx: { ...c.state.ctx, lastResults: [ANNEX] } };
+    const r = reduce(later, { type: 'utterance', text: 'for a family instead' }, { grammar: g });
+    expect(shelterOf(r.state)).toBe('s1');
+    expect(r.effects.some((e) => e.type === 'execute')).toBe(false);
+  });
+});

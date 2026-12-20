@@ -8,7 +8,7 @@
 import { api, ApiError } from '../../services/api';
 import type { IntentName } from '../parser/intents';
 import { knownDv } from '../dialogue/context';
-import { applyCount, impossible, resultOf } from '../dialogue/counts';
+import { applyCount, problemIn, resultOf } from '../dialogue/counts';
 import type { Context, Event, HoldOption, ShelterOption, Slots, Snapshot } from '../dialogue/types';
 
 // ---- wire shapes (mirrors of the page-level interfaces; nullable where the API is) ----
@@ -165,15 +165,16 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
         // sent; the dialogue shows a new card from this read.
         const fresh = resultOf(slots.counts ?? [], snapshots);
         if (!fresh) return { type: 'failed', status: 422 };
-        const moved = slots.expected && Object.entries(fresh).some(([unit, r]) => slots.expected![unit] !== r.occupied);
-        const cannot = (slots.counts ?? []).some((c) => impossible(snapshots[c.unit], c));
+        // held beds are part of the card too: a hold placed or released since then makes the card stale
+        const moved = slots.expected && Object.entries(fresh).some(([unit, r]) => slots.expected![unit]?.occupied !== r.occupied || slots.expected![unit]?.held !== r.held);
+        const cannot = problemIn(slots.counts ?? [], snapshots) !== null;
         if (moved || cannot) return { type: 'counts', shelterId, snapshots, moved: true };
         const applied: Array<{ unit: string; occupied: number }> = [];
         for (const change of slots.counts ?? []) {
           const snap = snapshots[change.unit];
           if (!snap) return { type: 'failed', status: 422 };
           const bedsOccupied = applyCount(snap, change);
-          // "accepting new guests" goes back as it was read; chat has no way to change it
+          // "accepting new guests" goes back as it was read; chat does not change it
           await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
             populationType: change.unit, bedsTotal: snap.bedsTotal, bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: snap.acceptingNewGuests ?? true, overflowBeds: snap.overflowBeds,
           });

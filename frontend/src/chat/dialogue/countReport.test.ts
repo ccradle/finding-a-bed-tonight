@@ -55,7 +55,7 @@ describe('a report that names no group', () => {
     expect(c.state.phase.kind).toBe('loadingCounts');
     expect(c.effects).toEqual([{ type: 'metric', intent: 'update_counts', outcome: 'matched' }, { type: 'loadCounts', shelterId: 'c1' }]);
     c.counts(ONE);
-    expect(c.state.phase).toMatchObject({ kind: 'confirming', intent: 'update_counts', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: 5 } } });
+    expect(c.state.phase).toMatchObject({ kind: 'confirming', intent: 'update_counts', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: { occupied: 5, held: 1 } } } });
     expect(c.slots!.report).toBeUndefined();
     expect(c.lines).toEqual([
       ['chat.recap.updateAt', { shelter: 'Harvest House' }],
@@ -73,7 +73,7 @@ describe('a report that names no group', () => {
     c.send({ type: 'chip', chip: c.last.chips![0] });
     expect(c.effects).toEqual([{ type: 'loadCounts', shelterId: 'c1' }]);
     c.counts(TWO);
-    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: 2 }], expected: { SINGLE_ADULT: 8 } } });
+    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: 2 }], expected: { SINGLE_ADULT: { occupied: 8, held: 1 } } } });
   });
 
   it('the group can be typed as the answer', () => {
@@ -96,9 +96,30 @@ describe('a report that names no group', () => {
     }
   });
 
+  it('from a searcher, only a sentence about their own shelter is a report; an open-bed sentence is a search', () => {
+    const outreach = () => chat(ctx({ roles: ['OUTREACH_WORKER'], myShelters: [] }));
+    for (const text of ['there are 2 beds available', 'hay 2 camas libres', '2 beds left', 'hay 2 camas libres?']) {
+      const c = outreach().say(text);
+      expect(key(c.last), text).not.toBe('chat.notPermitted');
+      expect(c.all.some((e) => e.type === 'loadCounts'), text).toBe(false);
+      expect(c.all.some((e) => e.type === 'metric' && e.intent === 'update_counts'), text).toBe(false);
+    }
+    expect(key(outreach().say('tenemos 2 camas libres').last)).toBe('chat.notPermitted');
+    // a coordinator's question about beds is not a report either
+    const q = chat().say('hay 2 camas libres?');
+    expect(q.all.some((e) => e.type === 'loadCounts')).toBe(false);
+  });
+
+  it('a number that does not fit beside the held beds is cut down on the card, so Confirm sends what the server accepts', () => {
+    const c = chat().say('2 people checked in').counts({ SINGLE_ADULT: snap('SINGLE_ADULT', 10, 7, 2) });
+    expect(c.lines[1]).toEqual(['chat.recap.arrived', { n: 2, population: 'SINGLE_ADULT', occupied: 8 }]);
+    expect(c.lines[2]).toEqual(['chat.recap.countsNow', { population: 'SINGLE_ADULT', occupied: 8, held: 2, open: 0 }]);
+    expect(c.slots!.expected).toEqual({ SINGLE_ADULT: { occupied: 8, held: 2 } });
+  });
+
   it('works in Spanish', () => {
     const c = chat(ctx({ locale: 'es' })).say('estamos llenos').counts(ONE);
-    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', open: 0 }], expected: { SINGLE_ADULT: 9 } } });
+    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', open: 0 }], expected: { SINGLE_ADULT: { occupied: 9, held: 1 } } } });
   });
 });
 
@@ -133,7 +154,7 @@ describe('open-bed and full reports', () => {
 describe('a departure with an open figure (5a.2a)', () => {
   it('when the departure leads to the stated figure: one card, one change', () => {
     const c = chat().say('ya se fue una persona, tengo 4 camas libres').counts(ONE);
-    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: 5 } } });
+    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: { occupied: 5, held: 1 } } } });
     expect(c.lines).toHaveLength(3);
   });
 
@@ -146,7 +167,7 @@ describe('a departure with an open figure (5a.2a)', () => {
     c.send({ type: 'chip', chip: picks[1] });
     expect(c.effects).toEqual([{ type: 'loadCounts', shelterId: 'c1' }]);
     c.counts(ONE);
-    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', open: 2 }], expected: { SINGLE_ADULT: 7 } } });
+    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', open: 2 }], expected: { SINGLE_ADULT: { occupied: 7, held: 1 } } } });
     expect(c.all.some((e) => e.type === 'execute')).toBe(false);
   });
 });
@@ -157,7 +178,7 @@ describe('the counts are read again at Confirm (5a.3)', () => {
   it('same result as the card: one PATCH, held beds and "accepting new guests" as they were read', async () => {
     mocked.get.mockResolvedValue(detail({ SINGLE_ADULT: snap('SINGLE_ADULT', 10, 6, 1, { acceptingNewGuests: false }) }));
     mocked.patch.mockResolvedValue({});
-    const ev = await runAction('update_counts', { shelterId: 'c1', shelterName: 'Harvest House', counts: [{ unit: 'SINGLE_ADULT', open: 0 }], expected: { SINGLE_ADULT: 9 } }, ctx());
+    const ev = await runAction('update_counts', { shelterId: 'c1', shelterName: 'Harvest House', counts: [{ unit: 'SINGLE_ADULT', open: 0 }], expected: { SINGLE_ADULT: { occupied: 9, held: 1 } } }, ctx());
     expect(ev.type).toBe('executed');
     expect(mocked.patch).toHaveBeenCalledTimes(1);
     expect(mocked.patch).toHaveBeenCalledWith('/api/v1/shelters/c1/availability', { populationType: 'SINGLE_ADULT', bedsTotal: 10, bedsOccupied: 9, bedsOnHold: 1, acceptingNewGuests: false, overflowBeds: 0 });
@@ -166,7 +187,7 @@ describe('the counts are read again at Confirm (5a.3)', () => {
   it('"accepting new guests" defaults to true only when the server did not say', async () => {
     mocked.get.mockResolvedValue(detail(ONE));
     mocked.patch.mockResolvedValue({});
-    await runAction('update_counts', { shelterId: 'c1', counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: 5 } }, ctx());
+    await runAction('update_counts', { shelterId: 'c1', counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: { occupied: 5, held: 1 } } }, ctx());
     expect(mocked.patch.mock.calls[0][1]).toMatchObject({ acceptingNewGuests: true, bedsOnHold: 1 });
   });
 
@@ -181,13 +202,20 @@ describe('the counts are read again at Confirm (5a.3)', () => {
     expect(mocked.patch).not.toHaveBeenCalled();
     c.send(ev);
     expect(key(c.last)).toBe('chat.counts.moved');
-    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: 7 } } });
+    expect(c.state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: { occupied: 7, held: 1 } } } });
     expect(c.lines[2]).toEqual(['chat.recap.countsNow', { population: 'SINGLE_ADULT', occupied: 7, held: 1, open: 2 }]);
   });
 
   it('a new hold arrived since the card: a "full" report gives another result, so it is shown again', async () => {
     mocked.get.mockResolvedValue(detail({ SINGLE_ADULT: snap('SINGLE_ADULT', 10, 6, 2) }));
-    const ev = await runAction('update_counts', { shelterId: 'c1', counts: [{ unit: 'SINGLE_ADULT', open: 0 }], expected: { SINGLE_ADULT: 9 } }, ctx());
+    const ev = await runAction('update_counts', { shelterId: 'c1', counts: [{ unit: 'SINGLE_ADULT', open: 0 }], expected: { SINGLE_ADULT: { occupied: 9, held: 1 } } }, ctx());
+    expect(ev).toMatchObject({ type: 'counts', moved: true });
+    expect(mocked.patch).not.toHaveBeenCalled();
+  });
+
+  it('a hold placed since the card makes it stale even when the occupied result is the same', async () => {
+    mocked.get.mockResolvedValue(detail({ SINGLE_ADULT: snap('SINGLE_ADULT', 10, 6, 2) }));
+    const ev = await runAction('update_counts', { shelterId: 'c1', counts: [{ unit: 'SINGLE_ADULT', delta: -1 }], expected: { SINGLE_ADULT: { occupied: 5, held: 1 } } }, ctx());
     expect(ev).toMatchObject({ type: 'counts', moved: true });
     expect(mocked.patch).not.toHaveBeenCalled();
   });

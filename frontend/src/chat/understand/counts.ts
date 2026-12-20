@@ -72,7 +72,14 @@ function single(text: string): Single | null {
   return null;
 }
 
+/** "We", "I", "tenemos": the speaker's own shelter. Without it, an open-bed sentence from a searcher is a question. */
+export function ownShelter(raw: string): boolean {
+  return /^(?:ya )?(?:we|were|weve|i|ive|tenemos|tengo|estamos|nos quedan|me quedan|no tenemos|no tengo|no nos quedan)\b/.test(clean(raw));
+}
+
 export function readCountReport(raw: string): CountReport | null {
+  // a question is never a report ("hay 2 camas libres?")
+  if (/[?¿]/.test(raw)) return null;
   const whole = single(clean(raw));
   if (whole) return whole;
   // Two statements in one sentence. Only a departure with an open figure is one change (D14); anything
