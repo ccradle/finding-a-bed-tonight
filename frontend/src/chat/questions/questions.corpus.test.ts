@@ -36,6 +36,11 @@ function turn([, lang, text, , flags = '']: Row): Outcome {
   };
   let state = reduce(initialState(ctx), { type: 'open' }, { grammar: g }).state;
   const send = (e: Event): Effect[] => { const r = reduce(state, e, { grammar: g }); state = r.state; return r.effects; };
+  // the list is on screen as a search would leave it: a message with the rows, and the same shelters in context
+  if (f.has('list') || f.has('confirm')) {
+    const row = (o: ShelterOption) => ({ shelterId: o.id, shelterName: o.name, dvShelter: false, groups: Object.entries(o.open ?? {}).map(([populationType, open]) => ({ populationType, open, temporary: 0 })) });
+    send({ type: 'executed', intent: 'search_beds', summary: { key: 'chat.result.search', values: { n: 2 } }, results: [row(A), row(B)], patch: { lastResults: [A, B] } });
+  }
   if (f.has('confirm')) {
     send({ type: 'utterance', text: lang === 'es' ? 'reservar el número 2' : 'hold number 2' });
     if (state.phase.kind !== 'confirming') throw new Error(`corpus setup: no Confirm card before "${text}"`);

@@ -7,6 +7,7 @@ import { Chips } from './Chips';
 import { isStateChanging } from './chipHelpers';
 import { RecapCardView } from './RecapCard';
 import { ResultCards } from './ResultCards';
+import { listOf } from '../dialogue/lists';
 import { useSpeechRecognition } from '../voice/useSpeechRecognition';
 import type { BedSearchResult } from '../actions/actions';
 import { color } from '../../theme/colors';
@@ -48,7 +49,8 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
     if (m.from !== 'bot') return false;
     const key = typeof m.text === 'string' ? '' : m.text.key;
     if (key === 'chat.dv.referralRequired' || key === 'chat.result.referrals') return true;
-    return key === 'chat.result.search' && Array.isArray(m.results) && (m.results as BedSearchResult[]).some((r) => r.dvShelter);
+    // a card shown again by a follow-up counts as much as the list it came from
+    return listOf(m) === 'search' && (m.results as BedSearchResult[]).some((r) => r.dvShelter);
   });
   const startMic = () => {
     if (speech.listening) { speech.stop(); return; }

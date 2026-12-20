@@ -97,6 +97,9 @@ export interface Message {
   help?: Array<{ intent: IntentName; example: Text }>;
   /** rendered by the UI from the last executed action */
   results?: unknown;
+  /** a card shown again by a follow-up (D13): which list it came from and its number on that list */
+  list?: 'search' | 'holds';
+  first?: number;
   role?: 'status' | 'alert';
   /** which fixed reply this is; tests and the corpus read it, the UI does not */
   reply?: ReplyMark;

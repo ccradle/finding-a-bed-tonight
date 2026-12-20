@@ -7,6 +7,8 @@ import { INTENTS, intentsForUser, type IntentName } from '../parser/intents';
 import { isDangerSignal, isLocationQuestion } from '../understand/safety';
 import { findTopic } from '../understand/topics';
 import { readHoldQuestion, type HoldQuestion } from '../understand/holds';
+import { readChange, readPosition, type Position } from '../understand/followup';
+import { listOf } from './lists';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
@@ -234,6 +236,77 @@ function holdQuestion(state: DialogueState, kind: HoldQuestion): Step {
   return { state: step.state, effects: [{ type: 'metric', intent: 'my_holds', outcome: 'matched' }, ...step.effects] };
 }
 
+/** The newest list in this conversation. A card that a follow-up showed again is not a list. */
+function newestList(state: DialogueState): { kind: 'search' | 'holds'; rows: unknown[] } | null {
+  for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+    const m = state.messages[i];
+    if (m.from !== 'bot' || m.list) continue;
+    const kind = listOf(m);
+    if (kind) return { kind, rows: m.results as unknown[] };
+  }
+  return null;
+}
+
+/**
+ * A position on the newest list (D13): that entry's card is shown again, with its own button. Nothing is
+ * held or released, no request is sent, and an open question or Confirm card stays. The row is the one the
+ * server already returned to this user, and the reply adds nothing to it: no name, no place.
+ */
+function followUp(state: DialogueState, pos: Position): Step {
+  const ctx = state.ctx;
+  const open = state.phase.kind !== 'idle' && state.phase.kind !== 'result';
+  const prev = open ? [...state.messages].reverse().find((m) => m.from === 'bot' && m.chips?.length) : undefined;
+  const keep = { chips: prev?.chips ?? intentChips(ctx), card: prev?.card, openInForm: prev?.openInForm ?? '/outreach', reply: 'follow' as const };
+  const list = newestList(state);
+  const next = { ...state, missStreak: 0 };
+  if (!list || list.rows.length === 0) {
+    const chips: Chip[] = prev?.chips ?? [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }, ...intentChips(ctx)];
+    return { state: push(next, { from: 'bot', text: t('chat.follow.noList'), ...keep, chips }), effects: [helpMetric] };
+  }
+  if (pos.n > list.rows.length) {
+    return { state: push(next, { from: 'bot', text: t(`chat.follow.pastEnd.${list.kind}`, { n: list.rows.length }), ...keep }), effects: [helpMetric] };
+  }
+  const s = push(next, { from: 'bot', text: t(`chat.follow.${list.kind}`, { n: pos.n }), results: [list.rows[pos.n - 1]], list: list.kind, first: pos.n, ...keep });
+  return { state: s, effects: [helpMetric] };
+}
+
+/**
+ * At a hold's Confirm card: another position, group or shelter name replaces the choice (D13). The new
+ * choice is handed to handleParsed as a new hold would be, so the list lookup and the DV rules are the
+ * same code, and the phase it leaves is the only thing Confirm can send.
+ */
+function changeChoice(state: DialogueState, phase: Extract<Phase, { kind: 'confirming' }>, raw: string, deps: Deps): Step | null {
+  const ctx = state.ctx;
+  const named = readChange(raw);
+  const text = named ?? raw;
+  const hold = (slots: Slots): Step => {
+    const step = handleParsed(setPhase(state, { kind: 'idle' }), { intent: 'place_hold', lang: ctx.locale, slots, bound: 1, textSlots: 0, mode: 'strict', template: '' });
+    const messages = step.state.messages.map((m, i, all) => (i === all.length - 1 && m.from === 'bot' ? { ...m, reply: 'change' as const } : m));
+    return { state: { ...step.state, messages }, effects: step.effects };
+  };
+  const pos = readPosition(text);
+  if (pos && !pos.ask) {
+    const target = ctx.lastResults[pos.n - 1];
+    if (!target) return followUp(state, pos);
+    // the group carries over only when the new shelter lists it; otherwise it is the only one there, or asked
+    const keeps = phase.slots.population && groupsAt(ctx, target.id).includes(phase.slots.population);
+    return hold({ ordinal: pos.n, ...(keeps ? { population: phase.slots.population } : {}) });
+  }
+  if (pos) return null;
+  if (named) {
+    const v = fold(named);
+    for (const [canonical, forms] of deps.grammar.lexicons.population.entries) {
+      if (forms.includes(v)) return hold({ shelter: phase.slots.shelterName, population: canonical });
+    }
+  }
+  const byName = resolveName(text, ctx.lastResults);
+  if (byName && byName !== 'ambiguous') {
+    const keeps = phase.slots.population && groupsAt(ctx, byName.id).includes(phase.slots.population);
+    return hold({ shelter: byName.name, ...(keeps ? { population: phase.slots.population } : {}) });
+  }
+  return null;
+}
+
 /** What chat cannot judge (D16). Nothing about the person is sent: the counter is the same as for help. */
 function topicReply(state: DialogueState, hit: NonNullable<ReturnType<typeof findTopic>>, search: Slots | null): Step {
   const ctx = state.ctx;
@@ -450,6 +523,12 @@ function handleMiss(state: DialogueState, raw: string): Step {
   return { state: s, effects: [{ type: 'metric', intent: 'none', outcome: 'miss' }] };
 }
 
+/** "number 2" or "the second one" as the answer to a which-one question. */
+function positionIn(raw: string): number | null {
+  const pos = readPosition(raw);
+  return pos && !pos.ask ? pos.n : null;
+}
+
 /** A slot answer typed as free text while a slot question is open. */
 function fillFromText(state: DialogueState, phase: Extract<Phase, { kind: 'fillingSlot' }>, raw: string, deps: Deps): Step | null {
   const ctx = state.ctx;
@@ -467,14 +546,14 @@ function fillFromText(state: DialogueState, phase: Extract<Phase, { kind: 'filli
     }
     case 'shelter': {
       const list = shelterList(phase.intent, ctx);
-      const n = g.recognizer.number(raw);
+      const n = g.recognizer.number(raw) ?? positionIn(raw);
       if (n !== null && list[n - 1]) return advance(state, phase.intent, { ...phase.slots, shelterId: list[n - 1].id, shelterName: list[n - 1].name });
       const r = resolveName(raw, list);
       if (r && r !== 'ambiguous') return advance(state, phase.intent, { ...phase.slots, shelterId: r.id, shelterName: r.name });
       return null;
     }
     case 'reservation': {
-      const n = g.recognizer.number(raw);
+      const n = g.recognizer.number(raw) ?? positionIn(raw);
       if (n !== null && ctx.myHolds[n - 1]) return advance(state, phase.intent, { ...phase.slots, reservationId: ctx.myHolds[n - 1].id });
       const r = resolveName(raw, ctx.myHolds.map((h) => ({ id: h.id, name: h.shelterName })));
       if (r && r !== 'ambiguous') return advance(state, phase.intent, { ...phase.slots, reservationId: r.id });
@@ -618,6 +697,16 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         // or as a fresh full utterance for the same intent carrying the known slots
         const same = candidates.find((c) => c.intent === ph.intent);
         if (same) { s = setPhase(s, { kind: 'idle' }); return handleParsed(s, { ...same, slots: { ...ph.slots, ...same.slots } }); }
+      }
+      // At a hold's Confirm card, another choice replaces the one on the card (D13).
+      if (s.phase.kind === 'confirming' && s.phase.intent === 'place_hold') {
+        const changed = changeChoice(s, s.phase, raw, deps);
+        if (changed) return changed;
+      }
+      // A position on the list that is on screen (D13). A template that matched ("hold number 2") comes first.
+      if (candidates.length === 0 || candidates[0].intent === 'search_beds') {
+        const pos = readPosition(raw);
+        if (pos) return followUp(s, pos);
       }
       // A bed question in the user's own words (D4). It runs when no template matched; when the search
       // template matched it still decides the group, so that two phrasings never give different answers (D5).
