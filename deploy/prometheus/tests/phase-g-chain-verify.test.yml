@@ -1,0 +1,178 @@
+# promtool unit tests — Phase G audit-chain verifier + OCI anchor rules
+# (#270 born-at-one fix, #271 last-run gauges replacing _created series)
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/phase-g-chain-verify.test.yml
+# Lazily created counters: the first sample a fresh series ever has is 1
+# (input `_x29 1x...`: absent for 30m, then 1).
+# Last-run gauges: promtool time starts at epoch 0, so a gauge value of 0 means
+# "last completed run at test start"; LastRunGauge seeds with the start time.
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY.
+rule_files:
+  - ../phase-g-chain-verify.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # --- Case 1: first-ever drift / verifier error / anchor failure for a tenant
+  #     (born at 1). All MUST fire; all MUST resolve an hour after the last event.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_audit_chain_verify_drift_count_total{env="prod",tenant_id="t-1"}'
+        values: '_x29 1x150'
+      - series: 'fabt_audit_chain_verify_error_count_total{env="prod",tenant_id="t-2"}'
+        values: '_x29 1x150'
+      - series: 'fabt_audit_anchor_upload_count_total{env="prod",result="failure",tenant_id="t-3"}'
+        values: '_x29 1x150'
+      # success series never alerts
+      - series: 'fabt_audit_anchor_upload_count_total{env="prod",result="success"}'
+        values: '_x29 1x150'
+    alert_rule_test:
+      - eval_time: 31m
+        alertname: FabtAuditChainDriftDetected
+        exp_alerts:
+          - exp_labels: {alertname: FabtAuditChainDriftDetected, tenant_id: t-1, severity: critical, surface: phase-g-audit-chain, runbook: docs/security/phase-g-chain-verify-runbook.md}
+            exp_annotations:
+              description: |
+                AuditChainVerifierJobConfig reported 1
+                drift event(s) for tenant t-1 in the last
+                1h. Drift indicates one of (a) direct-SQL tampering with
+                audit_events, (b) canonicalizer regression, or (c) chain-head
+                advance failure in the writer path.
+
+                Triage:
+                1. Pull the last AuditChainVerifierJobConfig run's log —
+                   includes the offending row id + timestamp.
+                2. Compare audit_events.row_hash against a fresh recompute
+                   via AuditChainHasher.canonicalJson in a shell.
+                3. Check fabt.audit.chain_advance_failed.count for the same
+                   tenant — if non-zero, suspect G-1 writer-path failure,
+                   not tampering.
+                4. If canonicalizer regression is suspected, diff
+                   AuditCanonicalJson.canonicalize output against the last
+                   known-good release (git blame).
+                5. If tampering is suspected, engage Casey + Marcus per
+                   the incident-response runbook (§8.15 triage tree).
+              summary: "Phase G: audit chain drift detected for tenant t-1"
+      - eval_time: 50m
+        alertname: FabtAuditChainVerifierError
+        exp_alerts:
+          - exp_labels: {alertname: FabtAuditChainVerifierError, tenant_id: t-2, severity: warning, surface: phase-g-audit-chain, runbook: docs/security/phase-g-chain-verify-runbook.md}
+            exp_annotations:
+              description: |
+                Verifier tasklet threw for tenant t-2 and
+                moved on without completing chain verification for that
+                tenant. That tenant's chain is currently UN-VERIFIED.
+
+                Triage: check the verifier's log for the per-tenant exception
+                message. Re-run on-demand via
+                `POST /api/v1/batch/jobs/auditChainVerifier/run` once the
+                underlying error is fixed.
+              summary: "Phase G: audit chain verifier errored out for tenant t-2"
+      - eval_time: 65m
+        alertname: FabtAuditAnchorUploadFailing
+        exp_alerts:
+          - exp_labels: {alertname: FabtAuditAnchorUploadFailing, tenant_id: t-3, severity: warning, surface: phase-g-anchor, runbook: docs/security/phase-g-chain-verify-runbook.md}
+            exp_annotations:
+              description: |
+                AuditChainAnchorService.uploadAnchor reported 1
+                failures for tenant t-3 in the last 1h. The
+                anchor for this tenant in this week's batch is missing or partial.
+
+                Triage:
+                1. Pull the verifier batch log for the most recent
+                   auditChainAnchor run via GET /api/v1/batch/jobs/auditChainAnchor/executions
+                2. Check OCI Object Storage bucket via the OCI console — is the
+                   bucket reachable? Has the retention rule's lock activation
+                   passed (2026-05-09 02:16 UTC) and locked any unintended state?
+                3. Check FABT_OCI_KEY_FINGERPRINT matches the active API key on
+                   the service-principal user (oci iam user api-key list)
+                4. Re-run on demand once the underlying error is fixed:
+                   POST /api/v1/batch/jobs/auditChainAnchor/run
+              summary: "Phase G: OCI audit-anchor upload failing for tenant t-3"
+      - eval_time: 140m
+        alertname: FabtAuditChainDriftDetected
+        exp_alerts: []
+      - eval_time: 140m
+        alertname: FabtAuditChainVerifierError
+        exp_alerts: []
+      - eval_time: 140m
+        alertname: FabtAuditAnchorUploadFailing
+        exp_alerts: []
+
+  # --- Case 2: a non-prod series (CI tamper tests) MUST NOT fire.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_audit_chain_verify_drift_count_total{env="ci",tenant_id="t-1"}'
+        values: '_x29 1x150'
+    alert_rule_test:
+      - eval_time: 31m
+        alertname: FabtAuditChainDriftDetected
+        exp_alerts: []
+
+  # --- Case 3: verifier never completes after startup -> Stalled fires after
+  #     36h + for 1h, not before.
+  # 5m samples: with the default 5m lookback the series is continuous, as with
+  # the real 15s scrape (1h samples would leave it absent 55 min of every hour).
+  - interval: 5m
+    input_series:
+      - series: 'fabt_audit_chain_verify_last_run_epoch_seconds{env="prod"}'
+        values: '0x480'
+    alert_rule_test:
+      - eval_time: 36h30m
+        alertname: FabtAuditChainVerifierStalled
+        exp_alerts: []
+      - eval_time: 37h30m
+        alertname: FabtAuditChainVerifierStalled
+        exp_alerts:
+          - exp_labels: {alertname: FabtAuditChainVerifierStalled, env: prod, severity: warning, surface: phase-g-audit-chain, runbook: docs/security/phase-g-chain-verify-runbook.md}
+            exp_annotations:
+              description: |
+                No AuditChainVerifierJobConfig run has completed in over 36
+                hours (or since the backend started, if that was over 36 hours
+                ago). Expected cadence is daily at 04:00 UTC.
+                Check BatchJobScheduler state via GET /api/v1/batch/jobs;
+                verify cron is 0 0 4 * * * and enabled=true.
+              summary: "Phase G: audit chain verifier has not run in over 36h"
+
+  # --- Case 4: daily runs (gauge advances every 24h) -> Stalled MUST NOT fire.
+  - interval: 5m
+    input_series:
+      - series: 'fabt_audit_chain_verify_last_run_epoch_seconds{env="prod"}'
+        values: '0x287 86400x287 172800x287'
+    alert_rule_test:
+      - eval_time: 70h
+        alertname: FabtAuditChainVerifierStalled
+        exp_alerts: []
+
+  # --- Case 5: anchor never completes -> Stalled fires after 10d + for 1h.
+  - interval: 5m
+    input_series:
+      - series: 'fabt_audit_anchor_last_run_epoch_seconds{env="prod"}'
+        values: '0x2950'
+    alert_rule_test:
+      - eval_time: 240h30m
+        alertname: FabtAuditAnchorStalled
+        exp_alerts: []
+      - eval_time: 241h30m
+        alertname: FabtAuditAnchorStalled
+        exp_alerts:
+          - exp_labels: {alertname: FabtAuditAnchorStalled, env: prod, severity: warning, surface: phase-g-anchor, runbook: docs/security/phase-g-chain-verify-runbook.md}
+            exp_annotations:
+              description: |
+                No auditChainAnchor run has completed in over 10 days (or since
+                the backend started, if that was over 10 days ago). Expected
+                cadence is weekly Monday 05:00 UTC.
+                Check BatchJobScheduler via GET /api/v1/batch/jobs; verify
+                cron is 0 0 5 * * MON and enabled=true; verify
+                fabt.oci.audit-anchor.enabled=true is set on the running JVM.
+              summary: "Phase G: OCI audit-anchor job has not produced an upload in over 10 days"
+
+  # --- Case 6: weekly anchor runs -> Stalled MUST NOT fire.
+  - interval: 5m
+    input_series:
+      - series: 'fabt_audit_anchor_last_run_epoch_seconds{env="prod"}'
+        values: '0x2015 604800x2015 1209600x2015'
+    alert_rule_test:
+      - eval_time: 480h
+        alertname: FabtAuditAnchorStalled
+        exp_alerts: []

@@ -237,11 +237,19 @@ groups:
       # below fires when that swallow happens — we lose a
       # security-evidence audit row. Triage urgency parallels
       # fabt.audit.rls_rejected.count: both represent lost audit data.
+      # #270: the counter is created on the first failure per action, so that
+      # series is born at 1 and increase() over it is 0. The `unless offset`
+      # branch fires on a newly created series.
       - alert: FabtPhaseCDetachedAuditPersistFailure
         expr: |
           sum by (action) (
-            rate(fabt_audit_detached_failed_count_total{env="prod"}[15m])
+            increase(fabt_audit_detached_failed_count_total{env="prod"}[1h])
           ) > 0
+          or
+          sum by (action) (
+            (fabt_audit_detached_failed_count_total{env="prod"} > 0)
+            unless (fabt_audit_detached_failed_count_total{env="prod"} offset 1h)
+          )
         for: 15m
         labels:
           severity: warning
@@ -252,8 +260,8 @@ groups:
           description: |
             DetachedAuditPersister.persistDetached swallowed a
             persistence exception while writing a
-            {{ $labels.action }} audit row (rate
-            {{ $value | humanize }}/s over 15 minutes). The backing
+            {{ $labels.action }} audit row (about
+            {{ $value | humanize }} in the last hour). The backing
             cross-tenant-read or policy-read event already fired;
             the AUDIT record of it is lost. Investigate loudly — this
             is the same posture as Phase B's audit-loss signal

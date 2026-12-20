@@ -130,6 +130,8 @@ public class AuditChainVerifierJobConfig {
     private final BatchJobScheduler batchJobScheduler;
     private final MeterRegistry meterRegistry;
     private final TransactionTemplate perTenantTx;
+    /** #271: drives FabtAuditChainVerifierStalled; see {@link LastRunGauge}. */
+    private final LastRunGauge lastRun;
 
     public AuditChainVerifierJobConfig(JobRepository jobRepository,
                                        JdbcTemplate jdbc,
@@ -143,6 +145,10 @@ public class AuditChainVerifierJobConfig {
         this.batchJobScheduler = batchJobScheduler;
         this.meterRegistry = meterRegistryProvider.getIfAvailable();
         this.perTenantTx = new TransactionTemplate(transactionManager);
+        this.lastRun = LastRunGauge.register(meterRegistry,
+                "fabt.audit.chain_verify.last_run.epoch_seconds",
+                "Epoch seconds of the last completed audit chain verifier run (seeded with start time)",
+                java.time.Clock.systemUTC());
     }
 
     @Bean
@@ -241,6 +247,7 @@ public class AuditChainVerifierJobConfig {
                 }
             }
 
+            lastRun.markCompleted();
             log.info("Audit chain verifier complete — tenants={}, rowsVerified={}, drift={}, started={}",
                     tenantsVerified, totalRows, totalDrift, runStart);
 

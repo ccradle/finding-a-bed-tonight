@@ -1,0 +1,57 @@
+# promtool unit tests — FabtPhaseCDetachedAuditPersistFailure (#270 born-at-one fix)
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/phase-c-detached-persist.test.yml
+# The counter is created lazily on its first failure, so its first sample is 1.
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY.
+rule_files:
+  - ../phase-c-cache-isolation.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # --- Case 1: first-ever failure for an action (born at 1) MUST fire after
+  #     15m and MUST resolve an hour after the last event.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_audit_detached_failed_count_total{env="prod",action="CROSS_TENANT_POLICY_READ"}'
+        values: '_x29 1x150'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: FabtPhaseCDetachedAuditPersistFailure
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: FabtPhaseCDetachedAuditPersistFailure
+        exp_alerts:
+          - exp_labels: {alertname: FabtPhaseCDetachedAuditPersistFailure, action: CROSS_TENANT_POLICY_READ, severity: warning, surface: phase-c-cache, runbook: docs/security/phase-c-cache-isolation-runbook.md}
+            exp_annotations:
+              description: |
+                DetachedAuditPersister.persistDetached swallowed a
+                persistence exception while writing a
+                CROSS_TENANT_POLICY_READ audit row (about
+                1 in the last hour). The backing
+                cross-tenant-read or policy-read event already fired;
+                the AUDIT record of it is lost. Investigate loudly — this
+                is the same posture as Phase B's audit-loss signal
+                (fabt.audit.rls_rejected.count).
+
+                Triage: grep `docker logs fabt-backend` for
+                "DetachedAuditPersister failed for action=" in the last
+                hour; stack trace + SQLState reveal whether this is
+                (a) RLS rejection (42501 — connection bind broke),
+                (b) FK constraint (actor_user_id → app_user — seed gap),
+                or (c) DB connectivity. Per-action tag isolates the
+                specific security-evidence surface losing rows.
+              summary: "Phase C: detached audit row failed to persist (action=CROSS_TENANT_POLICY_READ)"
+      - eval_time: 140m
+        alertname: FabtPhaseCDetachedAuditPersistFailure
+        exp_alerts: []
+
+  # --- Case 2: non-prod series MUST NOT fire.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_audit_detached_failed_count_total{env="ci",action="CROSS_TENANT_POLICY_READ"}'
+        values: '_x29 1x150'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: FabtPhaseCDetachedAuditPersistFailure
+        exp_alerts: []

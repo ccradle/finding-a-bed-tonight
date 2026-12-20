@@ -26,7 +26,9 @@
 #   4. Born-at-zero: for every expr containing `> 0` and an
 #      `increase(X` / `rate(X` / `irate(X`, X must be present in the scrape.
 #      An allowlisted X is reported as a WARNING (the alert cannot fire until
-#      the counter is registered in a constructor) instead of failing.
+#      the counter is registered in a constructor) instead of failing. A rule
+#      whose expr also contains the new-series branch
+#      `(X > 0) unless (X offset w)` for the same X is covered and skipped (#270).
 #
 # Suffix handling: a name is "exported" if it appears verbatim, or if stripping
 # one of `_bucket` `_count` `_sum` `_max` yields an exported family. `_total`
@@ -154,6 +156,12 @@ while IFS=$'\t' read -r file rule expr; do
     if printf '%s\n' "$expr" | grep -qE '>[[:space:]]*0(\.0+)?([^0-9.]|$)'; then
         targets="$(printf '%s\n' "$expr" | grep -oE '(increase|irate|rate)\(fabt_[a-z0-9_]+' | sed -E 's/^[a-z]+\(//' | sort -u || true)"
         for t in $targets; do
+            # #270: a rule that also carries the new-series branch
+            # `(X > 0) unless (X offset w)` for the same X fires on the first
+            # (born-at-1) sample, so it is not a born-at-zero defect.
+            if printf '%s\n' "$expr" | grep -qE "unless[[:space:]]*\\(?[[:space:]]*${t}(\\{[^}]*\\})?[[:space:]]+offset[[:space:]]"; then
+                continue
+            fi
             printf '%s\t%s\t%s\n' "$t" "$file" "$rule" >> "$WORK/born-zero.tsv"
         done
     fi

@@ -1,0 +1,96 @@
+# promtool unit tests — FabtPlatformActionWithoutJustification (#270 born-at-one fix)
+# Run: docker run --rm -v "$PWD/deploy/prometheus:/rules:ro" --entrypoint promtool \
+#        prom/prometheus:v2.51.0 test rules /rules/tests/phase-g-platform-admin.test.yml
+# The counter is created lazily on its first occurrence per action, so its
+# first sample is 1.
+# NOTE: exp_annotations must match the rule's rendered annotations EXACTLY.
+rule_files:
+  - ../phase-g-platform-admin.rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  # --- Case 1: first-ever occurrence (born at 1) MUST fire immediately
+  #     (for: 0m) and resolve once the series is older than the 5m window.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_platform_action_without_justification_total{env="prod",action="TENANT_SUSPEND"}'
+        values: '_x9 1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: FabtPlatformActionWithoutJustification
+        exp_alerts:
+          - exp_labels: {alertname: FabtPlatformActionWithoutJustification, severity: critical, surface: phase-g-platform-admin, runbook: docs/observability/platform-admin-monitoring.md}
+            exp_annotations:
+              description: |
+                The @PlatformAdminOnly aspect observed a request that reached
+                it without an X-Platform-Justification header. In steady
+                state, JustificationValidationFilter rejects such requests
+                with 400 BAD_REQUEST before they reach any controller. The
+                aspect's defensive check fired, meaning:
+                  (a) JustificationValidationFilter has been disabled or
+                      removed from the Spring filter chain.
+                  (b) The filter's URL pattern doesn't cover a new
+                      @PlatformAdminOnly endpoint added since the filter
+                      was wired.
+                  (c) Another filter ahead of JustificationValidationFilter
+                      is consuming the request body or short-circuiting in
+                      a way that bypasses the justification gate.
+
+                Triage (immediate):
+                1. Check FilterRegistrationBean entries via
+                   /actuator/conditions — confirm
+                   JustificationValidationFilter is registered.
+                2. Pull the last 10 application log lines tagged with
+                   MDC platform_action=true — the WARN line carries the
+                   action name + URL of the request that triggered.
+                3. Confirm SecurityConfig + FilterRegistrationBean ordering
+                   has not regressed (filter should run BEFORE the AOP
+                   aspect's @Around invocation, which is post-Security
+                   but pre-controller).
+              summary: "PlatformAdminLogger saw a request without X-Platform-Justification — filter chain broken"
+      - eval_time: 30m
+        alertname: FabtPlatformActionWithoutJustification
+        exp_alerts: []
+
+  # --- Case 2: a later increment on a long-lived series fires through rate().
+  - interval: 1m
+    input_series:
+      - series: 'fabt_platform_action_without_justification_total{env="prod",action="TENANT_SUSPEND"}'
+        values: '1x19 2x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: FabtPlatformActionWithoutJustification
+        exp_alerts: []
+      - eval_time: 21m
+        alertname: FabtPlatformActionWithoutJustification
+        exp_alerts:
+          - exp_labels: {alertname: FabtPlatformActionWithoutJustification, severity: critical, surface: phase-g-platform-admin, runbook: docs/observability/platform-admin-monitoring.md}
+            exp_annotations:
+              description: |
+                The @PlatformAdminOnly aspect observed a request that reached
+                it without an X-Platform-Justification header. In steady
+                state, JustificationValidationFilter rejects such requests
+                with 400 BAD_REQUEST before they reach any controller. The
+                aspect's defensive check fired, meaning:
+                  (a) JustificationValidationFilter has been disabled or
+                      removed from the Spring filter chain.
+                  (b) The filter's URL pattern doesn't cover a new
+                      @PlatformAdminOnly endpoint added since the filter
+                      was wired.
+                  (c) Another filter ahead of JustificationValidationFilter
+                      is consuming the request body or short-circuiting in
+                      a way that bypasses the justification gate.
+
+                Triage (immediate):
+                1. Check FilterRegistrationBean entries via
+                   /actuator/conditions — confirm
+                   JustificationValidationFilter is registered.
+                2. Pull the last 10 application log lines tagged with
+                   MDC platform_action=true — the WARN line carries the
+                   action name + URL of the request that triggered.
+                3. Confirm SecurityConfig + FilterRegistrationBean ordering
+                   has not regressed (filter should run BEFORE the AOP
+                   aspect's @Around invocation, which is post-Security
+                   but pre-controller).
+              summary: "PlatformAdminLogger saw a request without X-Platform-Justification — filter chain broken"
