@@ -68,10 +68,15 @@ const toHold = (r: Reservation): HoldOption => ({ id: r.id, shelterId: r.shelter
 export function searchBody(slots: Slots): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   if (slots.population) body.populationType = slots.population;
+  if (slots.population && slots.alsoPopulations?.length) body.alsoPopulationTypes = slots.alsoPopulations;
   const constraints: Record<string, boolean> = {};
   for (const f of slots.features ?? []) {
     if (f === 'petsAllowed' || f === 'wheelchairAccessible') constraints[f] = true;
     if (f === 'acceptsFelonies') body.acceptsFelonies = true;
+    // false = "cannot meet this requirement": shelters that require it are left out
+    if (f === 'idNotRequired') constraints.idRequired = false;
+    if (f === 'sobrietyNotRequired') constraints.sobrietyRequired = false;
+    if (f === 'referralNotRequired') constraints.referralRequired = false;
   }
   if (Object.keys(constraints).length) body.constraints = constraints;
   if (slots.shelterTypes?.length) body.shelterTypes = slots.shelterTypes;

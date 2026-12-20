@@ -24,6 +24,15 @@ export interface Slots extends ParsedSlots {
   reservationId?: string;
   /** groups offered on the card a hold was started from; narrows the group question */
   groups?: string[];
+  /** question search (chat-natural-questions D5 to D7) */
+  alsoPopulations?: string[];
+  /** the user's own words that were not used; shown before the count, never sent */
+  unused?: string[];
+  howMany?: boolean;
+  genderNote?: boolean;
+  childAgeNote?: boolean;
+  /** a topic chat holds nothing on (D16): its sentence comes before the count */
+  topicNote?: string;
 }
 
 export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period';

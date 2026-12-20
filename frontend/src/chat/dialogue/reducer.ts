@@ -6,6 +6,7 @@
 import { INTENTS, intentsForUser, type IntentName } from '../parser/intents';
 import { isDangerSignal, isLocationQuestion } from '../understand/safety';
 import { findTopic } from '../understand/topics';
+import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
 import { fold, levenshtein } from '../parser/text';
@@ -224,6 +225,50 @@ function topicReply(state: DialogueState, hit: NonNullable<ReturnType<typeof fin
     return fixedReply(state, t(`chat.topic.stop.${hit.topic}`), 'topicStop', [anyway, ...intentChips(ctx)]);
   }
   return fixedReply(state, t(`chat.topic.${hit.topic}`), 'topic', intentChips(ctx));
+}
+
+/** Search slots for a question; what a matching template understood (shelter types, a DV group) is kept. */
+function searchSlots(q: QuestionSearch, template?: Slots): Slots {
+  const features = [...new Set([...(template?.features ?? []), ...q.features])];
+  return {
+    ...(template?.shelterTypes ? { shelterTypes: template.shelterTypes } : {}),
+    population: q.population ?? template?.population,
+    ...(q.population && q.also.length ? { alsoPopulations: q.also } : {}),
+    county: q.county ?? template?.county,
+    ...(features.length ? { features } : {}),
+    ...(q.unused.length ? { unused: q.unused } : {}),
+    ...(q.howMany ? { howMany: true } : {}),
+    ...(q.genderNote ? { genderNote: true } : {}),
+    ...(q.childAgeNote ? { childAgeNote: true } : {}),
+  };
+}
+
+/** A question search. `partial`: it ran and some words were not used (D8); the words themselves are never sent. */
+function questionSearch(state: DialogueState, q: QuestionSearch, template?: Slots, topicNote?: string): Step {
+  const slots: Slots = { ...searchSlots(q, template), ...(topicNote ? { topicNote } : {}) };
+  const step = advance({ ...state, missStreak: 0 }, 'search_beds', slots);
+  return { state: step.state, effects: [{ type: 'metric', intent: 'search_beds', outcome: q.unused.length ? 'partial' : 'matched' }, ...step.effects] };
+}
+
+/** Chip wording for the questions chat asks back (D5); other groups use their usual label. */
+const ASK_LABEL: Record<string, Record<string, string>> = {
+  youth: { YOUTH_UNDER_18: 'chat.question.opt.under18', YOUTH_18_24: 'chat.question.opt.youth' },
+  parent: { FAMILY_WITH_CHILDREN: 'chat.question.opt.withParent', YOUTH_UNDER_18: 'chat.question.opt.onOwn' },
+  childAge: { FAMILY_WITH_CHILDREN: 'chat.question.opt.under18', SINGLE_ADULT: 'chat.question.opt.adult' },
+  adultChild: { SINGLE_ADULT: 'chat.question.opt.together', YOUTH_18_24: 'chat.question.opt.youngAlone' },
+};
+
+/** Chat asks instead of guessing. The answer chips fill the group of the same search. */
+function questionAsk(state: DialogueState, q: Extract<Question, { kind: 'ask' }>): Step {
+  const ctx = state.ctx;
+  const slots: Slots = { ...(q.keep.county ? { county: q.keep.county } : {}), ...(q.keep.features.length ? { features: q.keep.features } : {}) };
+  const options: Chip[] = q.options
+    ? q.options.map((value): Chip => ({ kind: 'slot', slot: 'population', value, text: t(ASK_LABEL[q.about]?.[value] ?? `chat.population.${value}`) }))
+    : slotChips('search_beds', 'population', ctx, slots);
+  const s = push(setPhase({ ...state, missStreak: 0 }, { kind: 'fillingSlot', intent: 'search_beds', slots, slot: 'population' }), {
+    from: 'bot', text: t(`chat.question.${q.about}`), chips: [...options, cancelChip], openInForm: openFormUrl('search_beds', slots), reply: `ask:${q.about}`,
+  });
+  return { state: s, effects: [{ type: 'metric', intent: 'search_beds', outcome: 'matched' }] };
 }
 
 function smallTalk(state: DialogueState, text: Text): Step {
@@ -492,11 +537,20 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       if (cancelled && candidates[0].bound === 0) return handleParsed(s, cancelled);
       if (isDangerSignal(raw, ctx.dvAccess)) return safetyReply(s);
       if (isLocationQuestion(raw)) return locationReply(s);
+      const template = candidates.find((c) => c.intent === 'search_beds')?.slots;
+      const question = (): Question => readQuestion(raw, { counties: ctx.counties, confirmOpen: s.phase.kind === 'confirming' });
       const topic = findTopic(raw);
       if (topic) {
-        // the search the sentence asked for, kept for "Search anyway"; a plain topic inside a bed question searches (group 5)
-        const asked = candidates.find((c) => c.intent === 'search_beds')?.slots ?? null;
-        return topicReply(s, topic, asked);
+        if (topic.kind === 'plain' && !topic.only) {
+          // a bed question beside the topic ("can't climb to a top bunk, what's open"): the part that is not
+          // about the topic is read by itself, and the sentence about the topic comes before the count
+          const rest = raw.split(/[,.;:?!¿¡]|\s(?:and|but|y|pero)\s/i).filter((part) => part.trim() && !findTopic(part)).join(', ');
+          const asked = rest ? readQuestion(rest, { counties: ctx.counties, confirmOpen: s.phase.kind === 'confirming' }) : null;
+          if (asked?.kind === 'search') return questionSearch(s, asked, undefined, topic.topic);
+        }
+        // the search the sentence asked for is kept for "Search anyway", without the words about the topic
+        const asked = topic.kind === 'stop' ? question() : null;
+        return topicReply(s, topic, asked?.kind === 'search' ? searchSlots({ ...asked, unused: [] }, template) : template ?? null);
       }
       if (HELLO.test(fold(raw))) return smallTalk(s, t('chat.small.hello'));
       if (THANKS.test(fold(raw))) return smallTalk(s, t('chat.small.thanks'));
@@ -516,6 +570,17 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         // or as a fresh full utterance for the same intent carrying the known slots
         const same = candidates.find((c) => c.intent === ph.intent);
         if (same) { s = setPhase(s, { kind: 'idle' }); return handleParsed(s, { ...same, slots: { ...ph.slots, ...same.slots } }); }
+      }
+      // A bed question in the user's own words (D4). It runs when no template matched; when the search
+      // template matched it still decides the group, so that two phrasings never give different answers (D5).
+      if (candidates.length === 0 || (candidates[0].intent === 'search_beds' && !candidates[0].ambiguous)) {
+        const asked = question();
+        if (asked?.kind === 'ask') return questionAsk(s, asked);
+        if (asked?.kind === 'search') {
+          if (candidates.length === 0) return questionSearch(s, asked);
+          if (asked.population) return questionSearch(s, { ...asked, unused: [] }, candidates[0].slots);
+        }
+        if (asked?.kind === 'setAside' && candidates.length === 0) return fixedReply(s, t('chat.info.nothingChanged'), 'info', intentChips(ctx));
       }
       if (candidates.length === 0) return handleMiss(s, raw);
       if (isTie(candidates[0], candidates[1])) {
