@@ -4,6 +4,7 @@
  * form, report a metric). No network, no DOM, no i18n lookups here.
  */
 import { INTENTS, intentsForUser, type IntentName } from '../parser/intents';
+import { isDangerSignal, isLocationQuestion } from '../understand/safety';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
 import { fold, levenshtein } from '../parser/text';
@@ -180,6 +181,29 @@ const HELLO = /^(hi|hello|hey|hi there|hello there|hey there|good (morning|after
 const THANKS = /^(thanks|thank you|thx|ty|(thanks|thank you) (so|very) much|gracias|(muchas|mil) gracias)$/;
 
 /** Reply briefly and keep whatever was open: the question with its chips, or the recap with Confirm. */
+/** Chips of the safety and location replies. Fixed: they do not depend on role, access or what was named. */
+const fixedChips = (): Chip[] => [{ kind: 'intent', intent: 'search_beds', text: t('chat.intent.search_beds') }, { kind: 'openForm', url: '/outreach', text: t('chat.chip.openSearch') }];
+/** Safety and location replies count as help: no counter shows how often they occur (D8). */
+const helpMetric: Effect = { type: 'metric', intent: 'help', outcome: 'matched' };
+
+/**
+ * A danger signal (D3). One reply for everyone; nothing is searched, and anything waiting for
+ * Confirm is dropped, so no action follows a disclosure unless the user starts one.
+ */
+function safetyReply(state: DialogueState): Step {
+  const s = push(setPhase({ ...state, missStreak: 0 }, { kind: 'idle' }), { from: 'bot', text: t('chat.safety.reply'), chips: fixedChips(), openInForm: '/outreach', reply: 'safety' });
+  return { state: s, effects: [helpMetric] };
+}
+
+/**
+ * A location question (D2). The same message and chips whatever was named: the text is never
+ * compared with results, shelter data or the user's access. An open question or Confirm card stays.
+ */
+function locationReply(state: DialogueState): Step {
+  const s = push({ ...state, missStreak: 0 }, { from: 'bot', text: t('chat.location.reply'), chips: fixedChips(), openInForm: '/outreach', reply: 'location' });
+  return { state: s, effects: [helpMetric] };
+}
+
 function smallTalk(state: DialogueState, text: Text): Step {
   const open = state.phase.kind !== 'idle' && state.phase.kind !== 'result';
   const prev = open ? [...state.messages].reverse().find((m) => m.from === 'bot') : undefined;
@@ -438,9 +462,15 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         const v = fold(raw);
         if (/^(yes|y|ok|okay|confirm|si|s|confirmar|dale|listo)$/.test(v)) return reduce(s, { type: 'chip', chip: confirmChip }, deps);
       }
+      let candidates = parseCandidates(deps.grammar, raw, ctx.locale);
+      // Order of checks (chat-natural-questions D1): cancel, danger, location, then everything else.
+      // The safety checks read only the typed words and run before any template can answer.
+      const cancelled = candidates.find((c) => c.intent === 'cancel');
+      if (cancelled && candidates[0].bound === 0) return handleParsed(s, cancelled);
+      if (isDangerSignal(raw, ctx.dvAccess)) return safetyReply(s);
+      if (isLocationQuestion(raw)) return locationReply(s);
       if (HELLO.test(fold(raw))) return smallTalk(s, t('chat.small.hello'));
       if (THANKS.test(fold(raw))) return smallTalk(s, t('chat.small.thanks'));
-      let candidates = parseCandidates(deps.grammar, raw, ctx.locale);
       // "show all holds": every hold for those who manage them, their own for everyone else
       if (candidates.some((c) => c.intent === 'bed_maintenance') && candidates.some((c) => c.intent === 'my_holds')) {
         const drop = intentsForUser(ctx.roles, ctx.dvAccess).includes('bed_maintenance') ? 'my_holds' : 'bed_maintenance';

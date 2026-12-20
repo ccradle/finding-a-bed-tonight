@@ -54,6 +54,9 @@ export type Chip =
   /** repeat a search that found nothing, with one filter dropped */
   | { kind: 'search'; drop: 'county' | 'population' | 'shelterTypes' | 'features'; slots: Slots; text: Text };
 
+/** Fixed replies that are not the result of an action (chat-natural-questions D2, D3, D13 to D16). */
+export type ReplyMark = 'safety' | 'location' | 'urgent' | 'topic' | 'topicStop' | 'info' | 'follow' | 'change' | 'open' | `ask:${string}`;
+
 export interface RecapCard { intent: IntentName; lines: Text[] }
 
 export interface Message {
@@ -69,6 +72,8 @@ export interface Message {
   /** rendered by the UI from the last executed action */
   results?: unknown;
   role?: 'status' | 'alert';
+  /** which fixed reply this is; tests and the corpus read it, the UI does not */
+  reply?: ReplyMark;
 }
 
 export interface Context {
