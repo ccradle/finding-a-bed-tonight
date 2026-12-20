@@ -13,7 +13,7 @@ import { fold, levenshtein } from '../parser/text';
 import { resolvePeriod } from '../parser/recognizers';
 import { nearestIntents } from './suggest';
 import { knownDv, mergeContext, rememberDv } from './context';
-import type { Chip, Context, DialogueState, Effect, Event, Message, Phase, RecapCard, SlotName, Slots, Text } from './types';
+import type { Chip, Context, DialogueState, Effect, Event, Message, Note, Phase, RecapCard, SlotName, Slots, Text } from './types';
 
 export interface Deps { grammar: Grammar }
 
@@ -231,6 +231,7 @@ function topicReply(state: DialogueState, hit: NonNullable<ReturnType<typeof fin
 function searchSlots(q: QuestionSearch, template?: Slots): Slots {
   const features = [...new Set([...(template?.features ?? []), ...q.features])];
   return {
+    asked: true,
     ...(template?.shelterTypes ? { shelterTypes: template.shelterTypes } : {}),
     population: q.population ?? template?.population,
     ...(q.population && q.also.length ? { alsoPopulations: q.also } : {}),
@@ -241,6 +242,31 @@ function searchSlots(q: QuestionSearch, template?: Slots): Slots {
     ...(q.genderNote ? { genderNote: true } : {}),
     ...(q.childAgeNote ? { childAgeNote: true } : {}),
   };
+}
+
+/**
+ * Lines of a question search's reply (D7). Before the count: what was searched, the sentence about a topic
+ * chat holds nothing on, the user's words that were not used, and totals for "how many". After it: notes.
+ * Totals add up only the rows the server returned to this user; "at least" when it found more than it returned.
+ */
+function searchNotes(slots: Slots, results: unknown, found: number): Pick<Message, 'before' | 'after'> {
+  if (!slots.asked) return {};
+  const rows = Array.isArray(results) ? (results as Array<{ groups?: Array<{ populationType: string; open: number }> }>) : [];
+  const before: Note[] = [];
+  const populations = slots.population ? [slots.population, ...(slots.alsoPopulations ?? [])] : [];
+  const features = slots.features ?? [];
+  if (populations.length || slots.county || features.length) before.push({ kind: 'used', populations, ...(slots.county ? { county: slots.county } : {}), features });
+  if (slots.topicNote) before.push({ kind: 'text', text: t(`chat.topic.${slots.topicNote}`) });
+  if (slots.unused?.length) before.push({ kind: 'unused', words: slots.unused });
+  if (slots.howMany) {
+    const sums = new Map<string, number>();
+    for (const r of rows) for (const g of r.groups ?? []) sums.set(g.populationType, (sums.get(g.populationType) ?? 0) + g.open);
+    for (const [population, n] of sums) if (n > 0) before.push({ kind: 'total', population, n, atLeast: found > rows.length });
+  }
+  const after: Note[] = [];
+  if (rows.length && slots.genderNote) after.push({ kind: 'text', text: t('chat.reply.genderNote') });
+  if (rows.length && slots.childAgeNote) after.push({ kind: 'text', text: t('chat.reply.childAgeNote') });
+  return { ...(before.length ? { before } : {}), ...(after.length ? { after } : {}) };
 }
 
 /** A question search. `partial`: it ran and some words were not used (D8); the words themselves are never sent. */
@@ -596,7 +622,8 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       const ctxNext = event.patch ? mergeContext(ctx, event.patch) : ctx;
       const nothing = event.intent === 'search_beds' && Array.isArray(event.results) && event.results.length === 0;
       const wider = nothing && state.phase.kind === 'executing' ? widerSearches(state.phase.slots) : [];
-      const s = push(setPhase({ ...state, ctx: ctxNext }, { kind: 'result', intent: event.intent }), { from: 'bot', text: event.summary, results: event.results, chips: [...wider, ...intentChips(ctxNext)], openInForm: openFormUrl(event.intent, {}) });
+      const notes = event.intent === 'search_beds' && state.phase.kind === 'executing' ? searchNotes(state.phase.slots, event.results, Number(event.summary.values?.n ?? 0)) : {};
+      const s = push(setPhase({ ...state, ctx: ctxNext }, { kind: 'result', intent: event.intent }), { from: 'bot', text: event.summary, ...notes, results: event.results, chips: [...wider, ...intentChips(ctxNext)], openInForm: openFormUrl(event.intent, {}) });
       return { state: s, effects: [] };
     }
 

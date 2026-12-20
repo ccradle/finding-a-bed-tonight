@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { useIntl } from 'react-intl';
 import { useChatDialogue } from '../useChatDialogue';
 import { useChatText } from '../useChatText';
-import type { Chip, Message } from '../dialogue/types';
+import type { Chip, Message, Note } from '../dialogue/types';
 import { Chips } from './Chips';
 import { isStateChanging } from './chipHelpers';
 import { RecapCardView } from './RecapCard';
@@ -307,6 +307,29 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   );
 }
 
+/** One line of a search reply (D7). Unused words are the user's own text: a text node, never markup. */
+function NoteLine({ note }: { note: Note }) {
+  const intl = useIntl();
+  const tx = useChatText();
+  const list = (items: string[]) => intl.formatList(items, { type: 'unit', style: 'short' });
+  let line: string;
+  switch (note.kind) {
+    case 'used': {
+      const parts = [
+        ...note.populations.map((p) => intl.formatMessage({ id: `chat.population.${p}` })),
+        ...(note.county ? [intl.formatMessage({ id: 'chat.reply.county' }, { county: note.county })] : []),
+        ...note.features.map((f) => intl.formatMessage({ id: `chat.need.${f}` })),
+      ];
+      line = intl.formatMessage({ id: 'chat.reply.used' }, { what: list(parts) });
+      break;
+    }
+    case 'unused': line = intl.formatMessage({ id: 'chat.reply.unused' }, { words: list(note.words) }); break;
+    case 'total': line = intl.formatMessage({ id: 'chat.reply.total' }, { n: note.n, atLeast: note.atLeast ? 'yes' : 'no', group: intl.formatMessage({ id: `chat.population.${note.population}` }) }); break;
+    default: line = tx(note.text);
+  }
+  return <div data-testid={`chat-note-${note.kind}`}>{line}</div>;
+}
+
 function Bubble({ message, children }: { message: Message; children?: React.ReactNode }) {
   const tx = useChatText();
   const bot = message.from === 'bot';
@@ -326,7 +349,9 @@ function Bubble({ message, children }: { message: Message; children?: React.Reac
         lineHeight: 1.45,
       }}
     >
+      {message.before?.map((n, i) => <NoteLine key={`b${i}`} note={n} />)}
       <div>{tx(message.text)}</div>
+      {message.after?.map((n, i) => <NoteLine key={`a${i}`} note={n} />)}
       {children}
     </div>
   );

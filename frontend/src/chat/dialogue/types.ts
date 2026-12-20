@@ -26,6 +26,8 @@ export interface Slots extends ParsedSlots {
   groups?: string[];
   /** question search (chat-natural-questions D5 to D7) */
   alsoPopulations?: string[];
+  /** the search came from a typed question: its reply says what was searched (D7) */
+  asked?: boolean;
   /** the user's own words that were not used; shown before the count, never sent */
   unused?: string[];
   howMany?: boolean;
@@ -70,10 +72,23 @@ export type ReplyMark = 'safety' | 'location' | 'urgent' | 'topic' | 'topicStop'
 
 export interface RecapCard { intent: IntentName; lines: Text[] }
 
+/**
+ * A line of a search reply beside its count (chat-natural-questions D7). The reducer says what the line is;
+ * the UI turns it into words. `unused` carries the user's own words and is rendered as text only.
+ */
+export type Note =
+  | { kind: 'used'; populations: string[]; county?: string; features: string[] }
+  | { kind: 'unused'; words: string[] }
+  | { kind: 'total'; population: string; n: number; atLeast: boolean }
+  | { kind: 'text'; text: Text };
+
 export interface Message {
   id: number;
   from: 'user' | 'bot';
   text: Text | string; // user messages are raw strings; bot messages are keys
+  /** lines shown before and after the text of a search reply (D7) */
+  before?: Note[];
+  after?: Note[];
   chips?: Chip[];
   card?: RecapCard;
   /** every bot reply carries an Open-in-form link (design D9) */
