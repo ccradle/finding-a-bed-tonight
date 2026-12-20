@@ -78,15 +78,14 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   const currentIntent = 'intent' in state.phase ? state.phase.intent : undefined;
   const online = state.ctx.online;
 
-  // Closing drops the slide-in flag during render; the effect slides in on the next frame and restores focus on close.
-  if (!open && visible) setVisible(false);
+  // Slide in on the frame after opening; restore focus on close. `shown` is derived so that a closed
+  // sheet is never in the slid-in position, whatever the flag still says; the flag is cleared on the
+  // next frame so the next open slides in again.
+  const shown = open && visible;
   useEffect(() => {
-    if (open) {
-      const t = requestAnimationFrame(() => setVisible(true));
-      return () => cancelAnimationFrame(t);
-    }
-    returnFocusTo?.current?.focus?.();
-    return undefined;
+    if (!open) returnFocusTo?.current?.focus?.();
+    const t = requestAnimationFrame(() => setVisible(open));
+    return () => cancelAnimationFrame(t);
   }, [open, returnFocusTo]);
 
   // After every bot turn: scroll the log and move focus (Confirm when a card appeared, else composer).
@@ -139,11 +138,11 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   const panel: React.CSSProperties = isMobile
     ? {
         position: 'fixed', left: 0, right: 0, bottom: 0, maxHeight: '85%', height: 'auto',
-        borderRadius: '16px 16px 0 0', transform: visible ? 'translateY(0)' : 'translateY(100%)',
+        borderRadius: '16px 16px 0 0', transform: shown ? 'translateY(0)' : 'translateY(100%)',
       }
     : {
         position: 'fixed', right: 16, top: 72, bottom: 16, width: 420, maxWidth: 'calc(100vw - 32px)',
-        borderRadius: 16, transform: visible ? 'translateX(0)' : 'translateX(24px)', opacity: visible ? 1 : 0,
+        borderRadius: 16, transform: shown ? 'translateX(0)' : 'translateX(24px)', opacity: shown ? 1 : 0,
       };
 
   return (

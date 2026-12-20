@@ -77,22 +77,25 @@ export function AdminPanel() {
   // changes, so the effect below fires correctly.
   const location = useLocation();
 
-  const [activeTab, setActiveTab] = useState<TabKey>(
-    () => tabKeyFromHash(typeof window !== 'undefined' ? window.location.hash : '') ?? 'users'
-  );
+  // The tab is derived, not synced: `choice` is the last tab picked by hand and the URL hash it was
+  // picked under. While the hash is unchanged the choice stands; once the hash changes, a tab named
+  // by the new hash wins.
+  // State is never set during render here. A render-time setState can be undone by an update React
+  // still has queued on the same hook (found 2026-12-20: clicking the already-selected admin tab,
+  // then following a link to another tab, left the panel on the old tab).
+  const [choice, setChoice] = useState<{ tab: TabKey; hash: string }>(() => ({
+    tab: tabKeyFromHash(typeof window !== 'undefined' ? window.location.hash : '') ?? 'users',
+    hash: location.hash,
+  }));
+  const activeTab: TabKey = choice.hash === location.hash ? choice.tab : tabKeyFromHash(location.hash) ?? choice.tab;
+  const setActiveTab = (tab: TabKey) => setChoice({ tab, hash: location.hash });
   const ActiveTabComponent = TAB_COMPONENTS[activeTab];
 
   // React to subsequent hash changes — e.g. user already on /admin clicks the
   // banner CTA, the URL gains '#dvEscalations'. The pathname is unchanged so
   // the AdminPanel component does NOT remount; this effect bridges the gap.
-  // Done during render (React's "adjust state when a prop changes" pattern), so the
-  // tab switches in the same paint as the navigation.
-  const [seenHash, setSeenHash] = useState(location.hash);
-  if (location.hash !== seenHash) {
-    setSeenHash(location.hash);
-    const fromHash = tabKeyFromHash(location.hash);
-    if (fromHash) setActiveTab(fromHash);
-  }
+  // `activeTab` above is computed from location.hash on every render, so the tab switches in the
+  // same paint as the navigation and no effect or listener is needed.
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>

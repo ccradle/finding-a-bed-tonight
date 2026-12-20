@@ -83,8 +83,15 @@ function actionLabel(variant: Variant): string {
   }
 }
 
-export function ConfirmActionModal({
-  open,
+/**
+ * The body mounts when the modal opens, so the typed slug starts empty on every open and no
+ * state has to be reset.
+ */
+export function ConfirmActionModal(props: Props) {
+  return props.open ? <ConfirmActionModalBody {...props} /> : null;
+}
+
+function ConfirmActionModalBody({
   variant,
   heading,
   body,
@@ -95,23 +102,11 @@ export function ConfirmActionModal({
   const slugInputId = useId();
   const [typedSlug, setTypedSlug] = useState('');
 
-  // Reset the typed slug whenever the modal opens, during render (React's "adjust
-  // state when a prop changes" pattern) so a stale slug is never painted.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setTypedSlug('');
-  }
-
-  // Default-focus Cancel whenever the modal opens.
+  // Default-focus Cancel when the modal opens.
   useEffect(() => {
-    if (open) {
-      // Defer to next microtask so the modal is mounted before focus.
-      Promise.resolve().then(() => cancelRef.current?.focus());
-    }
-  }, [open]);
-
-  if (!open) return null;
+    // Defer to next microtask so the modal is mounted before focus.
+    Promise.resolve().then(() => cancelRef.current?.focus());
+  }, []);
 
   // Round 8 N3 / round 9 #7 — refuse to render a destructive modal
   // with an empty expectedSlug. The typed-slug match logic

@@ -1,4 +1,4 @@
-import { createContext, useState, useEffect, useContext, type ReactNode } from 'react';
+import { createContext, useState, useEffect, useContext, useMemo, type ReactNode } from 'react';
 import { api } from '../services/api';
 import { AuthContext } from '../auth/AuthContext';
 
@@ -144,18 +144,18 @@ export function ContactInfoProvider({ children }: { children: ReactNode }) {
     const { isAuthenticated, user } = useContext(AuthContext);
     const tenantId = user?.tenantId ?? null;
 
-    const [state, setState] = useState<ContactInfoState>(INITIAL_STATE);
+    // The answer is stored with the identity it was fetched for, and 'loading' is derived from that.
+    const [fetched, setFetched] = useState<{ identity: string | null; state: ContactInfoState }>({ identity: null, state: INITIAL_STATE });
 
     // Mark loading when the signed-in identity changes, without clobbering
     // previously-fetched values — keeps the UI from flicker-hiding the email
-    // during a re-fetch on auth transition. Done during render (React's
-    // "adjust state when a prop changes" pattern), not in the effect.
+    // during a re-fetch on auth transition. Derived on each render, never set:
+    // a render-time setState can be undone by an update still queued on the hook.
     const identity = `${isAuthenticated}|${tenantId ?? ''}`;
-    const [fetchedFor, setFetchedFor] = useState(identity);
-    if (identity !== fetchedFor) {
-        setFetchedFor(identity);
-        setState((prev) => ({ ...prev, isLoading: true, error: null }));
-    }
+    const state = useMemo<ContactInfoState>(
+        () => (fetched.identity === identity ? fetched.state : { ...fetched.state, isLoading: true, error: null }),
+        [fetched, identity],
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -169,20 +169,20 @@ export function ContactInfoProvider({ children }: { children: ReactNode }) {
             // cached on the login page must never satisfy the authenticated
             // fetch that drives the DV-policy mailto gate.
             const body = await api.get<ContactInfoResponse>('/api/v1/public/contact-info', undefined, 'no-cache');
-            if (!cancelled) setState(deriveContactInfoState(body));
+            if (!cancelled) setFetched({ identity, state: deriveContactInfoState(body) });
           } catch (err) {
             if (cancelled) return;
             // Defense-in-depth fallback per §6 D6: on fetch failure the
             // consumer renders the GH-issues link. Surface the error in
             // state so a debug pane can read it; never throw.
-            setState({
+            setFetched({ identity, state: {
                 platformEmail: '',
                 tenantEmail: null,
                 resolvedEmail: null,
                 tenant: null,
                 isLoading: false,
                 error: err instanceof Error ? err : new Error(String(err)),
-            });
+            } });
           }
         })();
         return () => { cancelled = true; };
@@ -191,7 +191,7 @@ export function ContactInfoProvider({ children }: { children: ReactNode }) {
     // claim change (future admin-switch-tenant feature) flips tenantId
     // without flipping isAuthenticated, and the response body's
     // tenant.slug + tenant.email would change with it.
-    }, [isAuthenticated, tenantId]);
+    }, [isAuthenticated, tenantId, identity]);
 
     return (
         <ContactInfoContext.Provider value={state}>
