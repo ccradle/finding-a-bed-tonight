@@ -2,13 +2,15 @@
 # chat-command-interface task 6.11 — the chat sheet, grammar, lexicons and number
 # table are lazy-loaded as one chunk behind the header trigger (design D13), so the
 # first paint of the search page is unchanged. Vite names the chunk after the
-# lazily imported module: dist/assets/ChatSheet-<hash>.js. Budget: 40 KB gzipped.
+# lazily imported module: dist/assets/ChatSheet-<hash>.js. Budget: 55 KB gzipped.
+# The budget was 40 KB until 2026-12-20, when the question matcher (chat-natural-questions)
+# was added; the operator raised it, since the chunk loads only when chat is opened.
 #
 # Run after `npm run build` from frontend/. Exit 1 over budget or if the chunk is
 # missing (a missing chunk means the sheet was pulled into the main bundle).
 set -euo pipefail
 
-BUDGET=${CHAT_CHUNK_BUDGET_BYTES:-40960}
+BUDGET=${CHAT_CHUNK_BUDGET_BYTES:-56320}
 DIST=${1:-dist}
 
 mapfile -t CHUNKS < <(ls "$DIST"/assets/ChatSheet-*.js 2>/dev/null || true)
@@ -23,7 +25,7 @@ for f in "${CHUNKS[@]}"; do
   gz=$(gzip -9 -c "$f" | wc -c)
   printf '%s raw=%d gzip=%d budget=%d\n' "$(basename "$f")" "$raw" "$gz" "$BUDGET"
   if (( gz > BUDGET )); then
-    echo "FAIL: $(basename "$f") is $gz bytes gzipped, over the $BUDGET byte budget (design D13)" >&2
+    echo "FAIL: $(basename "$f") is $gz bytes gzipped, over the $BUDGET byte budget (chat-natural-questions design, chunk budget)" >&2
     status=1
   fi
 done
