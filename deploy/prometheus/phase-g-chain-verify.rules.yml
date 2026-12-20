@@ -131,10 +131,10 @@ groups:
       # has happened in 36h, scheduler is wedged or the job is disabled
       # — both leave the chain un-verified for an extended window.
       # #271: previously queried runs_count_total_created, which Micrometer
-      # never emits, so the rule could not fire. The gauge is seeded with the
-      # backend start time and set at the end of every run (LastRunGauge), so
-      # this fires when no run completes within 36h of the later of startup
-      # and the last run.
+      # never emits, so the rule could not fire. The gauge is seeded from the
+      # job's last recorded run (scheduled_job_last_run, V104) and set at the
+      # end of every run (LastRunGauge), so a restart does not reset the stall
+      # clock. A job with no recorded run yet is seeded with the start time.
       - alert: FabtAuditChainVerifierStalled
         expr: |
           (time() - fabt_audit_chain_verify_last_run_epoch_seconds{env="prod"}) > 129600
@@ -147,8 +147,8 @@ groups:
           summary: "Phase G: audit chain verifier has not run in over 36h"
           description: |
             No AuditChainVerifierJobConfig run has completed in over 36
-            hours (or since the backend started, if that was over 36 hours
-            ago). Expected cadence is daily at 04:00 UTC.
+            hours (a job with no recorded run yet counts from the backend
+            start). Expected cadence is daily at 04:00 UTC.
             Check BatchJobScheduler state via GET /api/v1/batch/jobs;
             verify cron is 0 0 4 * * * and enabled=true.
 
@@ -224,8 +224,8 @@ groups:
         annotations:
           summary: "Phase G: OCI audit-anchor job has not produced an upload in over 10 days"
           description: |
-            No auditChainAnchor run has completed in over 10 days (or since
-            the backend started, if that was over 10 days ago). Expected
+            No auditChainAnchor run has completed in over 10 days (a job with
+            no recorded run yet counts from the backend start). Expected
             cadence is weekly Monday 05:00 UTC.
             Check BatchJobScheduler via GET /api/v1/batch/jobs; verify
             cron is 0 0 5 * * MON and enabled=true; verify

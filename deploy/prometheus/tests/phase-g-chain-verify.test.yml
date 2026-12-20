@@ -128,8 +128,8 @@ tests:
             exp_annotations:
               description: |
                 No AuditChainVerifierJobConfig run has completed in over 36
-                hours (or since the backend started, if that was over 36 hours
-                ago). Expected cadence is daily at 04:00 UTC.
+                hours (a job with no recorded run yet counts from the backend
+                start). Expected cadence is daily at 04:00 UTC.
                 Check BatchJobScheduler state via GET /api/v1/batch/jobs;
                 verify cron is 0 0 4 * * * and enabled=true.
               summary: "Phase G: audit chain verifier has not run in over 36h"
@@ -159,8 +159,8 @@ tests:
           - exp_labels: {alertname: FabtAuditAnchorStalled, env: prod, severity: warning, surface: phase-g-anchor, runbook: docs/security/phase-g-chain-verify-runbook.md}
             exp_annotations:
               description: |
-                No auditChainAnchor run has completed in over 10 days (or since
-                the backend started, if that was over 10 days ago). Expected
+                No auditChainAnchor run has completed in over 10 days (a job with
+                no recorded run yet counts from the backend start). Expected
                 cadence is weekly Monday 05:00 UTC.
                 Check BatchJobScheduler via GET /api/v1/batch/jobs; verify
                 cron is 0 0 5 * * MON and enabled=true; verify

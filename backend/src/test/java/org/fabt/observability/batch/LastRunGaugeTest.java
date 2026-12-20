@@ -77,6 +77,56 @@ class LastRunGaugeTest {
                 .doesNotContain("_total_created{");
     }
 
+    /** In-memory store; can be told to fail. */
+    private static final class MapStore implements LastRunGauge.Store {
+        final java.util.Map<String, Long> rows = new java.util.HashMap<>();
+        boolean fail;
+        @Override public Long load(String jobName) {
+            if (fail) throw new IllegalStateException("db down");
+            return rows.get(jobName);
+        }
+        @Override public void save(String jobName, long epochSeconds) {
+            if (fail) throw new IllegalStateException("db down");
+            rows.put(jobName, epochSeconds);
+        }
+    }
+
+    @Test
+    @DisplayName("restart does not reset the stall clock: seeded from the recorded last run")
+    void seededFromRecordedRun_notFromStartTime() {
+        MapStore store = new MapStore();
+        long lastRun = Instant.parse("2026-12-07T05:00:10Z").getEpochSecond();
+        store.rows.put("auditChainAnchor", lastRun);
+        // Backend restarts 13 days later; the job has not run since.
+        MovableClock clock = new MovableClock(Instant.parse("2026-12-20T12:00:00Z"));
+        LastRunGauge gauge = LastRunGauge.register(new PrometheusMeterRegistry(PrometheusConfig.DEFAULT),
+                "fabt.audit.anchor.last_run.epoch_seconds", "t", clock, store, "auditChainAnchor");
+        assertThat(gauge.valueForTest()).as("13 days old, so the 10-day Stalled rule fires after the restart")
+                .isEqualTo(lastRun);
+
+        clock.set(Instant.parse("2026-12-21T05:00:09Z"));
+        gauge.markCompleted();
+        assertThat(store.rows.get("auditChainAnchor")).as("completed run is recorded for the next restart")
+                .isEqualTo(Instant.parse("2026-12-21T05:00:09Z").getEpochSecond());
+    }
+
+    @Test
+    @DisplayName("no recorded run, or an unreadable store: start time, and a failed save does not throw")
+    void noRecordOrStoreFailure_fallsBackToStartTime() {
+        MovableClock clock = new MovableClock(Instant.parse("2026-12-20T12:00:00Z"));
+        long start = clock.instant().getEpochSecond();
+        MapStore empty = new MapStore();
+        assertThat(LastRunGauge.register(null, "x", "x", clock, empty, "job").valueForTest()).isEqualTo(start);
+
+        MapStore broken = new MapStore();
+        broken.fail = true;
+        LastRunGauge gauge = LastRunGauge.register(null, "x", "x", clock, broken, "job");
+        assertThat(gauge.valueForTest()).isEqualTo(start);
+        clock.set(Instant.parse("2026-12-20T13:00:00Z"));
+        gauge.markCompleted();
+        assertThat(gauge.valueForTest()).isEqualTo(Instant.parse("2026-12-20T13:00:00Z").getEpochSecond());
+    }
+
     @Test
     @DisplayName("null registry (metrics off) still tracks state without throwing")
     void nullRegistryIsNoOp() {

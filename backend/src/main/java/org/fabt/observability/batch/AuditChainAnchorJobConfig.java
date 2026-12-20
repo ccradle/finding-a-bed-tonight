@@ -98,7 +98,7 @@ public class AuditChainAnchorJobConfig {
         this.lastRun = LastRunGauge.register(meterRegistry,
                 "fabt.audit.anchor.last_run.epoch_seconds",
                 "Epoch seconds of the last completed OCI audit-anchor run (seeded with start time)",
-                java.time.Clock.systemUTC());
+                java.time.Clock.systemUTC(), LastRunGauge.jdbcStore(jdbc), JOB_NAME);
     }
 
     @Bean

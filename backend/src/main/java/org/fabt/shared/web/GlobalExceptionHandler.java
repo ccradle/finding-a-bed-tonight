@@ -120,6 +120,11 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(org.springframework.beans.TypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(org.springframework.beans.TypeMismatchException ex) {
+        // No converter registered for the target type is our misconfiguration, not
+        // the client's mistake: keep it on the ERROR + 500 path.
+        if (ex instanceof org.springframework.beans.ConversionNotSupportedException) {
+            return handleUnexpected(ex);
+        }
         String param = ex instanceof org.springframework.web.method.annotation.MethodArgumentTypeMismatchException mat
                 ? mat.getName() : ex.getPropertyName();
         log.debug("Bad request: parameter '{}' has the wrong type", param);

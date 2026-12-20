@@ -148,7 +148,7 @@ public class AuditChainVerifierJobConfig {
         this.lastRun = LastRunGauge.register(meterRegistry,
                 "fabt.audit.chain_verify.last_run.epoch_seconds",
                 "Epoch seconds of the last completed audit chain verifier run (seeded with start time)",
-                java.time.Clock.systemUTC());
+                java.time.Clock.systemUTC(), LastRunGauge.jdbcStore(jdbc), JOB_NAME);
     }
 
     @Bean
