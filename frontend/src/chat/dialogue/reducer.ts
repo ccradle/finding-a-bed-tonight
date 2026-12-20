@@ -5,6 +5,7 @@
  */
 import { INTENTS, intentsForUser, type IntentName } from '../parser/intents';
 import { isDangerSignal, isLocationQuestion } from '../understand/safety';
+import { findTopic } from '../understand/topics';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
 import { fold, levenshtein } from '../parser/text';
@@ -200,8 +201,29 @@ function safetyReply(state: DialogueState): Step {
  * compared with results, shelter data or the user's access. An open question or Confirm card stays.
  */
 function locationReply(state: DialogueState): Step {
-  const s = push({ ...state, missStreak: 0 }, { from: 'bot', text: t('chat.location.reply'), chips: fixedChips(), openInForm: '/outreach', reply: 'location' });
+  return fixedReply(state, t('chat.location.reply'), 'location', fixedChips());
+}
+
+/**
+ * A fixed reply that changes nothing. While a question or a Confirm card is open it stays open:
+ * its card and chips are shown again under the reply, so the user can still answer or confirm.
+ */
+function fixedReply(state: DialogueState, text: Text, reply: Message['reply'], chips: Chip[]): Step {
+  const open = state.phase.kind !== 'idle' && state.phase.kind !== 'result';
+  const prev = open ? [...state.messages].reverse().find((m) => m.from === 'bot' && m.chips?.length) : undefined;
+  const s = push({ ...state, missStreak: 0 }, { from: 'bot', text, chips: prev?.chips ?? chips, card: prev?.card, openInForm: prev?.openInForm ?? '/outreach', reply });
   return { state: s, effects: [helpMetric] };
+}
+
+/** What chat cannot judge (D16). Nothing about the person is sent: the counter is the same as for help. */
+function topicReply(state: DialogueState, hit: NonNullable<ReturnType<typeof findTopic>>, search: Slots | null): Step {
+  const ctx = state.ctx;
+  if (hit.kind === 'urgent') return fixedReply(state, t('chat.urgent.reply'), 'urgent', intentChips(ctx));
+  if (hit.kind === 'stop') {
+    const anyway: Chip = { kind: 'searchAnyway', slots: search ?? {}, text: t('chat.chip.searchAnyway') };
+    return fixedReply(state, t(`chat.topic.stop.${hit.topic}`), 'topicStop', [anyway, ...intentChips(ctx)]);
+  }
+  return fixedReply(state, t(`chat.topic.${hit.topic}`), 'topic', intentChips(ctx));
 }
 
 function smallTalk(state: DialogueState, text: Text): Step {
@@ -406,6 +428,7 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         case 'openForm': return { state: idleReply(state, t('chat.openingForm')), effects: [{ type: 'openForm', url: chip.url }] };
         case 'searchFirst': return advance({ ...state, missStreak: 0 }, 'search_beds', {});
         case 'search': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
+        case 'searchAnyway': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
         case 'hold': {
           const { shelter } = chip;
           // the card came from a search in this chat, so its DV flag counts too
@@ -469,6 +492,12 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       if (cancelled && candidates[0].bound === 0) return handleParsed(s, cancelled);
       if (isDangerSignal(raw, ctx.dvAccess)) return safetyReply(s);
       if (isLocationQuestion(raw)) return locationReply(s);
+      const topic = findTopic(raw);
+      if (topic) {
+        // the search the sentence asked for, kept for "Search anyway"; a plain topic inside a bed question searches (group 5)
+        const asked = candidates.find((c) => c.intent === 'search_beds')?.slots ?? null;
+        return topicReply(s, topic, asked);
+      }
       if (HELLO.test(fold(raw))) return smallTalk(s, t('chat.small.hello'));
       if (THANKS.test(fold(raw))) return smallTalk(s, t('chat.small.thanks'));
       // "show all holds": every hold for those who manage them, their own for everyone else

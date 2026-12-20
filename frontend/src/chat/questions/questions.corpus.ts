@@ -103,7 +103,7 @@ export const QUESTIONS: readonly Row[] = [
   [U, 'en', '19 year old needs a place', 'S:Y1824'],
   [U, 'en', 'couple needs a place to stay', 'ASK:couple'],
   [U, 'en', 'warming center', 'MISS'],
-  [U, 'en', 'food pantry', 'MISS', 'ns'],
+  [U, 'en', 'food pantry', 'TOPIC', 'ns'],
   // ── usability: with a Spanish speaker ──
   [U, 'es', 'hola', 'INFO', 'ns'],
   [U, 'es', 'necesito una cama', 'S:*'],

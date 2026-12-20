@@ -52,6 +52,8 @@ export type Chip =
   | { kind: 'hold'; shelter: ShelterOption; text: Text }
   | { kind: 'release'; reservationId: string; text: Text }
   /** repeat a search that found nothing, with one filter dropped */
+  /** after a reply about something chat cannot judge: run the search that the sentence asked for */
+  | { kind: 'searchAnyway'; slots: Slots; text: Text }
   | { kind: 'search'; drop: 'county' | 'population' | 'shelterTypes' | 'features'; slots: Slots; text: Text };
 
 /** Fixed replies that are not the result of an action (chat-natural-questions D2, D3, D13 to D16). */

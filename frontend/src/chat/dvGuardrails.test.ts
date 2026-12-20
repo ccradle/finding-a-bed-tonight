@@ -100,6 +100,9 @@ describe('location questions get one fixed reply (D2)', () => {
     const b = say(card.state, 'what is the address');
     expect(b.bot.reply).toBe('location');
     expect(b.state.phase).toEqual(card.state.phase);
+    // the card and its Confirm and Cancel buttons are shown again, so the user can still answer
+    expect(b.bot.card).toEqual(card.bot.card);
+    expect(b.bot.chips).toEqual(card.bot.chips);
     expect(b.effects).toEqual(HELP);
   });
 
