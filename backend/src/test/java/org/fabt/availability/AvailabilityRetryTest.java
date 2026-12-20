@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.fabt.BaseIntegrationTest;
 import org.fabt.TestAuthHelper;
+import org.fabt.availability.api.CountReport;
 import org.fabt.availability.service.AvailabilityService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -85,7 +86,8 @@ class AvailabilityRetryTest extends BaseIntegrationTest {
                 .doCallRealMethod()
                 .when(availabilityService)
                 .createSnapshot(any(UUID.class), any(), anyInt(), anyInt(), anyInt(),
-                        anyBoolean(), any(), any(), anyInt());
+                        anyBoolean(), any(), any(), anyInt(),
+                        org.mockito.ArgumentMatchers.eq(CountReport.REPORTED_NOW));
 
         HttpHeaders headers = authHelper.coordinatorHeaders();
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
@@ -104,7 +106,8 @@ class AvailabilityRetryTest extends BaseIntegrationTest {
         // Verify createSnapshot was called exactly 2 times (first throw, second succeed)
         Mockito.verify(availabilityService, Mockito.times(2))
                 .createSnapshot(any(UUID.class), any(), anyInt(), anyInt(), anyInt(),
-                        anyBoolean(), any(), any(), anyInt());
+                        anyBoolean(), any(), any(), anyInt(),
+                        org.mockito.ArgumentMatchers.eq(CountReport.REPORTED_NOW));
 
         // Verify only ONE domain event published (not one per attempt)
         var events = eventListener.getEventsByType("availability.updated");
@@ -120,7 +123,8 @@ class AvailabilityRetryTest extends BaseIntegrationTest {
                 .doCallRealMethod()
                 .when(availabilityService)
                 .createSnapshot(any(UUID.class), any(), anyInt(), anyInt(), anyInt(),
-                        anyBoolean(), any(), any(), anyInt());
+                        anyBoolean(), any(), any(), anyInt(),
+                        org.mockito.ArgumentMatchers.eq(CountReport.REPORTED_NOW));
 
         HttpHeaders headers = authHelper.coordinatorHeaders();
         headers.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
@@ -169,6 +173,7 @@ class AvailabilityRetryTest extends BaseIntegrationTest {
         // Verify createSnapshot was called only ONCE (not retried)
         Mockito.verify(availabilityService, Mockito.times(1))
                 .createSnapshot(any(UUID.class), any(), anyInt(), anyInt(), anyInt(),
-                        anyBoolean(), any(), any(), anyInt());
+                        anyBoolean(), any(), any(), anyInt(),
+                        org.mockito.ArgumentMatchers.eq(CountReport.REPORTED_NOW));
     }
 }

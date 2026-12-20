@@ -172,9 +172,9 @@ public class ShelterController {
                 .filter(ts -> ts != null)
                 .max(java.time.Instant::compareTo)
                 .orElse(null);
-        Long ageSeconds = latest != null
-                ? java.time.Duration.between(latest, java.time.Instant.now()).getSeconds()
-                : null;
+        // Age of the oldest report among the groups (shelter-facts D2), not the newest row.
+        Long ageSeconds = org.fabt.availability.api.CountAge.ageSeconds(
+                snapshots.stream().map(AvailabilitySnapshot::countReportedAt).toList(), java.time.Instant.now());
         String freshness = org.fabt.observability.DataFreshness.fromAgeSeconds(ageSeconds).name();
         return new ShelterListResponse.AvailabilitySummary(
                 totalAvail, snapshots.size(), latest, ageSeconds, freshness);

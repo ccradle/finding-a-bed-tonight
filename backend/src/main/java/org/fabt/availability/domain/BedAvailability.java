@@ -76,6 +76,12 @@ public class BedAvailability {
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
 
+    /** When a person last reported this group's count; null = never (age unknown). */
+    private Instant countReportedAt;
+
+    public Instant getCountReportedAt() { return countReportedAt; }
+    public void setCountReportedAt(Instant countReportedAt) { this.countReportedAt = countReportedAt; }
+
     private Integer overflowBeds;
 
     public Integer getOverflowBeds() { return overflowBeds; }

@@ -426,8 +426,17 @@ public class ShelterImportService {
         // Assign it to the FIRST population type; others get 0. The coordinator
         // can refine per-type occupancy after import. This matches how HIC/PIT
         // reports handle shared-capacity shelters.
-        int remainingOccupied = row.bedsOccupied() != null ? row.bedsOccupied() : 0;
+        //
+        // No occupied column → null for every type: the import does not report
+        // a count, and existing occupied numbers are kept (D1).
         List<ShelterCapacityDto> capacities = new ArrayList<>();
+        if (row.bedsOccupied() == null) {
+            for (var entry : row.capacityByType().entrySet()) {
+                capacities.add(new ShelterCapacityDto(entry.getKey(), entry.getValue()));
+            }
+            return capacities;
+        }
+        int remainingOccupied = row.bedsOccupied();
 
         for (var entry : row.capacityByType().entrySet()) {
             int occupied = Math.min(remainingOccupied, entry.getValue());

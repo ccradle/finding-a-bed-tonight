@@ -90,7 +90,7 @@ interface AvailabilityDto {
   acceptingNewGuests: boolean;
   overflowBeds: number;
   snapshotTs: string;
-  dataAgeSeconds: number;
+  dataAgeSeconds: number | null;
   dataFreshness: string;
 }
 
@@ -921,11 +921,8 @@ export function CoordinatorDashboard() {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  {summary?.lastUpdated ? (
-                    <DataAge dataAgeSeconds={summary.dataAgeSeconds} />
-                  ) : (
-                    <DataAge dataAgeSeconds={s.updatedAt ? Math.floor((Date.now() - new Date(s.updatedAt).getTime()) / 1000) : null} />
-                  )}
+                  {/* Age of the oldest count report (shelter-facts D2); a shelter edit is never a report. */}
+                  <DataAge dataAgeSeconds={summary?.dataAgeSeconds ?? null} />
                   {summary?.lastUpdated && (
                     <span style={{ fontSize: text['2xs'], color: color.textMuted }}>
                       <FormattedMessage id="coord.lastAvailUpdate" />: {new Date(summary.lastUpdated).toLocaleString()}

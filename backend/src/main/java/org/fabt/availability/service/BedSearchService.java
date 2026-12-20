@@ -209,21 +209,11 @@ public class BedSearchService {
                     ))
                     .toList();
 
-            // Compute data age from most recent snapshot
-            Instant latestSnapshot = shelterAvail.stream()
-                    .map(BedAvailability::getSnapshotTs)
-                    .filter(ts -> ts != null)
-                    .max(Instant::compareTo)
-                    .orElse(null);
-
-            Long dataAgeSeconds;
-            if (latestSnapshot != null) {
-                dataAgeSeconds = Duration.between(latestSnapshot, Instant.now()).getSeconds();
-            } else if (shelter.getUpdatedAt() != null) {
-                dataAgeSeconds = Duration.between(shelter.getUpdatedAt(), Instant.now()).getSeconds();
-            } else {
-                dataAgeSeconds = null;
-            }
+            // Age of the oldest report among the groups returned (shelter-facts D2).
+            // Unknown if any group was never reported or none is returned; the
+            // shelter's last edit is never used.
+            Long dataAgeSeconds = org.fabt.availability.api.CountAge.ageSeconds(
+                    shelterAvail.stream().map(BedAvailability::getCountReportedAt).toList(), Instant.now());
             String freshness = DataFreshness.fromAgeSeconds(dataAgeSeconds).name();
 
             // Build constraints summary
