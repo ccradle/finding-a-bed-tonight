@@ -175,11 +175,15 @@ grep -nE "^\s*FABT_[A-Z_]*= " ~/fabt-secrets/.env.prod                          
 ```
 The cron value is quoted because some ops scripts source `.env.prod` in bash; compose strips the quotes.
 
-In `~/fabt-secrets/docker-compose.prod.yml`, add under `services.backend.environment`, at the same indentation as the existing `FABT_TRUSTED_PROXY_CIDR` line (v0.59.0 lesson: a line outside the `environment:` block is a compose error, not a silent no-op — the render below catches it):
-```yaml
-        FABT_DEMO_COUNT_REFRESH_TENANT_IDS: ${FABT_DEMO_COUNT_REFRESH_TENANT_IDS:-}
-        FABT_DEMO_COUNT_REFRESH_CRON: ${FABT_DEMO_COUNT_REFRESH_CRON:-0 0 9 * * *}
-        FABT_DEMO_COUNT_REFRESH_ZONE: ${FABT_DEMO_COUNT_REFRESH_ZONE:-UTC}
+Add the three mappings to `services.backend.environment` in `~/fabt-secrets/docker-compose.prod.yml` by script (operator authorized the scripted edit 2026-12-20; the file is not printed). The lines go directly after the existing `FABT_TRUSTED_PROXY_CIDR` line with its indentation, so they cannot land outside the block (v0.59.0 lesson):
+```bash
+F=~/fabt-secrets/docker-compose.prod.yml
+[ "$(grep -cE '^[[:space:]]+FABT_TRUSTED_PROXY_CIDR:' "$F")" = 1 ] || { echo "STOP: anchor line not found exactly once"; false; }
+awk '{print} /^[[:space:]]+FABT_TRUSTED_PROXY_CIDR:/ {match($0,/^[[:space:]]+/); i=substr($0,1,RLENGTH);
+  print i "FABT_DEMO_COUNT_REFRESH_TENANT_IDS: ${FABT_DEMO_COUNT_REFRESH_TENANT_IDS:-}";
+  print i "FABT_DEMO_COUNT_REFRESH_CRON: ${FABT_DEMO_COUNT_REFRESH_CRON:-0 0 9 * * *}";
+  print i "FABT_DEMO_COUNT_REFRESH_ZONE: ${FABT_DEMO_COUNT_REFRESH_ZONE:-UTC}"}' "$F" > "$F.new" && cat "$F.new" > "$F" && rm -f "$F.new"
+grep -cE '^[[:space:]]+FABT_DEMO_COUNT_REFRESH_(TENANT_IDS|CRON|ZONE):' "$F"   # 3
 ```
 Verify by rendering, printing only the three keys with the ids masked:
 ```bash
