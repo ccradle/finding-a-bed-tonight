@@ -209,8 +209,11 @@ test.describe('Offline Behavior', () => {
     const expiredHold = (actionsAfter as { id: string }[]).find(a => a.id === 'test-expired-hold');
     expect(expiredHold).toBeUndefined();
 
-    const notification = outreachPage.locator('text=/expired/i');
+    // Located by test id, not wording: the copy is person-centred (#85) and
+    // reads "1 bed hold ran out while offline", not "expired".
+    const notification = outreachPage.locator('[data-testid="offline-replay-summary"]');
     await expect(notification).toBeVisible({ timeout: 5000 });
+    await expect(notification).toContainText(/1 bed hold/i);
   });
 
   // -------------------------------------------------------------------------
