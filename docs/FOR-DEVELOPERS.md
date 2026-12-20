@@ -915,7 +915,7 @@ Custom metrics exposed via `/actuator/prometheus`:
 | `fabt.availability.update.count` | Counter | Availability snapshots created |
 | `fabt.reservation.count` | Counter | Reservation state transitions (tag: status) |
 | `fabt.surge.active` | Gauge | 1 if surge active, 0 if not |
-| `fabt.shelter.stale.count` | Gauge | Shelters with no update in 8+ hours |
+| `fabt.shelter.stale.count` | Gauge | Active shelters, across all communities, whose oldest count report is over 8 hours old or was never reported (holds and detail edits do not count as reports) |
 | `fabt.dv.canary.pass` | Gauge | 1 if DV canary passes, 0 if fails |
 | `fabt.webhook.delivery.count` | Counter | Webhook delivery attempts (tag: status) |
 

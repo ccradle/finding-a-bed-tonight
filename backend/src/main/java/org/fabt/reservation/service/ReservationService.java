@@ -807,7 +807,9 @@ public class ReservationService implements HeldReservationCleaner {
                 shelterId, populationType,
                 bedsTotal, bedsOccupied, actualHeldCount,
                 accepting, notes, updatedBy,
-                currentOverflow
+                currentOverflow,
+                // Hold events, reconciliation and deactivation are not reports (D1).
+                org.fabt.availability.api.CountReport.CARRY_FORWARD
         );
     }
 

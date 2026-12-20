@@ -47,20 +47,23 @@ public class DataAgeResponseAdvice implements ResponseBodyAdvice<Object> {
     }
 
     private Map<String, Object> enrichWithDataAge(ShelterDetailResponse detailResponse) {
-        // When availability snapshots exist, use the most recent snapshot_ts for data age.
-        // Fall back to shelter.updatedAt when no availability data exists.
-        Instant dataTimestamp = null;
+        // Age of the oldest report among the groups shown (shelter-facts D2): each
+        // group's dataAgeSeconds is already its report age (null = never reported).
+        // Unknown if any group is unknown or there are none; the shelter's last
+        // edit is never used.
+        Long ageSeconds = null;
         if (detailResponse.availability() != null && !detailResponse.availability().isEmpty()) {
-            dataTimestamp = detailResponse.availability().stream()
-                    .map(ShelterDetailResponse.AvailabilityDto::snapshotTs)
-                    .filter(ts -> ts != null)
-                    .max(Instant::compareTo)
-                    .orElse(null);
+            long oldest = 0L;
+            boolean unknown = false;
+            for (ShelterDetailResponse.AvailabilityDto a : detailResponse.availability()) {
+                if (a.dataAgeSeconds() == null) {
+                    unknown = true;
+                    break;
+                }
+                oldest = Math.max(oldest, a.dataAgeSeconds());
+            }
+            ageSeconds = unknown ? null : oldest;
         }
-        if (dataTimestamp == null && detailResponse.shelter() != null) {
-            dataTimestamp = detailResponse.shelter().updatedAt();
-        }
-        Long ageSeconds = calculateAgeSeconds(dataTimestamp);
         DataFreshness freshness = DataFreshness.fromAgeSeconds(ageSeconds);
 
         Map<String, Object> enriched = new LinkedHashMap<>();

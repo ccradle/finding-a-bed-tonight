@@ -215,26 +215,33 @@ public class OperationalMonitorService implements SchedulingConfigurer {
      */
     public void checkStaleShelters() {
         List<UUID> tenantIds = tenantIds();
+        // shelter-facts task 3.6: one total across every community (the gauge used to
+        // be overwritten by whichever tenant finished last), active shelters only,
+        // and stale means the oldest group report is over 8 hours old or unknown.
+        java.util.concurrent.atomic.AtomicInteger total = new java.util.concurrent.atomic.AtomicInteger();
         BoundedFanOut.forEachTenant(tenantIds, false, MAX_CONCURRENT_TENANT_CHECKS, tenantId -> {
-            List<Shelter> shelters = shelterRepository.findByTenantId(tenantId);
+            List<Shelter> shelters = shelterRepository.findByTenantId(tenantId).stream()
+                    .filter(Shelter::isActive)
+                    .toList();
             List<Shelter> staleShelters = new ArrayList<>();
 
             for (Shelter shelter : shelters) {
-                Instant latestSnapshot = getLatestSnapshotTime(shelter.getId());
-                if (latestSnapshot == null || Duration.between(latestSnapshot, Instant.now()).compareTo(STALE_THRESHOLD) > 0) {
+                Instant oldestReport = getOldestReportTime(shelter.getId());
+                if (oldestReport == null || Duration.between(oldestReport, Instant.now()).compareTo(STALE_THRESHOLD) > 0) {
                     staleShelters.add(shelter);
-                    log.warn("Stale shelter detected: shelterId={}, shelterName={}, lastUpdate={}",
-                            shelter.getId(), shelter.getName(), latestSnapshot);
+                    log.warn("Stale shelter detected: shelterId={}, shelterName={}, oldestReport={}",
+                            shelter.getId(), shelter.getName(), oldestReport);
                 }
             }
 
-            metrics.setStaleShelterCount(staleShelters.size());
+            total.addAndGet(staleShelters.size());
 
             if (!staleShelters.isEmpty()) {
-                log.warn("Stale shelter summary: {} of {} shelters stale for tenant {}",
+                log.warn("Stale shelter summary: {} of {} active shelters stale for tenant {}",
                         staleShelters.size(), shelters.size(), tenantId);
             }
         });
+        metrics.setStaleShelterCount(total.get());
     }
 
     /**
@@ -321,15 +328,20 @@ public class OperationalMonitorService implements SchedulingConfigurer {
                 .toList();
     }
 
-    private Instant getLatestSnapshotTime(UUID shelterId) {
-        List<Instant> results = jdbcTemplate.query(
-                "SELECT MAX(snapshot_ts) FROM bed_availability WHERE shelter_id = ?",
+    /**
+     * Oldest report among the shelter's groups (newest row per population type),
+     * or null if any group was never reported or there are none (shelter-facts D2).
+     */
+    private Instant getOldestReportTime(UUID shelterId) {
+        List<Instant> reports = jdbcTemplate.query(
+                "SELECT DISTINCT ON (population_type) count_reported_at FROM bed_availability "
+                        + "WHERE shelter_id = ? ORDER BY population_type, snapshot_ts DESC",
                 (rs, rowNum) -> {
                     java.sql.Timestamp ts = rs.getTimestamp(1);
                     return ts != null ? ts.toInstant() : null;
                 },
                 shelterId
         );
-        return results.isEmpty() ? null : results.get(0);
+        return org.fabt.availability.api.CountAge.oldestReport(reports);
     }
 }

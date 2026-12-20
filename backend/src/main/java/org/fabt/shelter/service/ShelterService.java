@@ -387,9 +387,14 @@ public class ShelterService {
         // can set current occupancy at onboarding time.
         if (req.capacities() != null) {
             for (var cap : req.capacities()) {
+                // An import that carried an occupied number is a report; a new
+                // shelter from the form has no reported count yet (D1).
+                boolean reported = cap.bedsOccupied() != null;
                 availabilityService.createSnapshot(
                         saved.getId(), cap.populationType(), cap.bedsTotal(),
-                        cap.bedsOccupied(), 0, true, null, "shelter-create");
+                        reported ? cap.bedsOccupied() : 0, 0, true, null, "shelter-create",
+                        reported ? org.fabt.availability.api.CountReport.REPORTED_NOW
+                                 : org.fabt.availability.api.CountReport.NOT_REPORTED);
             }
         }
 
@@ -533,14 +538,19 @@ public class ShelterService {
             for (var cap : req.capacities()) {
                 AvailabilitySnapshot existing = snapshotByType.get(cap.populationType());
                 // Issue #65: if the DTO provides bedsOccupied (from CSV import),
-                // use it; otherwise preserve the existing operational value.
-                int occupied = cap.bedsOccupied() > 0 ? cap.bedsOccupied()
+                // use it, including 0; otherwise preserve the existing value.
+                // Only a provided number is a report (D1); a details save copies
+                // the group's last report forward.
+                boolean reported = cap.bedsOccupied() != null;
+                int occupied = reported ? cap.bedsOccupied()
                         : (existing != null ? existing.bedsOccupied() : 0);
                 int onHold = existing != null ? existing.bedsOnHold() : 0;
                 boolean accepting = existing != null ? existing.acceptingNewGuests() : true;
                 availabilityService.createSnapshot(
                         saved.getId(), cap.populationType(), cap.bedsTotal(),
-                        occupied, onHold, accepting, null, "shelter-update");
+                        occupied, onHold, accepting, null, "shelter-update",
+                        reported ? org.fabt.availability.api.CountReport.REPORTED_NOW
+                                 : org.fabt.availability.api.CountReport.CARRY_FORWARD);
             }
         }
 
