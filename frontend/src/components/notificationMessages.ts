@@ -219,6 +219,29 @@ export function pickOldestEscalationReferralId(
 }
 
 /**
+ * What the critical banner shows (#307). The loaded list is a page plus whatever the stream
+ * delivered, so on its own it under-counts and can miss every escalation. The server summary
+ * covers all unread rows; the loaded list can be ahead of it for a moment (a critical that
+ * just arrived on the stream), so each number is the larger of the two. The referral comes
+ * from the server when it has one, because only the server knows the true oldest.
+ */
+export function criticalBannerState(
+  notifications: Notification[],
+  summary?: { critical: number; criticalEscalations: number; oldestEscalationReferralId: string | null },
+): { criticalCount: number; escalationCount: number; oldestEscalationReferralId: string | null } {
+  const criticalUnread = notifications.filter((n) => !n.read && n.data?.severity === 'CRITICAL');
+  const escalations = criticalUnread.filter((n) => {
+    const type = n.data?.type;
+    return typeof type === 'string' && type.startsWith('escalation.');
+  });
+  return {
+    criticalCount: Math.max(criticalUnread.length, summary?.critical ?? 0),
+    escalationCount: Math.max(escalations.length, summary?.criticalEscalations ?? 0),
+    oldestEscalationReferralId: summary?.oldestEscalationReferralId ?? pickOldestEscalationReferralId(escalations),
+  };
+}
+
+/**
  * Pick the default role-based landing page when a notification carries
  * no deep-link identifier (pre-change notifications, malformed payload,
  * or types that never deep-link). Mirrors the priority order used by

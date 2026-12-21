@@ -126,6 +126,28 @@ public class NotificationPersistenceService {
         return notificationRepository.countUnreadByRecipientId(recipientId);
     }
 
+    /**
+     * Unread counts over ALL of a user's unread notifications, not a page of them. The critical
+     * banner needs these: a page holds 20 rows, so with more than 20 newer CRITICAL rows of
+     * another type the banner under-counted and lost its escalation link (#307).
+     */
+    @Transactional(readOnly = true)
+    public UnreadSummary unreadSummary(UUID recipientId) {
+        return new UnreadSummary(
+                notificationRepository.countUnreadByRecipientId(recipientId),
+                notificationRepository.countUnreadCriticalByRecipientId(recipientId),
+                notificationRepository.countUnreadCriticalEscalationsByRecipientId(recipientId),
+                notificationRepository.findOldestUnreadEscalationReferralId(recipientId));
+    }
+
+    /**
+     * @param unread                     every unread notification
+     * @param critical                   unread with severity CRITICAL
+     * @param criticalEscalations        unread CRITICAL whose type starts with {@code escalation.}
+     * @param oldestEscalationReferralId referral of the oldest of those, or null
+     */
+    public record UnreadSummary(int unread, int critical, int criticalEscalations, String oldestEscalationReferralId) {}
+
     @Transactional(readOnly = true)
     public List<Notification> findByRecipientId(UUID recipientId, boolean unreadOnly, int limit) {
         return findByRecipientId(recipientId, unreadOnly, limit, 0);

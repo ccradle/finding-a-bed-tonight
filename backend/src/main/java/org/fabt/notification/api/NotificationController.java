@@ -139,13 +139,16 @@ public class NotificationController {
     }
 
     @Operation(
-            summary = "Get unread notification count",
-            description = "Returns {\"unread\": N} for bell badge display."
+            summary = "Get unread notification counts",
+            description = "Counts over all of the user's unread notifications, not a page of them. "
+                    + "{\"unread\": N} is the bell badge. {\"critical\": N} and {\"criticalEscalations\": N} "
+                    + "drive the critical banner and its escalation link; \"oldestEscalationReferralId\" is the "
+                    + "referral behind the oldest unread critical escalation, and is left out when there is none."
     )
     @GetMapping("/count")
-    public Map<String, Integer> count(Authentication authentication) {
+    public NotificationPersistenceService.UnreadSummary count(Authentication authentication) {
         UUID userId = (UUID) authentication.getPrincipal();
-        return Map.of("unread", notificationPersistenceService.countUnread(userId));
+        return notificationPersistenceService.unreadSummary(userId);
     }
 
     @Operation(

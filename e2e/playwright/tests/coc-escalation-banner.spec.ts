@@ -133,4 +133,32 @@ test.describe('coc-admin-escalation: CriticalNotificationBanner CTA', () => {
     const cta = coordinatorPage.locator('[data-testid="critical-banner-escalation-cta"]');
     await expect(cta).toBeVisible({ timeout: 5000 });
   });
+  // =========================================================================
+  // #307: the banner's numbers must not depend on which page of notifications is loaded
+  // =========================================================================
+
+  test('#307: escalations beyond the first page of criticals still show the count and the CTA', async ({ coordinatorPage }) => {
+    // The loaded list: one full page of 20 CRITICAL rows of another type, no escalation.
+    const items = Array.from({ length: 20 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-0000000003${String(i).padStart(2, '0')}`,
+      type: 'SHELTER_DEACTIVATED', severity: 'CRITICAL', payload: '{}',
+      createdAt: new Date(Date.now() - i * 60_000).toISOString(), readAt: null, actedAt: null,
+    }));
+    await coordinatorPage.route('**/api/v1/notifications?*', (route) =>
+      route.fulfill({ json: { items, page: 0, size: 20, hasMore: true } }));
+    // The server's counts over ALL unread rows: 27 criticals, 2 of them escalations.
+    await coordinatorPage.route('**/api/v1/notifications/count', (route) =>
+      route.fulfill({ json: { unread: 29, critical: 27, criticalEscalations: 2, oldestEscalationReferralId: '00000000-0000-4000-8000-000000000399' } }));
+    // No stream: its catch-up would deliver the seed escalation and hide the defect.
+    await coordinatorPage.route('**/api/v1/notifications/stream', (route) => route.abort());
+
+    await coordinatorPage.goto('/coordinator');
+
+    const banner = coordinatorPage.locator('[data-testid="critical-notification-banner"]');
+    await expect(banner).toBeVisible({ timeout: 5000 });
+    await expect(banner).toContainText('27');
+    const cta = coordinatorPage.locator('[data-testid="critical-banner-escalation-cta"]');
+    await expect(cta).toBeVisible({ timeout: 5000 });
+    await expect(cta).toContainText('2');
+  });
 });

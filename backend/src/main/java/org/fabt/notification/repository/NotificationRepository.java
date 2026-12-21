@@ -23,6 +23,16 @@ public interface NotificationRepository extends CrudRepository<Notification, UUI
     @Query("SELECT COUNT(*) FROM notification WHERE recipient_id = :recipientId AND read_at IS NULL")
     int countUnreadByRecipientId(@Param("recipientId") UUID recipientId);
 
+    @Query("SELECT COUNT(*) FROM notification WHERE recipient_id = :recipientId AND read_at IS NULL AND severity = 'CRITICAL'")
+    int countUnreadCriticalByRecipientId(@Param("recipientId") UUID recipientId);
+
+    @Query("SELECT COUNT(*) FROM notification WHERE recipient_id = :recipientId AND read_at IS NULL AND severity = 'CRITICAL' AND type LIKE 'escalation.%'")
+    int countUnreadCriticalEscalationsByRecipientId(@Param("recipientId") UUID recipientId);
+
+    /** The referral behind the oldest unread CRITICAL escalation (oldest = most urgent), if any. */
+    @Query("SELECT payload ->> 'referralId' FROM notification WHERE recipient_id = :recipientId AND read_at IS NULL AND severity = 'CRITICAL' AND type LIKE 'escalation.%' AND payload ->> 'referralId' IS NOT NULL ORDER BY created_at ASC, id ASC LIMIT 1")
+    String findOldestUnreadEscalationReferralId(@Param("recipientId") UUID recipientId);
+
     @Modifying
     @Transactional
     @Query("UPDATE notification SET read_at = NOW() WHERE id = :id AND recipient_id = :recipientId AND read_at IS NULL")

@@ -4,11 +4,13 @@ import { useNavigate } from 'react-router-dom';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
 import { useAuth } from '../auth/useAuth';
-import type { Notification } from '../hooks/useNotifications';
-import { pickOldestEscalationReferralId } from './notificationMessages';
+import type { CriticalSummary, Notification } from '../hooks/useNotifications';
+import { criticalBannerState } from './notificationMessages';
 
 interface CriticalNotificationBannerProps {
   notifications: Notification[];
+  /** Server counts over all unread notifications (#307). Optional so the banner degrades to the loaded list. */
+  summary?: CriticalSummary;
 }
 
 /**
@@ -44,25 +46,18 @@ interface CriticalNotificationBannerProps {
  * {@code criticalUnread.length === 0} provides the alert-fatigue
  * discipline (per Lin et al. 2024 CDS study).</p>
  */
-export function CriticalNotificationBanner({ notifications }: CriticalNotificationBannerProps) {
+export function CriticalNotificationBanner({ notifications, summary }: CriticalNotificationBannerProps) {
   const intl = useIntl();
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const criticalUnread = notifications.filter(
-    (n) => !n.read && n.data?.severity === 'CRITICAL'
+  // #307: counts come from the server summary as well as the loaded list. The list alone is a
+  // page of 20 (plus stream deliveries), which under-counted and hid the escalation link for
+  // a user with more than 20 newer criticals of another type.
+  const { criticalCount, escalationCount, oldestEscalationReferralId } = useMemo(
+    () => criticalBannerState(notifications, summary),
+    [notifications, summary],
   );
-
-  // CTA gating: only show the "Review pending escalations" button when at
-  // least one CRITICAL notification is an escalation. The notification.type
-  // field is the source of truth — we DO NOT match on title text or other
-  // localization-dependent fields (per the Keisha Thompson + Casey Drummond
-  // separation of "system metadata" from "human-facing copy").
-  const escalationCriticals = criticalUnread.filter((n) => {
-    const type = n.data?.type;
-    return typeof type === 'string' && type.startsWith('escalation.');
-  });
-  const escalationCount = escalationCriticals.length;
 
   // Role-gating: the CTA navigates to /admin#dvEscalations which is
   // protected by AuthGuard for COC_ADMIN and PLATFORM_ADMIN only.
@@ -76,32 +71,18 @@ export function CriticalNotificationBanner({ notifications }: CriticalNotificati
   const isCoordinator = user?.roles.some((r) => r === 'COORDINATOR') ?? false;
   const showEscalationCta = escalationCount > 0 && hasAdminAccess;
 
-  // notification-deep-linking Phase 2 task 5.1 — coordinator CTA.
+  // notification-deep-linking Phase 2 task 5.1 — coordinator CTA: the referral behind the
+  // oldest unread escalation (oldest first = most urgent; selection lives in
+  // criticalBannerState so it is unit-tested without rendering).
   //
-  // Delegate the "which referral wins" selection to the pure helper so the
-  // X-4 determinism contract (oldest first = most urgent) can be unit-tested
-  // independently of React rendering (war-room M-1).
-  //
-  // **Rules-of-Hooks fix (Phase 4 diagnostic — React error #310 in prod build):**
-  // This {@code useMemo} MUST be called on every render, including renders
-  // where {@code criticalUnread} is empty. Previously the
-  // {@code if (criticalUnread.length === 0) return null} early-exit sat
-  // between the filter and this hook, so when the banner transitioned from
-  // "0 criticals" to "has criticals" (e.g. an SSE-delivered CRITICAL arrives
-  // after initial mount) React saw a changing hook count and threw
-  // {@code Minified React error #310} — "Rendered more hooks than during
-  // the previous render." Source-map decode pinned the offending frame to
-  // {@code CriticalNotificationBanner.tsx:86} (this line). Fix: compute the
-  // memoized value unconditionally, then apply the early return BELOW the
-  // hooks. Semantics unchanged (memoized value is unused when the component
-  // returns null).
-  const coordinatorCtaReferralId = useMemo(
-    () => (isCoordinator ? pickOldestEscalationReferralId(escalationCriticals) : null),
-    [isCoordinator, escalationCriticals],
-  );
+  // Rules of Hooks (React error #310 in a prod build, Phase 4): every hook in this component
+  // must run before the early return below. The banner goes from "0 criticals" to "has
+  // criticals" when one arrives on the stream, and a hook placed after the return changes
+  // the hook count between those renders.
+  const coordinatorCtaReferralId = isCoordinator ? oldestEscalationReferralId : null;
   const showCoordinatorCta = coordinatorCtaReferralId !== null && !showEscalationCta;
 
-  if (criticalUnread.length === 0) return null;
+  if (criticalCount === 0) return null;
 
   const handleCtaClick = () => {
     // React Router navigate with the hash anchor. AdminPanel reads
@@ -139,7 +120,7 @@ export function CriticalNotificationBanner({ notifications }: CriticalNotificati
       <span>
         <FormattedMessage
           id="notifications.criticalBanner"
-          values={{ count: criticalUnread.length }}
+          values={{ count: criticalCount }}
         />
       </span>
       {showEscalationCta && (
