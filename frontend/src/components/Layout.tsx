@@ -250,9 +250,11 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
     const title = titleMap[location.pathname] || 'Finding A Bed Tonight';
     setRouteAnnouncement(`Navigated to ${title}`);
 
-    // Move focus to main content on route change
+    // Move focus to main content on route change. preventScroll: without it the browser
+    // scrolls the focused <main> to the top of the viewport and the header (menu, bell,
+    // chat, sign-out) is pushed off screen on every page load.
     if (mainRef.current) {
-      mainRef.current.focus();
+      mainRef.current.focus({ preventScroll: true });
     }
   }, [location.pathname]);
 

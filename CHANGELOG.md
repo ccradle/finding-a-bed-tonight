@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The header no longer scrolls off screen when a page loads. Since March 2026 the app moved keyboard focus to the main area on every page load and navigation, and the browser scrolled the page with it, hiding the menu, notifications, chat and sign-out until the user scrolled up. Focus still moves; the page stays where it is.
+
 ## [v0.66.0] — 2026-12-21 — Chat understands plain questions
 
 Chat understands plain questions. Backend and frontend; no migration.
