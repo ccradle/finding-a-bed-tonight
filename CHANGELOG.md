@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.66.0] — 2026-12-21 — Chat understands plain questions
+
 Chat understands plain questions. Backend and frontend; no migration.
 
 ### Added
