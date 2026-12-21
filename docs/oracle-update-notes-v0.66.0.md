@@ -78,9 +78,9 @@ systemctl is-active fabt-db-backup.timer                                        
 | Service | What triggers recreate | Changed? | Recreate required? |
 |---|---|---|---|
 | `backend` + `frontend` | Both images rebuilt (JAR 0.66.0; SPA with the question matcher) | ☑ | ☑ (`--force-recreate backend frontend`, §5.3) |
-| `prometheus` | — (no rule or config change) | ☐ | ☐ |
+| `prometheus` | Comment-only change in `chat.rules.yml`, one new rule test (corrected after the run; first written as "no change") | ☑ (comment) | ☐ reload via `/-/reload` |
 | `postgres` | — (no migration) | ☐ | ☐ |
-| `grafana` | — (the chat dashboard already shows `partial`) | ☐ | ☐ |
+| `grafana` | `fabt-chat-coverage.json` counts and colours `partial` (corrected after the run); directory mount, picked up without a restart | ☑ | ☐ |
 | `alertmanager` | — | ☐ | ☐ |
 | Host `nginx` | — | ☐ | ☐ |
 
@@ -94,7 +94,7 @@ systemctl is-active fabt-db-backup.timer                                        
 - [x] **Browser suite through nginx, local** — 425 passed, 1 failed, 7 skipped (`logs/pw-full-chat-nq-run1.log`). The failure was `manual-hold.spec.ts` (c) choosing a shelter with no free bed on a reused local database (409 "No beds available", correct behaviour); the test now prefers a shelter with a free bed and passes. Not rerun in full after that test change or the safety phrase commit; the PR's E2E job is the full rerun.
 - [x] **DV attack suites** — unit (`dvAttack.test.ts`, `dvGuardrails.test.ts`, `followUp.test.ts`) and browser (`chat-dv-attack.spec.ts`) green on this code; an independent review of the question, follow-up, change-at-Confirm and coordinator-report paths found no leak and no way around Confirm, and its four findings are fixed with tests.
 - [x] **Held-back question set run once** — 7 of 27 as expected, 14 wrong, two of them danger sentences with no safety reply (recorded in the OpenSpec change's `question-set-findings.md`). The two safety failures are fixed as a class in 1593712. The other misses are coverage gaps and stay open: chat understands less new wording than the working set's 256 of 256 suggests.
-- [ ] **Operator decision on the two people reviews** (DV advocacy; native Spanish): recorded, or an explicit waiver to deploy first.
+- [x] **Operator decision on the two people reviews** (DV advocacy; native Spanish): the operator gave the go to deploy on 2026-12-21 with both reviews open.
 - [ ] **PR merged; CI green on main** incl. `Backend`, `Frontend` (lint is a gate since #302), `E2E` (nginx), legal-language scan.
 - [ ] **pom is 0.66.0**; **CHANGELOG `[v0.66.0]`** heading carries the ship date (it is `[Unreleased]` on the branch).
 - [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.65.0) — the backend recreate is one forced tenant re-login.
@@ -202,7 +202,27 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-_Not executed yet._
+**2026-12-21 — v0.66.0 — executed from the operator laptop (scripted SSH), 12:22Z–12:26Z; smoke and live checks done by 12:29Z.**
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Tag and release | 12:22 | Tag `v0.66.0` on `ed93bf5` (PR #303 merge; main CI, E2E and Push green); release published. The CHANGELOG heading was still `[Unreleased]` in the tag; dated in the commit that adds this record |
+| From-state | 12:22:46 | v0.65.0 / build 0.65.0 / HWM 104 / 33 rules / 0 alerts / 0 exported vars / backup timer active, last backup 9 h old; bundle `index-Co2QiL_3.js`; 0 ERROR lines in 24 h |
+| §5.1 last-good | 12:23:09 | `fabt-backend:v0.65.0-lastgood` `ea8ba961153c`, `fabt-frontend:v0.65.0-lastgood` `58b3439bc830` |
+| §5.2 checkout, window | 12:23 | Exact match. **The scripted window check stopped the run:** three files differ under `deploy/prometheus/` and `grafana/`, where §2 and §5.2 said none (see Observed). Nothing had been built; production was still 0.65.0 |
+| Window re-check | 12:23:53 | Exactly `chat.rules.yml` (comment-only, verified by script), `tests/chat.test.yml`, `grafana/dashboards/fabt-chat-coverage.json`; no migration |
+| promtool (added) | 12:23:53 | 21 SUCCESS (10 rule files + 11 test files), prod image |
+| §5.3 build | 12:24:34–12:25:45 | One JAR, `0.66.0`; backend `28c575bdd487`, frontend `9fbe43041781` |
+| §5.3 recreate | 12:25:45–12:26:05 | Healthy after about 21 s; one forced re-login; nginx config test ok |
+| Rules reload (added) | 12:26 | 200; 33 rules, none unhealthy |
+| §6.1 | 12:26 | `{"version":"0.66"}`; build 0.66.0; bundle `index-BoYdkQEW.js`; HWM 104; `partial` registered for 11 intents; three demo-refresh settings still in the container; 0 alerts; 0 errors |
+| §6.2 smoke | 12:27 | 20/20 first attempt (`logs/post-deploy-smoke-v0.66.0.log`) |
+| §6.3 | 12:29 | Scripted in a browser, read-only, as the demo outreach worker: two danger sentences (one English, one Spanish, the two from the held-back run) each got the safety reply, no search was sent and the typed text was in no request; "What beds are available for men?" searched single adults, 200. The coordinator "we are full" check was not run on production. 0 alerts, 0 errors, 0 5xx at 12:29 |
+
+**Observed.**
+- §2, §3 and §5.2 of this runbook were wrong about the window: the release changes a comment in `deploy/prometheus/chat.rules.yml`, adds a case to `tests/chat.test.yml`, and changes two lines of the chat coverage dashboard so "Partly understood" turns are counted and coloured. All three were in the rehearsed code (the rehearsal runs the rule tests). The run added the v0.65.0 promtool and reload steps. Grafana reads its dashboards from a directory mount, so the dashboard changed at checkout with no restart. The scope section should have been written from `git diff --name-status <previous tag>..HEAD`, not from memory of the change.
+- The operator gave the go with the DV advocacy review and the native Spanish review still open (§4). Both remain open.
+- The day before, a local check of the new smoke step ran against production because the smoke config had a default address. It was read-only; the config now requires `FABT_BASE_URL`.
 
 ## Related changes
 

@@ -23,6 +23,12 @@ Brand refresh, app side. Frontend only; no migration, no re-login.
 - The app runs edge to edge: the browser's default 8 pixel page margin, which framed every screen in white, is gone.
 - The build fails on a raw colour value in a component or page.
 
+### Fixed
+
+- The header no longer scrolls off screen when a page loads. Since March 2026 the app moved keyboard focus to the main area on every page load and navigation, and the browser scrolled the page with it, hiding the menu, notifications, chat and sign-out until the user scrolled up. Focus still moves; the page stays where it is.
+
+## [v0.66.0] — 2026-12-21 — Chat understands plain questions
+
 Chat understands plain questions. Backend and frontend; no migration.
 
 ### Added
