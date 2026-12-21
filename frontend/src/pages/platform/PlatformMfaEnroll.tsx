@@ -259,7 +259,7 @@ export default function PlatformMfaEnroll() {
       <div
         style={{
           padding: '1rem',
-          backgroundColor: '#ffffff',
+          backgroundColor: color.qrBg,
           borderRadius: '8px',
           border: `1px solid ${color.border}`,
           textAlign: 'center',

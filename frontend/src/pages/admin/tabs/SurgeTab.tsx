@@ -84,7 +84,7 @@ function SurgeTab() {
 
   const sectionStyle: React.CSSProperties = {
     background: color.bg, borderRadius: 12, padding: 20,
-    boxShadow: '0 1px 3px rgba(0,0,0,0.08)', marginBottom: 16,
+    boxShadow: `0 1px 3px ${color.shadowSm}`, marginBottom: 16,
   };
 
   return (
@@ -116,7 +116,7 @@ function SurgeTab() {
           </div>
           {tempStatus.gapDetected && (
             <div style={{
-              marginTop: 10, padding: '8px 12px', background: 'rgba(245,158,11,0.15)',
+              marginTop: 10, padding: '8px 12px', background: color.warningBg,
               borderRadius: 8, fontSize: text.sm, fontWeight: weight.semibold, color: color.warning,
             }}>
               {tempStatus.temperatureF.toFixed(0)}°F — <FormattedMessage id="admin.observability.belowThreshold"
@@ -138,7 +138,7 @@ function SurgeTab() {
       {activeSurge && (
         <div style={{
           padding: 20, borderRadius: 14, marginBottom: 20,
-          background: `linear-gradient(135deg, transparent 0%, rgba(0,0,0,0.25) 100%), ${color.errorMid}`, color: color.textInverse,
+          background: `linear-gradient(135deg, transparent 0%, ${color.shade} 100%), ${color.errorMid}`, color: color.textInverse,
         }}>
           <div style={{ fontSize: text.base, fontWeight: weight.extrabold, letterSpacing: '0.06em', marginBottom: 6 }}>
             <FormattedMessage id="surge.banner" />
@@ -148,7 +148,7 @@ function SurgeTab() {
             <FormattedMessage id="surge.since" />: {new Date(activeSurge.activatedAt).toLocaleString()}
           </div>
           <button onClick={() => deactivateSurge(activeSurge.id)} style={{
-            padding: '10px 20px', borderRadius: 8, border: '2px solid rgba(255,255,255,0.5)',
+            padding: '10px 20px', borderRadius: 8, border: `2px solid ${color.fillBorderStrong}`,
             backgroundColor: 'transparent', color: color.textInverse, fontSize: text.base, fontWeight: weight.bold, cursor: 'pointer',
           }}><FormattedMessage id="surge.deactivate" /></button>
         </div>

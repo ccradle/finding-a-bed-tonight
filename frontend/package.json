@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "build:brand-tokens": "node scripts/build-brand-tokens.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

@@ -46,7 +46,7 @@ function QrCodeCanvas({ uri, ariaLabel, ...props }: {
 
   return (
     <div {...props} style={{
-      padding: 16, backgroundColor: '#ffffff', borderRadius: 12,
+      padding: 16, backgroundColor: color.qrBg, borderRadius: 12,
       border: `2px solid ${color.border}`, textAlign: 'center', marginBottom: 16,
     }}>
       <canvas

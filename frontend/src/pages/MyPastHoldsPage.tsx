@@ -453,7 +453,7 @@ export function MyPastHoldsPage() {
           padding: '28px 24px',
           marginBottom: 20,
           color: color.textInverse,
-          boxShadow: '0 4px 24px rgba(0,0,0,0.15)',
+          boxShadow: `0 4px 24px ${color.shadowMd}`,
         }}
       >
         <h1
@@ -480,7 +480,7 @@ export function MyPastHoldsPage() {
             border: `1px solid ${color.warningMid}`,
             padding: '12px 16px', borderRadius: 8, fontSize: text.sm,
             fontWeight: weight.medium,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+            boxShadow: `0 4px 16px ${color.shadowMd}`,
           }}
         >
           {deepLinkToast}

@@ -144,7 +144,7 @@ export function NotificationBell({
           padding: '8px',
           backgroundColor: 'transparent',
           color: color.textInverse,
-          border: '1px solid rgba(255,255,255,0.3)',
+          border: `1px solid ${color.fillBorder}`,
           borderRadius: '6px',
           cursor: 'pointer',
           fontSize: text.base,
@@ -206,7 +206,7 @@ export function NotificationBell({
             overflowY: 'auto',
             backgroundColor: color.bg,
             borderRadius: '8px',
-            boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
+            boxShadow: `0 4px 20px ${color.shadowMd}`,
             zIndex: 1000,
           }}
         >

@@ -6,6 +6,8 @@ import { useContactInfo } from '../contact/useContactInfo';
 import { getDefaultRouteForRoles } from '../auth/AuthGuard';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
+import { Mark } from '../brand/Mark';
+import { genericProviderButton, googleButton, microsoftButton } from '../theme/providerBrand';
 import { api, ApiError } from '../services/api';
 import { purgeApiCache } from '../services/deviceData';
 
@@ -185,14 +187,18 @@ export function LoginPage() {
           padding: '40px',
           width: '100%',
           maxWidth: '420px',
-          boxShadow: '0 4px 6px rgba(0,0,0,0.07)',
+          boxShadow: `0 4px 6px ${color.shadowSm}`,
         }}
       >
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px', color: color.primaryText }}>
+          <Mark size={48} />
+        </div>
         <h1
           style={{
             fontSize: text['2xl'],
             fontWeight: weight.bold,
             textAlign: 'center',
+            marginTop: 0,
             marginBottom: '8px',
             color: color.primaryText,
           }}
@@ -495,9 +501,9 @@ export function LoginPage() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    backgroundColor: isGoogle ? '#ffffff' : isMicrosoft ? '#2f2f2f' : '#ffffff',
-                    color: isGoogle ? '#3c4043' : isMicrosoft ? '#ffffff' : '#374151',
-                    border: isGoogle ? '1px solid #dadce0' : isMicrosoft ? 'none' : `1px solid ${color.borderMedium}`,
+                    backgroundColor: isGoogle ? googleButton.background : isMicrosoft ? microsoftButton.background : genericProviderButton.background,
+                    color: isGoogle ? googleButton.text : isMicrosoft ? microsoftButton.text : genericProviderButton.text,
+                    border: isGoogle ? `1px solid ${googleButton.border}` : isMicrosoft ? 'none' : `1px solid ${color.borderMedium}`,
                     borderRadius: '8px',
                     fontSize: text.base,
                     fontWeight: weight.medium,

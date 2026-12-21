@@ -1,0 +1,688 @@
+{
+ "fixedTime": "2026-12-21T17:32:42.613Z",
+ "responses": {
+  "GET /api/v1/reservations": {
+   "status": 200,
+   "body": []
+  },
+  "GET /api/v1/active-counties": {
+   "status": 200,
+   "body": {
+    "activeCounties": [
+     "Alamance",
+     "Alexander",
+     "Alleghany",
+     "Anson",
+     "Ashe",
+     "Avery",
+     "Beaufort",
+     "Bertie",
+     "Bladen",
+     "Brunswick",
+     "Buncombe",
+     "Burke"
+    ]
+   }
+  },
+  "GET /api/v1/surge-events": {
+   "status": 200,
+   "body": [
+    {
+     "id": "48272d27-6e9e-4eda-b458-e04c8b85f48c",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-21T00:05:01.035663Z",
+     "deactivatedAt": "2026-12-21T00:05:07.933787Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-21T00:05:01.035663Z"
+    },
+    {
+     "id": "93df1ab4-8062-46c2-b1ad-9c1e42beb5c7",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-21T00:04:52.538249Z",
+     "deactivatedAt": "2026-12-21T00:05:00.611617Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-21T00:04:52.538249Z"
+    },
+    {
+     "id": "4651583c-e1a5-482c-b70b-9b96f335a34f",
+     "status": "DEACTIVATED",
+     "reason": "WCAG scan — surge contrast check",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-20T23:53:54.741696Z",
+     "deactivatedAt": "2026-12-20T23:53:58.417140Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-20T23:53:54.741696Z"
+    },
+    {
+     "id": "874ac809-8a62-4ddf-b6c6-b290e2bc4752",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-20T22:44:07.282004Z",
+     "deactivatedAt": "2026-12-20T22:44:14.330609Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-20T22:44:07.282004Z"
+    },
+    {
+     "id": "2587001f-ffba-4da9-aaef-bf20355a9f9e",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-20T22:43:58.465896Z",
+     "deactivatedAt": "2026-12-20T22:44:06.877255Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-20T22:43:58.465896Z"
+    },
+    {
+     "id": "878aecf2-35a5-49fa-a8fa-9f7d72c33135",
+     "status": "DEACTIVATED",
+     "reason": "WCAG scan — surge contrast check",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-20T22:29:23.207627Z",
+     "deactivatedAt": "2026-12-20T22:29:26.931285Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-20T22:29:23.207627Z"
+    },
+    {
+     "id": "75d86d5b-35e7-47ac-b6d2-b1f4c8c7df8f",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-15T12:59:38.951081Z",
+     "deactivatedAt": "2026-12-15T12:59:46.616647Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-15T12:59:38.951081Z"
+    },
+    {
+     "id": "62e920ec-c57b-4196-96d9-5f1e01324247",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-15T12:59:29.356156Z",
+     "deactivatedAt": "2026-12-15T12:59:38.169642Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-15T12:59:29.356156Z"
+    },
+    {
+     "id": "3a364e20-4fad-414e-b8a3-4328cd2a8771",
+     "status": "DEACTIVATED",
+     "reason": "WCAG scan — surge contrast check",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-15T12:46:14.916953Z",
+     "deactivatedAt": "2026-12-15T12:46:19.292929Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-15T12:46:14.916953Z"
+    },
+    {
+     "id": "a82d441a-fb22-47d4-ba1f-087b4166038e",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-14T20:16:28.788921Z",
+     "deactivatedAt": "2026-12-14T20:16:35.924704Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-14T20:16:28.788921Z"
+    },
+    {
+     "id": "25e5d5dc-1f18-4282-a6e8-403cf91cecda",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-14T20:16:20.106469Z",
+     "deactivatedAt": "2026-12-14T20:16:28.110011Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-14T20:16:20.106469Z"
+    },
+    {
+     "id": "f0a09dc8-6eec-4522-b739-2ced2df2a42c",
+     "status": "DEACTIVATED",
+     "reason": "WCAG scan — surge contrast check",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-14T20:05:51.684672Z",
+     "deactivatedAt": "2026-12-14T20:05:55.868204Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-14T20:05:51.684672Z"
+    }
+   ]
+  },
+  "GET /api/v1/dv-referrals/mine": {
+   "status": 200,
+   "body": []
+  },
+  "GET /api/v1/notifications/count": {
+   "status": 200,
+   "body": {
+    "unread": 12
+   }
+  },
+  "GET /api/v1/notifications?unread=true&page=0&size=20": {
+   "status": 200,
+   "body": {
+    "page": 0,
+    "items": [
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"665efee9-9d92-498d-b2a2-0179a96eefdb\"}",
+      "createdAt": "2026-12-21T17:25:12.320575Z",
+      "id": "b6bc02e3-8b1c-46ce-bb74-e270e32ce851",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"665efee9-9d92-498d-b2a2-0179a96eefdb\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"c982b982-0dd9-4b48-b200-881219918a5b\"}",
+      "createdAt": "2026-12-21T17:25:12.254794Z",
+      "id": "d17fbc67-f8ae-44fb-85e6-77d878de5d0e",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"c982b982-0dd9-4b48-b200-881219918a5b\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000003\", \"shelterName\": \"New Beginnings Family Shelter\", \"reservationId\": \"6b3bfc97-7374-4401-b1fb-976813d2ffac\"}",
+      "createdAt": "2026-12-21T17:25:12.222830Z",
+      "id": "b6eaf706-d4d1-472d-b4b0-f4e96e769a51",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000003\", \"shelterName\": \"New Beginnings Family Shelter\", \"reservationId\": \"6b3bfc97-7374-4401-b1fb-976813d2ffac\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000003\", \"shelterName\": \"New Beginnings Family Shelter\", \"reservationId\": \"41c5cfee-58fe-47b4-97ee-ca14fb9b38aa\"}",
+      "createdAt": "2026-12-21T17:25:12.191965Z",
+      "id": "d008b7f2-fdf4-4276-bc9a-66c509b2107c",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000003\", \"shelterName\": \"New Beginnings Family Shelter\", \"reservationId\": \"41c5cfee-58fe-47b4-97ee-ca14fb9b38aa\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"b3ba24ce-a292-4a49-8a46-785ff8a50e65\"}",
+      "createdAt": "2026-12-21T17:25:12.161029Z",
+      "id": "604e63ab-46fd-4689-a8e3-3c2f190e35a7",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"b3ba24ce-a292-4a49-8a46-785ff8a50e65\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000003\", \"shelterName\": \"New Beginnings Family Shelter\", \"reservationId\": \"5736ff16-56a1-4591-8d27-3590a90c560c\"}",
+      "createdAt": "2026-12-21T17:25:12.129016Z",
+      "id": "f530f521-9d07-4255-a49e-75f79a40ec09",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000003\", \"shelterName\": \"New Beginnings Family Shelter\", \"reservationId\": \"5736ff16-56a1-4591-8d27-3590a90c560c\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"a6056c57-16e0-4786-8c84-aef2bb85eaf6\"}",
+      "createdAt": "2026-12-21T17:25:12.094756Z",
+      "id": "031d2bc8-e308-4385-9388-dfe4f132375a",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"a6056c57-16e0-4786-8c84-aef2bb85eaf6\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"64d34e31-080f-4992-a73b-9ae1c2a8f1d1\"}",
+      "createdAt": "2026-12-21T17:25:12.060471Z",
+      "id": "8bd7523e-17fd-47a5-9b4e-5b848dc2d93f",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"64d34e31-080f-4992-a73b-9ae1c2a8f1d1\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"a80cf2cd-2f73-4789-b546-3154816b8a66\"}",
+      "createdAt": "2026-12-21T17:25:12.028326Z",
+      "id": "d95927d3-7c82-419d-a31a-0e1c79c33556",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"a80cf2cd-2f73-4789-b546-3154816b8a66\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "reservation.expired",
+      "severity": "ACTION_REQUIRED",
+      "payload": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"c78cc664-6783-40c2-9b62-cd1caa7334d3\"}",
+      "createdAt": "2026-12-21T17:25:11.981743Z",
+      "id": "2a2d098f-18d1-4305-ae55-93353179ddda",
+      "payloadValue": "{\"shelterId\": \"d0000000-0000-0000-0000-000000000006\", \"shelterName\": \"Downtown Warming Station\", \"reservationId\": \"c78cc664-6783-40c2-9b62-cd1caa7334d3\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "HOLD_CANCELLED_SHELTER_DEACTIVATED",
+      "severity": "WARNING",
+      "payload": "{\"shelterId\": \"50cb17ba-de4e-4f50-b9b3-40f2ff1a0503\", \"shelterName\": \"E2E Test Reentry NavScenario 1797811542702\", \"reservationId\": \"522125bb-78a3-4454-b64a-8d66b6ae5799\"}",
+      "createdAt": "2026-12-21T00:11:50.451917Z",
+      "id": "33f23009-790c-4cdb-beb2-b3356df878a4",
+      "payloadValue": "{\"shelterId\": \"50cb17ba-de4e-4f50-b9b3-40f2ff1a0503\", \"shelterName\": \"E2E Test Reentry NavScenario 1797811542702\", \"reservationId\": \"522125bb-78a3-4454-b64a-8d66b6ae5799\"}"
+     },
+     {
+      "tenantId": "a0000000-0000-0000-0000-000000000001",
+      "recipientId": "b0000000-0000-0000-0000-000000000002",
+      "type": "HOLD_CANCELLED_SHELTER_DEACTIVATED",
+      "severity": "WARNING",
+      "payload": "{\"shelterId\": \"adfe03fa-d175-4c0c-b129-52c0a33d2be2\", \"shelterName\": \"E2E Test Reentry H5-1797811535029\", \"reservationId\": \"c7abce94-7c80-4c37-bcba-c37aae009b22\"}",
+      "createdAt": "2026-12-21T00:11:50.374719Z",
+      "id": "d0228f6f-fe3e-408a-900e-3c7e4f483139",
+      "payloadValue": "{\"shelterId\": \"adfe03fa-d175-4c0c-b129-52c0a33d2be2\", \"shelterName\": \"E2E Test Reentry H5-1797811535029\", \"reservationId\": \"c7abce94-7c80-4c37-bcba-c37aae009b22\"}"
+     }
+    ],
+    "size": 20,
+    "hasMore": false
+   }
+  },
+  "GET /api/v1/version": {
+   "status": 200,
+   "body": {
+    "version": "0.66"
+   }
+  },
+  "GET /api/v1/public/contact-info": {
+   "status": 200,
+   "body": {
+    "platform": {
+     "email": "dev-contact@example.test"
+    },
+    "tenant": {
+     "slug": "dev-coc",
+     "dvPolicyEnabled": true
+    }
+   }
+  },
+  "POST /api/v1/queries/beds": {
+   "status": 200,
+   "body": {
+    "results": [
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000006",
+      "shelterName": "Downtown Warming Station",
+      "address": "128 E Davie St, Raleigh, NC, 27601",
+      "phone": "919-555-0106",
+      "latitude": 35.7769,
+      "longitude": -78.6371,
+      "availability": [
+       {
+        "populationType": "SINGLE_ADULT",
+        "bedsTotal": 100,
+        "bedsOccupied": 82,
+        "bedsOnHold": 0,
+        "bedsAvailable": 18,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataAgeSeconds": 63202,
+      "dataFreshness": "STALE",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": true,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000003",
+      "shelterName": "New Beginnings Family Shelter",
+      "address": "3000 Poole Rd, Raleigh, NC, 27610",
+      "phone": "919-555-0103",
+      "latitude": 35.7717,
+      "longitude": -78.5857,
+      "availability": [
+       {
+        "populationType": "FAMILY_WITH_CHILDREN",
+        "bedsTotal": 25,
+        "bedsOccupied": 12,
+        "bedsOnHold": 0,
+        "bedsAvailable": 13,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": true,
+       "wheelchairAccessible": true,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000009",
+      "shelterName": "Women of Hope Shelter",
+      "address": "501 W Cabarrus St, Raleigh, NC, 27603",
+      "phone": "919-555-0109",
+      "latitude": 35.7822,
+      "longitude": -78.6477,
+      "availability": [
+       {
+        "populationType": "WOMEN_ONLY",
+        "bedsTotal": 35,
+        "bedsOccupied": 24,
+        "bedsOnHold": 0,
+        "bedsAvailable": 11,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": true,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000004",
+      "shelterName": "Oak City Community Shelter",
+      "address": "314 E Hargett St, Raleigh, NC, 27601",
+      "phone": "919-555-0104",
+      "latitude": 35.7796,
+      "longitude": -78.6382,
+      "availability": [
+       {
+        "populationType": "SINGLE_ADULT",
+        "bedsTotal": 50,
+        "bedsOccupied": 42,
+        "bedsOnHold": 0,
+        "bedsAvailable": 8,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": true,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000001",
+      "shelterName": "Crabtree Valley Family Haven",
+      "address": "4325 Glenwood Ave, Raleigh, NC, 27612",
+      "phone": "919-555-0101",
+      "latitude": 35.8401,
+      "longitude": -78.6807,
+      "availability": [
+       {
+        "populationType": "FAMILY_WITH_CHILDREN",
+        "bedsTotal": 20,
+        "bedsOccupied": 14,
+        "bedsOnHold": 0,
+        "bedsAvailable": 6,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": true,
+       "wheelchairAccessible": true,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000008",
+      "shelterName": "Youth Hope Center",
+      "address": "110 S McDowell St, Raleigh, NC, 27601",
+      "phone": "919-555-0108",
+      "latitude": 35.7748,
+      "longitude": -78.6406,
+      "availability": [
+       {
+        "populationType": "YOUTH_18_24",
+        "bedsTotal": 20,
+        "bedsOccupied": 16,
+        "bedsOnHold": 0,
+        "bedsAvailable": 4,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       },
+       {
+        "populationType": "YOUTH_UNDER_18",
+        "bedsTotal": 15,
+        "bedsOccupied": 15,
+        "bedsOnHold": 0,
+        "bedsAvailable": 0,
+        "acceptingNewGuests": false,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": false,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000002",
+      "shelterName": "Capital Boulevard Family Center",
+      "address": "1420 Capital Blvd, Raleigh, NC, 27603",
+      "phone": "919-555-0102",
+      "latitude": 35.7942,
+      "longitude": -78.6295,
+      "availability": [
+       {
+        "populationType": "FAMILY_WITH_CHILDREN",
+        "bedsTotal": 30,
+        "bedsOccupied": 27,
+        "bedsOnHold": 0,
+        "bedsAvailable": 3,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": true,
+       "wheelchairAccessible": true,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000005",
+      "shelterName": "South Wilmington Haven",
+      "address": "820 S Wilmington St, Raleigh, NC, 27601",
+      "phone": "919-555-0105",
+      "latitude": 35.7723,
+      "longitude": -78.6362,
+      "availability": [
+       {
+        "populationType": "SINGLE_ADULT",
+        "bedsTotal": 25,
+        "bedsOccupied": 25,
+        "bedsOnHold": 0,
+        "bedsAvailable": 0,
+        "acceptingNewGuests": false,
+        "overflowBeds": 0
+       },
+       {
+        "populationType": "VETERAN",
+        "bedsTotal": 10,
+        "bedsOccupied": 5,
+        "bedsOnHold": 0,
+        "bedsAvailable": 5,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": false,
+       "sobrietyRequired": false,
+       "idRequired": true,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000007",
+      "shelterName": "Wake County Veterans Home",
+      "address": "200 Fayetteville St, Raleigh, NC, 27601",
+      "phone": "919-555-0107",
+      "latitude": 35.778,
+      "longitude": -78.6389,
+      "availability": [
+       {
+        "populationType": "VETERAN",
+        "bedsTotal": 40,
+        "bedsOccupied": 33,
+        "bedsOnHold": 0,
+        "bedsAvailable": 7,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": true,
+       "sobrietyRequired": true,
+       "idRequired": true,
+       "referralRequired": true
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "d0000000-0000-0000-0000-000000000010",
+      "shelterName": "Helping Hand Recovery Center",
+      "address": "615 Chapanoke Rd, Raleigh, NC, 27603",
+      "phone": "919-555-0110",
+      "latitude": 35.7504,
+      "longitude": -78.6566,
+      "availability": [
+       {
+        "populationType": "SINGLE_ADULT",
+        "bedsTotal": 20,
+        "bedsOccupied": 18,
+        "bedsOnHold": 0,
+        "bedsAvailable": 2,
+        "acceptingNewGuests": true,
+        "overflowBeds": 0
+       }
+      ],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": false,
+       "sobrietyRequired": true,
+       "idRequired": true,
+       "referralRequired": true
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "43c0dfb9-6f1f-4529-bb66-eb2213b6bdac",
+      "shelterName": "CMD(calc)",
+      "address": "123 Main St, Raleigh, NC, 27601",
+      "phone": "919-555-0100",
+      "availability": [],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": false,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     {
+      "shelterId": "ab02917c-a10d-4a31-af14-0c3f10580d21",
+      "shelterName": "Hope Harbor Emergency Shelter",
+      "address": "400 E Davie St, Raleigh, NC, 27601",
+      "phone": "919-555-0140",
+      "latitude": 35.7762,
+      "longitude": -78.6382,
+      "availability": [],
+      "dataFreshness": "UNKNOWN",
+      "constraints": {
+       "petsAllowed": false,
+       "wheelchairAccessible": false,
+       "sobrietyRequired": false,
+       "idRequired": false,
+       "referralRequired": false
+      },
+      "surgeActive": false,
+      "dvShelter": false,
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     }
+    ],
+    "totalCount": 13
+   }
+  }
+ }
+}

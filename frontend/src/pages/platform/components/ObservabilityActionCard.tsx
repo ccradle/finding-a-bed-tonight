@@ -396,7 +396,7 @@ export function ObservabilityActionCard({ action, currentValue, onSaved }: Props
                     backgroundColor: draftBool ? color.textInverse : color.borderMedium,
                     transform: `translateY(-50%) translateX(${draftBool ? 22 : 0}px)`,
                     transition: 'transform 120ms ease, background-color 120ms ease',
-                    boxShadow: '0 1px 3px rgba(0,0,0,0.18)',
+                    boxShadow: `0 1px 3px ${color.shadowMd}`,
                   }}
                 />
               </button>

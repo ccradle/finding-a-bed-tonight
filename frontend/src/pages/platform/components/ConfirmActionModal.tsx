@@ -141,7 +141,7 @@ function ConfirmActionModalBody({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0,0,0,0.5)',
+        backgroundColor: color.scrim,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

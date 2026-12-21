@@ -234,7 +234,7 @@ function SheltersTab() {
             onClick={closeDeactivateDialog}
             style={{
               position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-              backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+              backgroundColor: color.scrim, zIndex: 1000,
             }}
           />
           <div
@@ -251,7 +251,7 @@ function SheltersTab() {
               backgroundColor: color.bg, borderRadius: 12, padding: 24,
               maxWidth: 480, width: '90%', zIndex: 1001,
               border: `1px solid ${color.border}`,
-              boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+              boxShadow: `0 8px 32px ${color.shadowMd}`,
               outline: 'none',
             }}
           >
@@ -341,7 +341,7 @@ function SheltersTab() {
             onClick={() => { if (!reactSubmitting) setReactivatingId(null); }}
             style={{
               position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-              backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000,
+              backgroundColor: color.scrim, zIndex: 1000,
             }}
           />
           <div
@@ -358,7 +358,7 @@ function SheltersTab() {
               backgroundColor: color.bg, borderRadius: 12, padding: 24,
               maxWidth: 420, width: '90%', zIndex: 1001,
               border: `1px solid ${color.border}`,
-              boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+              boxShadow: `0 8px 32px ${color.shadowMd}`,
               outline: 'none',
             }}
           >

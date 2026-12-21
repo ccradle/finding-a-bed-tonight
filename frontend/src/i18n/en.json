@@ -1045,5 +1045,14 @@
   "chat.mic.listening": "Listening…",
   "chat.mic.cloudNotice": "Voice uses your browser's speech service, so audio may leave this device. On-device recognition is used when your browser supports it.",
   "chat.mic.dvDisabled": "Voice is off while safety-shelter details are on screen.",
-  "chat.mic.error": "Could not hear that. Try again or type."
+  "chat.mic.error": "Could not hear that. Try again or type.",
+  "whatsNew.heading": "What's new",
+  "whatsNew.dismiss": "Dismiss what's new",
+  "whatsNew.menu": "What's new",
+  "whatsNew.empty": "Nothing new for your role right now.",
+  "whatsNew.bedMaintenance.title": "Bed Maintenance",
+  "whatsNew.bedMaintenance.body": "See the active bed holds in your CoC and release one that is stuck, with a reason.",
+  "whatsNew.bedMaintenance.link": "Open Bed Maintenance",
+  "whatsNew.chat.title": "Ask in plain words",
+  "whatsNew.chat.body": "Use the chat button to ask for beds in your own words. When chat cannot help, it opens the form."
 }

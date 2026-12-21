@@ -1,0 +1,46 @@
+{
+ "fixedTime": "2026-12-21T17:32:49.587Z",
+ "responses": {
+  "GET /api/v1/version": {
+   "status": 200,
+   "body": {
+    "version": "0.66"
+   }
+  },
+  "GET /api/v1/notifications/count": {
+   "status": 200,
+   "body": {
+    "unread": 91
+   }
+  },
+  "GET /api/v1/notifications?unread=true&page=0&size=20": {
+   "status": 200,
+   "body": {
+    "page": 0,
+    "items": [],
+    "size": 20,
+    "hasMore": true
+   }
+  },
+  "GET /api/v1/public/contact-info": {
+   "status": 200,
+   "body": {
+    "platform": {
+     "email": "dev-contact@example.test"
+    },
+    "tenant": {
+     "slug": "dev-coc",
+     "dvPolicyEnabled": true
+    }
+   }
+  },
+  "GET /api/v1/admin/bed-holds": {
+   "status": 200,
+   "body": {
+    "generatedAt": "2026-12-21T17:32:49.964678200Z",
+    "holds": [],
+    "pairs": []
+   }
+  }
+ }
+}

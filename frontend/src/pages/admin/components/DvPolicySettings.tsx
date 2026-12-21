@@ -148,7 +148,7 @@ export function DvPolicySettings() {
         padding: 16,
         marginBottom: 16,
         border: `1px solid ${color.border}`,
-        boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+        boxShadow: `0 1px 3px ${color.shadowSm}`,
       }}
       data-testid="dv-policy-settings"
     >
@@ -271,7 +271,7 @@ export function DvPolicySettings() {
           onKeyDown={(e) => { if (e.key === 'Escape' && !saving) cancelFlip(); }}
           style={{
             position: 'fixed', inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
+            backgroundColor: color.scrim,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             zIndex: 1000,
           }}
@@ -283,7 +283,7 @@ export function DvPolicySettings() {
               padding: 24,
               maxWidth: 520,
               width: '90%',
-              boxShadow: '0 8px 32px rgba(0,0,0,0.25)',
+              boxShadow: `0 8px 32px ${color.shadowLg}`,
             }}
           >
             <h2

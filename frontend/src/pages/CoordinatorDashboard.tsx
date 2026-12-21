@@ -694,7 +694,7 @@ export function CoordinatorDashboard() {
             border: `1px solid ${color.warningMid}`,
             padding: '12px 16px', borderRadius: 8, fontSize: text.sm,
             fontWeight: weight.medium,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+            boxShadow: `0 4px 16px ${color.shadowMd}`,
           }}
         >
           {deepLinkToast}
@@ -712,14 +712,14 @@ export function CoordinatorDashboard() {
           aria-labelledby="unsaved-dialog-title"
           data-testid="unsaved-changes-dialog"
           style={{
-            position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)',
+            position: 'fixed', inset: 0, backgroundColor: color.scrim,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             zIndex: 3000,
           }}
         >
           <div style={{
             backgroundColor: color.bg, padding: 24, borderRadius: 12,
-            maxWidth: 440, width: '90%', boxShadow: '0 8px 32px rgba(0,0,0,0.25)',
+            maxWidth: 440, width: '90%', boxShadow: `0 8px 32px ${color.shadowLg}`,
           }}>
             <h2
               id="unsaved-dialog-title"
@@ -781,7 +781,7 @@ export function CoordinatorDashboard() {
       <div style={{
         background: `linear-gradient(135deg, ${color.headerGradientStart} 0%, ${color.headerGradientMid} 50%, ${color.headerGradientEnd} 100%)`,
         borderRadius: 16, padding: '28px 24px', marginBottom: 20, color: color.textInverse,
-        boxShadow: '0 4px 24px rgba(0,0,0,0.15)',
+        boxShadow: `0 4px 24px ${color.shadowMd}`,
       }}>
         <h1 data-testid="coordinator-heading" style={{ margin: 0, fontSize: text['2xl'], fontWeight: weight.extrabold, letterSpacing: '-0.03em' }}>
           <FormattedMessage id="coord.title" />

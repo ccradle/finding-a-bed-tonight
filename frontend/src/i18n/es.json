@@ -1045,5 +1045,14 @@
   "chat.mic.listening": "Escuchando…",
   "chat.mic.cloudNotice": "La voz usa el servicio de voz de tu navegador, así que el audio puede salir de este dispositivo. Se usa reconocimiento en el dispositivo cuando tu navegador lo permite.",
   "chat.mic.dvDisabled": "La voz está apagada mientras se muestran detalles de un refugio seguro.",
-  "chat.mic.error": "No se escuchó bien. Intenta de nuevo o escribe."
+  "chat.mic.error": "No se escuchó bien. Intenta de nuevo o escribe.",
+  "whatsNew.heading": "Novedades",
+  "whatsNew.dismiss": "Descartar novedades",
+  "whatsNew.menu": "Novedades",
+  "whatsNew.empty": "No hay novedades para su rol por ahora.",
+  "whatsNew.bedMaintenance.title": "Mantenimiento de camas",
+  "whatsNew.bedMaintenance.body": "Vea las reservas de cama activas en su CoC y libere una que se haya quedado atascada, indicando el motivo.",
+  "whatsNew.bedMaintenance.link": "Abrir Mantenimiento de camas",
+  "whatsNew.chat.title": "Pregunte con sus propias palabras",
+  "whatsNew.chat.body": "Use el botón de chat para pedir camas con sus propias palabras. Cuando el chat no puede ayudar, abre el formulario."
 }

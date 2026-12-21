@@ -7,6 +7,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Brand refresh, app side. Frontend only; no migration, no re-login.
+
+### Added
+
+- A product mark (a map pin with a moon inside) in the header and on the sign-in page. The name is unchanged.
+- Real icons for the browser tab and the installable app, including a maskable icon and an Apple touch icon. The two icons the app manifest named did not exist before, and the tab icon was the build tool's default.
+- "What's new" strip under the header: Bed Maintenance for CoC admins, and plain-word chat for outreach workers and coordinators. It never blocks the page, is dismissed with one button, and stays dismissed on that device. A "What's new" link in the footer and the phone menu shows it again.
+- `brand-tokens.css`, generated from the app's colours and type, for the static site to read.
+- Visual baselines for seven main screens in light and dark, at desktop and phone widths (run locally; see `docs/FOR-DEVELOPERS.md`).
+
+### Changed
+
+- Shadows and overlays read colour tokens. Dark mode now has its own, stronger values; before, it used the light-mode ones.
+- The app runs edge to edge: the browser's default 8 pixel page margin, which framed every screen in white, is gone.
+- The build fails on a raw colour value in a component or page.
+
 ### Fixed
 
 - The red critical banner now counts every unread critical notification and keeps its "Review pending escalations" link. It used to work from the newest 20 notifications only, so a user with more than 20 newer critical alerts of another kind saw a count capped at 20 and no escalation link. `GET /api/v1/notifications/count` now also returns `critical`, `criticalEscalations` and `oldestEscalationReferralId` (#307).

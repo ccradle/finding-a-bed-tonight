@@ -97,7 +97,7 @@ export function ChangePasswordModal({ open, onClose, onSuccess }: ChangePassword
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0,0,0,0.5)',
+        backgroundColor: color.scrim,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -118,7 +118,7 @@ export function ChangePasswordModal({ open, onClose, onSuccess }: ChangePassword
           padding: 32,
           maxWidth: 420,
           width: '90%',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
+          boxShadow: `0 8px 32px ${color.shadowLg}`,
         }}
       >
         <h2

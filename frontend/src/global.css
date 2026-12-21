@@ -119,6 +119,22 @@
    * decision 9.1 in change platform-operator-ui from a 4-option warroom
    * palette. */
   --color-platform: #c2410c;
+  /* Countdown text on the platform banner as the session runs out (brand-refresh D5).
+   * Same in both schemes because the banner fill is. Pinned in contrast.test.ts. */
+  --color-platform-countdown-warn: #fef9c3;
+  --color-platform-countdown-urgent: #fef2f2;
+
+  /* Overlays and shadows (brand-refresh D5). Components build a shadow as
+   * `0 4px 12px ${color.shadowMd}`: the token is the colour, the geometry stays local. */
+  --color-scrim: rgba(0, 0, 0, 0.5);         /* behind modals and dialogs */
+  --color-scrim-light: rgba(0, 0, 0, 0.3);   /* behind drawers and sheets */
+  --color-shadow-sm: rgba(0, 0, 0, 0.08);    /* cards */
+  --color-shadow-md: rgba(0, 0, 0, 0.15);    /* dropdowns, toasts */
+  --color-shadow-lg: rgba(0, 0, 0, 0.2);     /* modals */
+  --color-shadow-xl: rgba(0, 0, 0, 0.3);     /* large dialogs */
+
+  /* White behind a QR code. Stays white in dark mode: a QR code needs dark on light to scan. */
+  --color-qr-bg: #ffffff;
 
   /* Header (always dark bg + light text in both modes) */
   --color-header-bg: #1a56db;
@@ -126,6 +142,13 @@
   --color-header-gradient-start: #0c1929;
   --color-header-gradient-mid: #1a3a5c;
   --color-header-gradient-end: #0f2940;
+  /* Outline of a control that sits on a solid colour fill (header, surge banner) */
+  --color-fill-border: rgba(255, 255, 255, 0.3);
+  --color-fill-border-strong: rgba(255, 255, 255, 0.5);
+  /* Darkening laid over a solid fill to give a banner depth; coloured glows under raised elements */
+  --color-shade: rgba(0, 0, 0, 0.25);
+  --color-glow-error: rgba(220, 38, 38, 0.3);
+  --color-glow-primary: rgba(59, 130, 246, 0.1);
 }
 
 /* ─── Dark mode overrides ─── */
@@ -189,6 +212,14 @@
      * always burnt-orange-on-white-text by design). */
     --color-platform: #c2410c;       /* white on this = 5.18:1 ✓ AA */
 
+    /* Overlays and shadows: stronger on dark surfaces, where a faint shadow disappears */
+    --color-scrim: rgba(0, 0, 0, 0.6);
+    --color-scrim-light: rgba(0, 0, 0, 0.45);
+    --color-shadow-sm: rgba(0, 0, 0, 0.3);
+    --color-shadow-md: rgba(0, 0, 0, 0.4);
+    --color-shadow-lg: rgba(0, 0, 0, 0.5);
+    --color-shadow-xl: rgba(0, 0, 0, 0.6);
+
     /* Header */
     --color-header-bg: #1e293b;
     --color-header-text: #e2e8f0;       /* always light on dark header */
@@ -220,6 +251,7 @@ html {
 }
 
 body {
+  margin: 0; /* the browser default is 8px, which framed the whole app in white (brand-refresh 4.6) */
   background-color: var(--color-bg);
   color: var(--color-text);
 }

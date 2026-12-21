@@ -186,7 +186,7 @@ function HoldDialogBody({
       data-testid="hold-dialog"
       onKeyDown={handleKeyDown}
       style={{
-        position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)',
+        position: 'fixed', inset: 0, backgroundColor: color.scrim,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         zIndex: 1000, padding: 16,
       }}
@@ -197,7 +197,7 @@ function HoldDialogBody({
         style={{
           backgroundColor: color.bg, borderRadius: 12, padding: 24,
           maxWidth: 520, width: '100%', maxHeight: '90vh', overflowY: 'auto',
-          boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
+          boxShadow: `0 20px 60px ${color.shadowXl}`,
         }}
       >
         <h2

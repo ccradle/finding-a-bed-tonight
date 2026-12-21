@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '../fixtures/auth.fixture';
+import type { Page } from '@playwright/test';
+import { test, expect } from '../fixtures/auth.fixture';
 
 /**
  * Moving focus to <main> on a route change (WCAG 2.4.3, added March 2026) must not scroll

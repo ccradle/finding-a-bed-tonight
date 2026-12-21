@@ -1,0 +1,145 @@
+{
+ "fixedTime": "2026-12-21T17:32:53.258Z",
+ "responses": {
+  "GET /api/v1/version": {
+   "status": 200,
+   "body": {
+    "version": "0.66"
+   }
+  },
+  "GET /api/v1/tenants/a0000000-0000-0000-0000-000000000001/config": {
+   "status": 200,
+   "body": {
+    "features": {
+     "reentryMode": true
+    },
+    "hold_duration_minutes": 90,
+    "hmis_vendors": [],
+    "dv_address_visibility": "ADMIN_AND_ASSIGNED",
+    "dv_referral_expiry_minutes": 240,
+    "default_locale": "en",
+    "dv_policy_enabled": true,
+    "observability": {
+     "tracing_enabled": false,
+     "tracing_endpoint": "http://localhost:4318/v1/traces",
+     "prometheus_enabled": true,
+     "temperature_threshold_f": 32,
+     "monitor_stale_interval_minutes": 5,
+     "monitor_dv_canary_interval_minutes": 15,
+     "monitor_temperature_interval_minutes": 60
+    },
+    "api_key_auth_enabled": true
+   }
+  },
+  "GET /api/v1/notifications/count": {
+   "status": 200,
+   "body": {
+    "unread": 123
+   }
+  },
+  "GET /api/v1/notifications?unread=true&page=0&size=20": {
+   "status": 200,
+   "body": {
+    "page": 0,
+    "items": [],
+    "size": 20,
+    "hasMore": true
+   }
+  },
+  "GET /api/v1/public/contact-info": {
+   "status": 200,
+   "body": {
+    "platform": {
+     "email": "dev-contact@example.test"
+    },
+    "tenant": {
+     "slug": "dev-coc",
+     "dvPolicyEnabled": true
+    }
+   }
+  },
+  "GET /api/v1/users": {
+   "status": 200,
+   "body": [
+    {
+     "id": "13cd0404-ad01-4d57-af3f-9907b20c6f7f",
+     "email": "pwdtest-reset@dev.fabt.org",
+     "displayName": "Reset Target User",
+     "roles": [
+      "COORDINATOR"
+     ],
+     "dvAccess": false,
+     "status": "ACTIVE",
+     "createdAt": "2026-12-14T20:06:25.553123Z"
+    },
+    {
+     "id": "b0000000-0000-0000-0000-000000000003",
+     "email": "cocadmin@dev.fabt.org",
+     "displayName": "Dev CoC Admin",
+     "roles": [
+      "COC_ADMIN"
+     ],
+     "dvAccess": true,
+     "status": "ACTIVE",
+     "createdAt": "2026-12-14T20:05:23.765852Z"
+    },
+    {
+     "id": "b0000000-0000-0000-0000-000000000005",
+     "email": "dv-outreach@dev.fabt.org",
+     "displayName": "DV Outreach Worker",
+     "roles": [
+      "OUTREACH_WORKER"
+     ],
+     "dvAccess": true,
+     "status": "ACTIVE",
+     "createdAt": "2026-12-14T20:05:23.766675Z"
+    },
+    {
+     "id": "b0000000-0000-0000-0000-000000000006",
+     "email": "dv-coordinator@dev.fabt.org",
+     "displayName": "DV Shelter Coordinator",
+     "roles": [
+      "COORDINATOR"
+     ],
+     "dvAccess": true,
+     "status": "ACTIVE",
+     "createdAt": "2026-12-14T20:05:23.767470Z"
+    },
+    {
+     "id": "b0000000-0000-0000-0000-000000000004",
+     "email": "former@dev.fabt.org",
+     "displayName": "Former Staff Member",
+     "roles": [
+      "OUTREACH_WORKER"
+     ],
+     "dvAccess": false,
+     "status": "DEACTIVATED",
+     "createdAt": "2026-12-14T20:05:23.768284Z"
+    },
+    {
+     "id": "b0000000-0000-0000-0000-000000000002",
+     "email": "outreach@dev.fabt.org",
+     "displayName": "Dev Outreach Worker",
+     "roles": [
+      "OUTREACH_WORKER"
+     ],
+     "dvAccess": false,
+     "status": "ACTIVE",
+     "createdAt": "2026-12-14T20:05:23.764369Z"
+    },
+    {
+     "id": "b0000000-0000-0000-0000-000000000001",
+     "email": "admin@dev.fabt.org",
+     "displayName": "Dev Admin",
+     "roles": [
+      "PLATFORM_ADMIN",
+      "COC_ADMIN"
+     ],
+     "dvAccess": true,
+     "status": "ACTIVE",
+     "createdAt": "2026-12-14T20:05:23.761949Z"
+    }
+   ]
+  }
+ }
+}
