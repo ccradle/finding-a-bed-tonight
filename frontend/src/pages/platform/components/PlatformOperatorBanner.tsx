@@ -35,8 +35,8 @@ function formatCountdown(seconds: number): string {
 }
 
 function countdownColor(seconds: number): string {
-  if (seconds <= 30) return '#fef2f2'; // near-white background; we use bright red text
-  if (seconds <= 120) return '#fef9c3'; // amber
+  if (seconds <= 30) return color.platformCountdownUrgent;
+  if (seconds <= 120) return color.platformCountdownWarn;
   return color.textInverse;
 }
 

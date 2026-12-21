@@ -6,6 +6,7 @@ import { useContactInfo } from '../contact/useContactInfo';
 import { getDefaultRouteForRoles } from '../auth/AuthGuard';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
+import { genericProviderButton, googleButton, microsoftButton } from '../theme/providerBrand';
 import { api, ApiError } from '../services/api';
 import { purgeApiCache } from '../services/deviceData';
 
@@ -495,9 +496,9 @@ export function LoginPage() {
                   style={{
                     width: '100%',
                     padding: '12px 16px',
-                    backgroundColor: isGoogle ? '#ffffff' : isMicrosoft ? '#2f2f2f' : '#ffffff',
-                    color: isGoogle ? '#3c4043' : isMicrosoft ? '#ffffff' : '#374151',
-                    border: isGoogle ? '1px solid #dadce0' : isMicrosoft ? 'none' : `1px solid ${color.borderMedium}`,
+                    backgroundColor: isGoogle ? googleButton.background : isMicrosoft ? microsoftButton.background : genericProviderButton.background,
+                    color: isGoogle ? googleButton.text : isMicrosoft ? microsoftButton.text : genericProviderButton.text,
+                    border: isGoogle ? `1px solid ${googleButton.border}` : isMicrosoft ? 'none' : `1px solid ${color.borderMedium}`,
                     borderRadius: '8px',
                     fontSize: text.base,
                     fontWeight: weight.medium,

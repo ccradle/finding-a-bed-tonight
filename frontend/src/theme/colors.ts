@@ -77,6 +77,19 @@ export const color = {
   // Platform-operator mode (F11 v0.54) — banner fill on /platform/* routes.
   // Burnt orange #C2410C; pair with textInverse (white) for AA contrast.
   platform: 'var(--color-platform)',
+  platformCountdownWarn: 'var(--color-platform-countdown-warn)',     // countdown text, 2 minutes left
+  platformCountdownUrgent: 'var(--color-platform-countdown-urgent)', // countdown text, 30 seconds left
+
+  // Overlays and shadows. Use as the colour of a shadow: `0 4px 12px ${color.shadowMd}`.
+  scrim: 'var(--color-scrim)',            // behind modals and dialogs
+  scrimLight: 'var(--color-scrim-light)', // behind drawers and sheets
+  shadowSm: 'var(--color-shadow-sm)',     // cards
+  shadowMd: 'var(--color-shadow-md)',     // dropdowns, toasts
+  shadowLg: 'var(--color-shadow-lg)',     // modals
+  shadowXl: 'var(--color-shadow-xl)',     // large dialogs
+
+  // White behind a QR code, in both schemes: a QR code needs dark on light to scan.
+  qrBg: 'var(--color-qr-bg)',
 
   // Header (always dark bg + light text in both modes)
   headerBg: 'var(--color-header-bg)',
@@ -84,4 +97,6 @@ export const color = {
   headerGradientStart: 'var(--color-header-gradient-start)',
   headerGradientMid: 'var(--color-header-gradient-mid)',
   headerGradientEnd: 'var(--color-header-gradient-end)',
+  headerBorder: 'var(--color-header-border)',             // outlines of header controls
+  headerBorderStrong: 'var(--color-header-border-strong)',
 } as const;

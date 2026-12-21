@@ -59,11 +59,22 @@
   --color-dv-bg: #f5f3ff;
   --color-dv-border: #ddd6fe;
   --color-platform: #c2410c;
+  --color-platform-countdown-warn: #fef9c3;
+  --color-platform-countdown-urgent: #fef2f2;
+  --color-scrim: rgba(0, 0, 0, 0.5);
+  --color-scrim-light: rgba(0, 0, 0, 0.3);
+  --color-shadow-sm: rgba(0, 0, 0, 0.08);
+  --color-shadow-md: rgba(0, 0, 0, 0.15);
+  --color-shadow-lg: rgba(0, 0, 0, 0.2);
+  --color-shadow-xl: rgba(0, 0, 0, 0.3);
+  --color-qr-bg: #ffffff;
   --color-header-bg: #1a56db;
   --color-header-text: #ffffff;
   --color-header-gradient-start: #0c1929;
   --color-header-gradient-mid: #1a3a5c;
   --color-header-gradient-end: #0f2940;
+  --color-header-border: rgba(255, 255, 255, 0.3);
+  --color-header-border-strong: rgba(255, 255, 255, 0.5);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -104,6 +115,12 @@
     --color-dv-bg: #2e1065;
     --color-dv-border: #5b21b6;
     --color-platform: #c2410c;
+    --color-scrim: rgba(0, 0, 0, 0.6);
+    --color-scrim-light: rgba(0, 0, 0, 0.45);
+    --color-shadow-sm: rgba(0, 0, 0, 0.3);
+    --color-shadow-md: rgba(0, 0, 0, 0.4);
+    --color-shadow-lg: rgba(0, 0, 0, 0.5);
+    --color-shadow-xl: rgba(0, 0, 0, 0.6);
     --color-header-bg: #1e293b;
     --color-header-text: #e2e8f0;
     --color-header-gradient-start: #0f172a;

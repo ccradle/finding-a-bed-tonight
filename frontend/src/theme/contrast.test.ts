@@ -65,6 +65,9 @@ const PAIRS: ReadonlyArray<[string, string, number]> = [
   ['color-text-inverse', 'color-error-mid', AA_NORMAL],
   ['color-text-inverse', 'color-dv', AA_NORMAL],
   ['color-text-inverse', 'color-platform', AA_NORMAL],
+  // Countdown text on the platform banner (brand-refresh D5)
+  ['color-platform-countdown-warn', 'color-platform', AA_NORMAL],
+  ['color-platform-countdown-urgent', 'color-platform', AA_NORMAL],
   // Amber fill takes dark text (#226)
   ['color-warning-mid-text', 'color-warning-mid', AA_NORMAL],
   // Tinted boxes: status text on its own *-bg surface
