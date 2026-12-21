@@ -24,7 +24,12 @@ import { defineConfig, devices } from '@playwright/test';
  * also a regression spec and is included here via testMatch (8 stateless API
  * calls + 1 login).
  */
-const BASE = process.env.FABT_BASE_URL ?? process.env.BASE_URL ?? 'https://findabed.org';
+// No default: a run with no address used to go to production without saying so (2026-12-20, a local
+// check of a new smoke step ran against findabed.org). Name the target every time.
+const BASE = process.env.FABT_BASE_URL ?? process.env.BASE_URL;
+if (!BASE) {
+  throw new Error('Set FABT_BASE_URL (for example https://findabed.org after a deploy, or http://localhost:8081 locally). The smoke suite has no default target.');
+}
 
 export default defineConfig({
   testDir: '..',
