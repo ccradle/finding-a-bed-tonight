@@ -289,4 +289,29 @@ test.describe('Post-deploy smoke tests', () => {
     await expect(page.locator('[data-testid="chat-msg-bot"][data-reply="location"]')).toBeVisible();
     expect(searches).toBe(0);
   });
+  test('18. Brand refresh assets are served, the mark is in the header, and the count endpoint carries critical counts (v0.67.0, #304, #307)', async ({ outreachPage: page }) => {
+    // Icons the manifest and the page name. Before v0.67.0 the two manifest icons answered 404.
+    for (const [path, type] of [
+      ['/favicon.svg', 'image/svg+xml'], ['/icon-192.png', 'image/png'], ['/icon-512.png', 'image/png'],
+      ['/icon-maskable-512.png', 'image/png'], ['/apple-touch-icon.png', 'image/png'], ['/brand-tokens.css', 'text/css'],
+    ] as const) {
+      const res = await page.request.get(`${BASE}${path}`);
+      expect(res.status(), `${path} returned ${res.status()}`).toBe(200);
+      expect(res.headers()['content-type'] ?? '', `${path} content type`).toContain(type);
+    }
+    const manifest = await (await page.request.get(`${BASE}/manifest.webmanifest`)).json() as { icons: { src: string }[] };
+    expect(manifest.icons.map((i) => i.src).sort()).toEqual(['/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']);
+
+    const counted = page.waitForResponse((r) => r.url().endsWith('/api/v1/notifications/count') && r.request().method() === 'GET');
+    await page.goto(`${BASE}/outreach`);
+    const count = await (await counted).json() as Record<string, unknown>;
+    expect(typeof count.unread).toBe('number');
+    expect(typeof count.critical, 'backend older than v0.67.0?').toBe('number');
+    expect(typeof count.criticalEscalations).toBe('number');
+
+    await expect(page.locator('header').getByTestId('brand-mark')).toBeVisible();
+    await expect(page.locator('header')).toBeInViewport();
+    // Read-only: the strip is looked at, not dismissed (dismissal is per browser anyway).
+    await expect(page.getByTestId('whats-new-entry-chat-plain-questions')).toBeVisible();
+  });
 });
