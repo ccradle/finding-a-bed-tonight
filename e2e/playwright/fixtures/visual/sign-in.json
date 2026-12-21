@@ -1,0 +1,19 @@
+{
+ "fixedTime": "2026-12-21T17:32:34.770Z",
+ "responses": {
+  "GET /api/v1/public/contact-info": {
+   "status": 200,
+   "body": {
+    "platform": {
+     "email": "dev-contact@example.test"
+    }
+   }
+  },
+  "GET /api/v1/version": {
+   "status": 200,
+   "body": {
+    "version": "0.66"
+   }
+  }
+ }
+}

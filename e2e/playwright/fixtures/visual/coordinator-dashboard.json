@@ -1,0 +1,474 @@
+{
+ "fixedTime": "2026-12-21T17:32:46.146Z",
+ "responses": {
+  "GET /api/v1/surge-events": {
+   "status": 200,
+   "body": [
+    {
+     "id": "48272d27-6e9e-4eda-b458-e04c8b85f48c",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-21T00:05:01.035663Z",
+     "deactivatedAt": "2026-12-21T00:05:07.933787Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-21T00:05:01.035663Z"
+    },
+    {
+     "id": "93df1ab4-8062-46c2-b1ad-9c1e42beb5c7",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-21T00:04:52.538249Z",
+     "deactivatedAt": "2026-12-21T00:05:00.611617Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-21T00:04:52.538249Z"
+    },
+    {
+     "id": "4651583c-e1a5-482c-b70b-9b96f335a34f",
+     "status": "DEACTIVATED",
+     "reason": "WCAG scan — surge contrast check",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-20T23:53:54.741696Z",
+     "deactivatedAt": "2026-12-20T23:53:58.417140Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-20T23:53:54.741696Z"
+    },
+    {
+     "id": "874ac809-8a62-4ddf-b6c6-b290e2bc4752",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-20T22:44:07.282004Z",
+     "deactivatedAt": "2026-12-20T22:44:14.330609Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-20T22:44:07.282004Z"
+    },
+    {
+     "id": "2587001f-ffba-4da9-aaef-bf20355a9f9e",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-20T22:43:58.465896Z",
+     "deactivatedAt": "2026-12-20T22:44:06.877255Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-20T22:43:58.465896Z"
+    },
+    {
+     "id": "878aecf2-35a5-49fa-a8fa-9f7d72c33135",
+     "status": "DEACTIVATED",
+     "reason": "WCAG scan — surge contrast check",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-20T22:29:23.207627Z",
+     "deactivatedAt": "2026-12-20T22:29:26.931285Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-20T22:29:23.207627Z"
+    },
+    {
+     "id": "75d86d5b-35e7-47ac-b6d2-b1f4c8c7df8f",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-15T12:59:38.951081Z",
+     "deactivatedAt": "2026-12-15T12:59:46.616647Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-15T12:59:38.951081Z"
+    },
+    {
+     "id": "62e920ec-c57b-4196-96d9-5f1e01324247",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-15T12:59:29.356156Z",
+     "deactivatedAt": "2026-12-15T12:59:38.169642Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-15T12:59:29.356156Z"
+    },
+    {
+     "id": "3a364e20-4fad-414e-b8a3-4328cd2a8771",
+     "status": "DEACTIVATED",
+     "reason": "WCAG scan — surge contrast check",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-15T12:46:14.916953Z",
+     "deactivatedAt": "2026-12-15T12:46:19.292929Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-15T12:46:14.916953Z"
+    },
+    {
+     "id": "a82d441a-fb22-47d4-ba1f-087b4166038e",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-14T20:16:28.788921Z",
+     "deactivatedAt": "2026-12-14T20:16:35.924704Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-14T20:16:28.788921Z"
+    },
+    {
+     "id": "25e5d5dc-1f18-4282-a6e8-403cf91cecda",
+     "status": "DEACTIVATED",
+     "reason": "White Flag — overflow test",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-14T20:16:20.106469Z",
+     "deactivatedAt": "2026-12-14T20:16:28.110011Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-14T20:16:20.106469Z"
+    },
+    {
+     "id": "f0a09dc8-6eec-4522-b739-2ced2df2a42c",
+     "status": "DEACTIVATED",
+     "reason": "WCAG scan — surge contrast check",
+     "activatedBy": "b0000000-0000-0000-0000-000000000001",
+     "activatedAt": "2026-12-14T20:05:51.684672Z",
+     "deactivatedAt": "2026-12-14T20:05:55.868204Z",
+     "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+     "createdAt": "2026-12-14T20:05:51.684672Z"
+    }
+   ]
+  },
+  "GET /api/v1/notifications/count": {
+   "status": 200,
+   "body": {
+    "unread": 91
+   }
+  },
+  "GET /api/v1/dv-referrals/pending/count": {
+   "status": 200,
+   "body": {
+    "count": 0,
+    "firstPending": null
+   }
+  },
+  "GET /api/v1/notifications?unread=true&page=0&size=20": {
+   "status": 200,
+   "body": {
+    "page": 0,
+    "items": [],
+    "size": 20,
+    "hasMore": true
+   }
+  },
+  "GET /api/v1/version": {
+   "status": 200,
+   "body": {
+    "version": "0.66"
+   }
+  },
+  "GET /api/v1/public/contact-info": {
+   "status": 200,
+   "body": {
+    "platform": {
+     "email": "dev-contact@example.test"
+    },
+    "tenant": {
+     "slug": "dev-coc",
+     "dvPolicyEnabled": true
+    }
+   }
+  },
+  "GET /api/v1/shelters": {
+   "status": 200,
+   "body": [
+    {
+     "shelter": {
+      "id": "43c0dfb9-6f1f-4529-bb66-eb2213b6bdac",
+      "name": "CMD(calc)",
+      "addressStreet": "123 Main St",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27601",
+      "phone": "919-555-0100",
+      "dvShelter": false,
+      "active": true,
+      "createdAt": "2026-12-14T20:10:08.966234Z",
+      "updatedAt": "2026-12-20T23:59:52.687075Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "populationTypesServed": 0,
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "d0000000-0000-0000-0000-000000000002",
+      "name": "Capital Boulevard Family Center",
+      "addressStreet": "1420 Capital Blvd",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27603",
+      "phone": "919-555-0102",
+      "latitude": 35.7942,
+      "longitude": -78.6295,
+      "dvShelter": false,
+      "active": true,
+      "createdAt": "2026-12-14T20:05:23.771424Z",
+      "updatedAt": "2026-12-14T20:05:23.771424Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 3,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-21T17:30:00.832364Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "d0000000-0000-0000-0000-000000000001",
+      "name": "Crabtree Valley Family Haven",
+      "addressStreet": "4325 Glenwood Ave",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27612",
+      "phone": "919-555-0101",
+      "latitude": 35.8401,
+      "longitude": -78.6807,
+      "dvShelter": false,
+      "active": true,
+      "createdAt": "2026-12-14T20:05:23.771424Z",
+      "updatedAt": "2026-12-14T20:05:23.771424Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 6,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-21T17:25:12.299845Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "d0000000-0000-0000-0000-000000000006",
+      "name": "Downtown Warming Station",
+      "addressStreet": "128 E Davie St",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27601",
+      "phone": "919-555-0106",
+      "latitude": 35.7769,
+      "longitude": -78.6371,
+      "dvShelter": false,
+      "active": true,
+      "createdAt": "2026-12-14T20:05:23.771424Z",
+      "updatedAt": "2026-12-14T20:05:23.771424Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 18,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-21T17:30:00.861960Z",
+      "dataAgeSeconds": 63206,
+      "dataFreshness": "STALE"
+     }
+    },
+    {
+     "shelter": {
+      "id": "d0000000-0000-0000-0000-000000000010",
+      "name": "Helping Hand Recovery Center",
+      "addressStreet": "615 Chapanoke Rd",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27603",
+      "phone": "919-555-0110",
+      "latitude": 35.7504,
+      "longitude": -78.6566,
+      "dvShelter": false,
+      "active": true,
+      "createdAt": "2026-12-14T20:05:23.771424Z",
+      "updatedAt": "2026-12-14T20:05:23.771424Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 2,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-21T17:30:00.888640Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "ab02917c-a10d-4a31-af14-0c3f10580d21",
+      "name": "Hope Harbor Emergency Shelter",
+      "addressStreet": "400 E Davie St",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27601",
+      "phone": "919-555-0140",
+      "latitude": 35.7762,
+      "longitude": -78.6382,
+      "dvShelter": false,
+      "active": true,
+      "createdAt": "2026-12-14T20:09:54.629379Z",
+      "updatedAt": "2026-12-20T23:59:38.607725Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "populationTypesServed": 0,
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "d0000000-0000-0000-0000-000000000003",
+      "name": "New Beginnings Family Shelter",
+      "addressStreet": "3000 Poole Rd",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27610",
+      "phone": "919-555-0103",
+      "latitude": 35.7717,
+      "longitude": -78.5857,
+      "dvShelter": false,
+      "active": true,
+      "createdAt": "2026-12-14T20:05:23.771424Z",
+      "updatedAt": "2026-12-14T20:05:23.771424Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 13,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-21T17:25:12.237790Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "d0000000-0000-0000-0000-000000000004",
+      "name": "Oak City Community Shelter",
+      "addressStreet": "314 E Hargett St",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27601",
+      "phone": "919-555-0104",
+      "latitude": 35.7796,
+      "longitude": -78.6382,
+      "dvShelter": false,
+      "active": true,
+      "createdAt": "2026-12-14T20:05:23.771424Z",
+      "updatedAt": "2026-12-14T20:05:23.771424Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 8,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-21T16:55:12.658847Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "f87fcb94-2dcf-4338-8362-05e1aa5fd17c",
+      "name": "PW Deact Test 1797279518307",
+      "addressStreet": "100 Playwright Ave",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27601",
+      "phone": "919-555-0999",
+      "dvShelter": false,
+      "active": false,
+      "deactivatedAt": "2026-12-14T20:18:39.651575Z",
+      "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+      "deactivationReason": "TEMPORARY_CLOSURE",
+      "createdAt": "2026-12-14T20:18:38.317557Z",
+      "updatedAt": "2026-12-14T20:18:38.317557Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 10,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-14T20:18:38.338930Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "8d87ccda-1edb-44fc-a4e0-423f59cefcb9",
+      "name": "PW Deact Test 1797279524309",
+      "addressStreet": "100 Playwright Ave",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27601",
+      "phone": "919-555-0999",
+      "dvShelter": false,
+      "active": false,
+      "deactivatedAt": "2026-12-14T20:23:28.676238Z",
+      "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+      "deactivationReason": "TEMPORARY_CLOSURE",
+      "createdAt": "2026-12-14T20:18:44.314802Z",
+      "updatedAt": "2026-12-14T20:18:44.314802Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 10,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-14T20:18:44.329578Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "77ecdfc0-4cca-4540-999d-81dd9cd3defe",
+      "name": "PW Deact Test 1797279533964",
+      "addressStreet": "100 Playwright Ave",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27601",
+      "phone": "919-555-0999",
+      "dvShelter": false,
+      "active": false,
+      "deactivatedAt": "2026-12-14T20:18:54.017734Z",
+      "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+      "deactivationReason": "CODE_VIOLATION",
+      "createdAt": "2026-12-14T20:18:53.974616Z",
+      "updatedAt": "2026-12-14T20:18:53.974616Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 10,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-14T20:18:53.969023Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    },
+    {
+     "shelter": {
+      "id": "9d8c5d70-8d7e-473e-bade-1de51732114c",
+      "name": "PW Deact Test 1797279537138",
+      "addressStreet": "100 Playwright Ave",
+      "addressCity": "Raleigh",
+      "addressState": "NC",
+      "addressZip": "27601",
+      "phone": "919-555-0999",
+      "dvShelter": false,
+      "active": false,
+      "deactivatedAt": "2026-12-14T20:18:57.159699Z",
+      "deactivatedBy": "b0000000-0000-0000-0000-000000000001",
+      "deactivationReason": "TEMPORARY_CLOSURE",
+      "createdAt": "2026-12-14T20:18:57.144594Z",
+      "updatedAt": "2026-12-14T20:18:57.144594Z",
+      "shelterType": "EMERGENCY",
+      "requiresVerificationCall": false
+     },
+     "availabilitySummary": {
+      "totalBedsAvailable": 10,
+      "populationTypesServed": 1,
+      "lastUpdated": "2026-12-14T20:18:57.152166Z",
+      "dataFreshness": "UNKNOWN"
+     }
+    }
+   ]
+  }
+ }
+}
