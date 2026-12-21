@@ -92,7 +92,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
   const intlRef = useRef(intl);
   useEffect(() => { intlRef.current = intl; }, [intl]);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
-  const { notifications, unreadCount, markRead, markAllRead, dismiss, loadMore, hasMore, loadingMore, connected } = useNotifications();
+  const { notifications, unreadCount, criticalSummary, markRead, markAllRead, dismiss, loadMore, hasMore, loadingMore, connected } = useNotifications();
   const [queueSize, setQueueSize] = useState(0);
   const [appVersion, setAppVersion] = useState<string | null>(null);
   // issue-reporting-feedback §3.7 — kebab Help DV-policy gate. Routes to
@@ -286,7 +286,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
       </div>
 
       <OfflineBanner />
-      <CriticalNotificationBanner notifications={notifications} />
+      <CriticalNotificationBanner notifications={notifications} summary={criticalSummary} />
       {replayMessage && (
         <div
           data-testid="offline-replay-summary"

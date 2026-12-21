@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The red critical banner now counts every unread critical notification and keeps its "Review pending escalations" link. It used to work from the newest 20 notifications only, so a user with more than 20 newer critical alerts of another kind saw a count capped at 20 and no escalation link. `GET /api/v1/notifications/count` now also returns `critical`, `criticalEscalations` and `oldestEscalationReferralId` (#307).
 - The header no longer scrolls off screen when a page loads. Since March 2026 the app moved keyboard focus to the main area on every page load and navigation, and the browser scrolled the page with it, hiding the menu, notifications, chat and sign-out until the user scrolled up. Focus still moves; the page stays where it is.
 
 ## [v0.66.0] — 2026-12-21 — Chat understands plain questions

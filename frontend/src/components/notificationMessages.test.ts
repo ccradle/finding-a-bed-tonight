@@ -6,6 +6,7 @@ import {
   getNotificationMessageValues,
   getNavigationPath,
   pickOldestEscalationReferralId,
+  criticalBannerState,
 } from './notificationMessages';
 import type { Notification } from '../hooks/useNotifications';
 
@@ -453,5 +454,39 @@ describe('getNotificationMessageValues — K-1: SHELTER_DEACTIVATED reason local
     // Surfaces as the i18n id — operators grep logs for 'shelter.reason.*'
     // to find untranslated enum values rather than seeing a silent empty.
     expect(values.localizedReason).toBe('shelter.reason.BRAND_NEW_REASON_NOT_IN_CATALOG');
+  });
+});
+
+describe('criticalBannerState — banner counts do not depend on paging (#307)', () => {
+  const critical = (id: string, type: string, extra: Record<string, unknown> = {}): Notification => ({
+    id, eventType: type, data: { type, severity: 'CRITICAL', ...extra }, timestamp: Number(id.replace(/\D/g, '')) || 1, read: false, acted: false,
+  });
+  // the defect's shape: a first page of 20 deactivations, and the escalations beyond it
+  const firstPage = Array.from({ length: 20 }, (_, i) => critical(`d${i + 100}`, 'SHELTER_DEACTIVATED'));
+  const server = { critical: 86, criticalEscalations: 32, oldestEscalationReferralId: 'ref-server-oldest' };
+
+  it('without server counts, a page of 20 other criticals shows 20 and no escalation (the bug)', () => {
+    expect(criticalBannerState(firstPage)).toEqual({ criticalCount: 20, escalationCount: 0, oldestEscalationReferralId: null });
+  });
+
+  it('with server counts, the same page shows the real numbers and the escalation referral', () => {
+    expect(criticalBannerState(firstPage, server)).toEqual({ criticalCount: 86, escalationCount: 32, oldestEscalationReferralId: 'ref-server-oldest' });
+  });
+
+  it('a critical that just arrived on the stream counts before the server is asked again', () => {
+    const loaded = [critical('e5', 'escalation.2h', { referralId: 'ref-live' })];
+    expect(criticalBannerState(loaded, { critical: 0, criticalEscalations: 0, oldestEscalationReferralId: null }))
+      .toEqual({ criticalCount: 1, escalationCount: 1, oldestEscalationReferralId: 'ref-live' });
+  });
+
+  it("the server's referral wins over the loaded list's, because only the server sees the oldest", () => {
+    const loaded = [critical('e9', 'escalation.2h', { referralId: 'ref-loaded' })];
+    expect(criticalBannerState(loaded, server).oldestEscalationReferralId).toBe('ref-server-oldest');
+  });
+
+  it('read and non-critical rows are not counted; nothing unread means no banner', () => {
+    const read = { ...critical('e1', 'escalation.2h'), read: true };
+    const info: Notification = { id: 'i1', eventType: 'x', data: { type: 'x', severity: 'INFO' }, timestamp: 1, read: false, acted: false };
+    expect(criticalBannerState([read, info], { critical: 0, criticalEscalations: 0, oldestEscalationReferralId: null }).criticalCount).toBe(0);
   });
 });
