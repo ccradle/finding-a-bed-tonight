@@ -8,6 +8,7 @@
 import { api, ApiError } from '../../services/api';
 import type { IntentName } from '../parser/intents';
 import { knownDv } from '../dialogue/context';
+import { applyCount, problemIn, resultOf } from '../dialogue/counts';
 import type { Context, Event, HoldOption, ShelterOption, Slots, Snapshot } from '../dialogue/types';
 
 // ---- wire shapes (mirrors of the page-level interfaces; nullable where the API is) ----
@@ -31,6 +32,7 @@ export interface ReferralToken { id: string; shelterId: string; shelterName?: st
 
 type Executed = Extract<Event, { type: 'executed' }>;
 type Failed = Extract<Event, { type: 'failed' }>;
+type Recount = Extract<Event, { type: 'counts' }>;
 
 /** Well above the number of shelters in a CoC today, so "show all" shows all (the server default is 20). */
 const SEARCH_LIMIT = 100;
@@ -68,10 +70,15 @@ const toHold = (r: Reservation): HoldOption => ({ id: r.id, shelterId: r.shelter
 export function searchBody(slots: Slots): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   if (slots.population) body.populationType = slots.population;
+  if (slots.population && slots.alsoPopulations?.length) body.alsoPopulationTypes = slots.alsoPopulations;
   const constraints: Record<string, boolean> = {};
   for (const f of slots.features ?? []) {
     if (f === 'petsAllowed' || f === 'wheelchairAccessible') constraints[f] = true;
     if (f === 'acceptsFelonies') body.acceptsFelonies = true;
+    // false = "cannot meet this requirement": shelters that require it are left out
+    if (f === 'idNotRequired') constraints.idRequired = false;
+    if (f === 'sobrietyNotRequired') constraints.sobrietyRequired = false;
+    if (f === 'referralNotRequired') constraints.referralRequired = false;
   }
   if (Object.keys(constraints).length) body.constraints = constraints;
   if (slots.shelterTypes?.length) body.shelterTypes = slots.shelterTypes;
@@ -96,16 +103,13 @@ export async function fetchSnapshots(shelterId: string): Promise<Record<string, 
   const detail = await api.get<ShelterDetail>(`/api/v1/shelters/${shelterId}`);
   const out: Record<string, Snapshot> = {};
   for (const a of detail.availability ?? []) {
-    out[a.populationType] = { populationType: a.populationType, bedsTotal: a.bedsTotal, bedsOccupied: a.bedsOccupied, bedsOnHold: a.bedsOnHold, overflowBeds: a.overflowBeds };
+    out[a.populationType] = { populationType: a.populationType, bedsTotal: a.bedsTotal, bedsOccupied: a.bedsOccupied, bedsOnHold: a.bedsOnHold, overflowBeds: a.overflowBeds, ...(typeof a.acceptingNewGuests === 'boolean' ? { acceptingNewGuests: a.acceptingNewGuests } : {}) };
   }
   return out;
 }
 
 /** Absolute occupied figure for one change, clamped to [0, bedsTotal]. */
-export function applyCount(snap: Snapshot, change: Slots['counts'] extends Array<infer C> | undefined ? C : never): number {
-  const target = 'delta' in change ? snap.bedsOccupied + change.delta : change.occupied;
-  return Math.max(0, Math.min(snap.bedsTotal, target));
-}
+export { applyCount };
 
 function fail(err: unknown): Failed {
   if (err instanceof ApiError) {
@@ -115,7 +119,7 @@ function fail(err: unknown): Failed {
   return { type: 'failed' };
 }
 
-export async function runAction(intent: IntentName, slots: Slots, ctx: Context): Promise<Executed | Failed> {
+export async function runAction(intent: IntentName, slots: Slots, ctx: Context): Promise<Executed | Failed | Recount> {
   try {
     switch (intent) {
       case 'search_beds': {
@@ -157,13 +161,22 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
       case 'update_counts': {
         const shelterId = slots.shelterId!;
         const snapshots = await fetchSnapshots(shelterId); // fresh read: never PATCH from a stale card
+        // D14: if the counts moved since the card, the result differs from what was confirmed. Nothing is
+        // sent; the dialogue shows a new card from this read.
+        const fresh = resultOf(slots.counts ?? [], snapshots);
+        if (!fresh) return { type: 'failed', status: 422 };
+        // held beds are part of the card too: a hold placed or released since then makes the card stale
+        const moved = slots.expected && Object.entries(fresh).some(([unit, r]) => slots.expected![unit]?.occupied !== r.occupied || slots.expected![unit]?.held !== r.held);
+        const cannot = problemIn(slots.counts ?? [], snapshots) !== null;
+        if (moved || cannot) return { type: 'counts', shelterId, snapshots, moved: true };
         const applied: Array<{ unit: string; occupied: number }> = [];
         for (const change of slots.counts ?? []) {
           const snap = snapshots[change.unit];
           if (!snap) return { type: 'failed', status: 422 };
           const bedsOccupied = applyCount(snap, change);
+          // "accepting new guests" goes back as it was read; chat does not change it
           await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
-            populationType: change.unit, bedsTotal: snap.bedsTotal, bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: true, overflowBeds: snap.overflowBeds,
+            populationType: change.unit, bedsTotal: snap.bedsTotal, bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: snap.acceptingNewGuests ?? true, overflowBeds: snap.overflowBeds,
           });
           applied.push({ unit: change.unit, occupied: bedsOccupied });
           snapshots[change.unit] = { ...snap, bedsOccupied };

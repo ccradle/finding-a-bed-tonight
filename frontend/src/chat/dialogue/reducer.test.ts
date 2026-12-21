@@ -63,7 +63,9 @@ describe('search executes immediately; state-changing intents confirm (3.4)', ()
     const r1 = run(ctx, [say('3 families checked in'), { type: 'counts', shelterId: 'c1', snapshots }]);
     expect(r1.state.phase.kind).toBe('confirming');
     expect(r1.effects.some((e) => e.type === 'execute')).toBe(false);
-    expect(last(r1.state).card?.lines.map((l) => l.key)).toEqual(['chat.recap.updateAt', 'chat.recap.arrived']);
+    // the last line says where the group ends: occupied, held and open (chat-natural-questions D14)
+    expect(last(r1.state).card?.lines.map((l) => l.key)).toEqual(['chat.recap.updateAt', 'chat.recap.arrived', 'chat.recap.countsNow']);
+    expect(last(r1.state).card?.lines[2].values).toEqual({ population: 'FAMILY_WITH_CHILDREN', occupied: 13, held: 2, open: 5 });
     expect(last(r1.state).card?.lines[1].values).toMatchObject({ n: 3, occupied: 13 });
     const confirm = last(r1.state).chips!.find((c) => c.kind === 'confirm')!;
     const r2 = reduce(r1.state, { type: 'chip', chip: confirm }, deps);
@@ -185,12 +187,14 @@ describe('disambiguation instead of guessing (3.7)', () => {
 
 describe('misses: suggestions, then the form is offered after two (3.8, D9)', () => {
   it('a near miss offers the nearest intents and Open in form; the utterance only reaches the metric as a counter', () => {
-    const { state, effects } = run({}, [say('anything for a vet tonight')]);
+    // "anything for a vet tonight" was the near miss here until the question matcher understood it (chat-natural-questions D4).
+    // A sentence about beds that is not a search stays a miss, with the search offered as a button.
+    const { state, effects } = run({}, [say('which beds are broken')]);
     expect(key(state)).toBe('chat.miss.suggest');
     expect(chipIntents(last(state).chips)).toContain('search_beds');
     expect(last(state).chips!.some((c) => c.kind === 'openForm')).toBe(true);
     expect(effects).toContainEqual({ type: 'metric', intent: 'none', outcome: 'miss' });
-    expect(JSON.stringify(effects)).not.toContain('vet tonight');
+    expect(JSON.stringify(effects)).not.toContain('broken');
   });
   it('two consecutive misses offer the form without opening it, and without the typed text', () => {
     const { state, effects } = run({}, [say('zxq blorp'), say('wibble wobble')]);

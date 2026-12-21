@@ -34,7 +34,8 @@ class ChatMetricsTest {
                 assertThat(scrape).contains("fabt_chat_turns_total{intent=\"" + intent + "\",outcome=\"" + outcome + "\"} 0.0");
             }
         }
-        assertThat(ChatMetrics.INTENTS.size() * ChatMetrics.OUTCOMES.size()).isEqualTo(33);
+        assertThat(ChatMetrics.INTENTS.size() * ChatMetrics.OUTCOMES.size()).isEqualTo(44);
+        assertThat(ChatMetrics.OUTCOMES).containsExactlyInAnyOrder("matched", "partial", "miss", "fallback");
     }
 
     @Test

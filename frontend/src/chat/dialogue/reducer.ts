@@ -4,13 +4,22 @@
  * form, report a metric). No network, no DOM, no i18n lookups here.
  */
 import { INTENTS, intentsForUser, type IntentName } from '../parser/intents';
+import { isDangerSignal, isLocationQuestion } from '../understand/safety';
+import { findTopic } from '../understand/topics';
+import { readHoldQuestion, type HoldQuestion } from '../understand/holds';
+import { readChange, readPosition, type Position } from '../understand/followup';
+import { listOf } from './lists';
+import { ownShelter, readCountReport, type CountReport } from '../understand/counts';
+import { openLimit, problemIn, resultOf } from './counts';
+import type { CountChange } from '../parser/intents';
+import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
 import { fold, levenshtein } from '../parser/text';
 import { resolvePeriod } from '../parser/recognizers';
 import { nearestIntents } from './suggest';
 import { knownDv, mergeContext, rememberDv } from './context';
-import type { Chip, Context, DialogueState, Effect, Event, Message, Phase, RecapCard, SlotName, Slots, Text } from './types';
+import type { Chip, Context, DialogueState, Effect, Event, Message, Note, Phase, RecapCard, SlotName, Slots, Text } from './types';
 
 export interface Deps { grammar: Grammar }
 
@@ -62,7 +71,7 @@ function slotChips(intent: IntentName, slot: SlotName, ctx: Context, slots: Slot
     case 'reservation':
       return ctx.myHolds.map((h) => ({ kind: 'slot', slot, value: h.id, text: t('chat.chip.hold', { shelter: h.shelterName, population: '' }), secondary: POPULATION_LABEL_KEYS[h.populationType] }));
     case 'period':
-      return (['tonight', 'last7', 'last30', 'thisMonth', 'lastMonth'] as const).map((k) => ({ kind: 'slot', slot, value: k, text: t(`chat.period.${k}`) }));
+      return (['tonight', 'yesterday', 'last7', 'last30', 'thisMonth', 'lastMonth'] as const).map((k) => ({ kind: 'slot', slot, value: k, text: t(`chat.period.${k}`) }));
     case 'counts':
       return []; // free text only: "3 families arrived"; the question explains the form
     default: {
@@ -115,7 +124,8 @@ function missingSlot(intent: IntentName, slots: Slots, ctx: Context): SlotName |
     if (req === 'shelter' && !slots.shelterId) return 'shelter';
     if (req === 'population' && !slots.population) return 'population';
     if (req === 'reservation' && !slots.reservationId) return 'reservation';
-    if (req === 'counts' && !(slots.counts && slots.counts.length)) return 'counts';
+    // a report without a group becomes counts once the shelter's counts are loaded (D14)
+    if (req === 'counts' && !(slots.counts && slots.counts.length) && !slots.report) return 'counts';
   }
   void ctx;
   return null;
@@ -133,15 +143,16 @@ function recap(intent: IntentName, slots: Slots, ctx: Context): RecapCard {
     lines.push(t('chat.recap.release', { shelter: h?.shelterName ?? shelter }));
   } else if (intent === 'update_counts') {
     lines.push(t('chat.recap.updateAt', { shelter }));
-    // same arithmetic as the action: changes add up, and stay between 0 and the shelter's beds
-    const now: Record<string, number> = {};
-    for (const c of slots.counts ?? []) {
-      const snap = ctx.snapshots[c.unit];
-      const target = 'delta' in c ? (now[c.unit] ?? snap.bedsOccupied) + c.delta : c.occupied;
-      now[c.unit] = Math.max(0, Math.min(snap.bedsTotal, target));
-      if ('delta' in c) lines.push(t(c.delta >= 0 ? 'chat.recap.arrived' : 'chat.recap.left', { n: Math.abs(c.delta), population: c.unit, occupied: now[c.unit] }));
-      else lines.push(t('chat.recap.occupied', { n: now[c.unit], population: c.unit }));
-    }
+    // same arithmetic as the action (dialogue/counts.ts): changes add up, and stay between 0 and the shelter's beds
+    const counts = slots.counts ?? [];
+    counts.forEach((c, i) => {
+      const occupied = resultOf(counts.slice(0, i + 1), ctx.snapshots)?.[c.unit]?.occupied ?? 0;
+      if ('delta' in c) lines.push(t(c.delta >= 0 ? 'chat.recap.arrived' : 'chat.recap.left', { n: Math.abs(c.delta), population: c.unit, occupied }));
+      else if ('open' in c) lines.push(t(c.open === 0 ? 'chat.recap.full' : 'chat.recap.openBeds', { n: c.open, population: c.unit, occupied }));
+      else lines.push(t('chat.recap.occupied', { n: occupied, population: c.unit }));
+    });
+    // where each group ends: occupied, held and open, so an open-bed report can be checked on the card (D14)
+    for (const [unit, r] of Object.entries(resultOf(counts, ctx.snapshots) ?? {})) lines.push(t('chat.recap.countsNow', { population: unit, occupied: r.occupied, held: r.held, open: r.open }));
   }
   return { intent, lines };
 }
@@ -164,8 +175,8 @@ function helpItems(ctx: Context) {
   return intentsForUser(ctx.roles, ctx.dvAccess).map((intent) => ({ intent, example: t(`chat.example.${intent}`) }));
 }
 
-function askConfirm(state: DialogueState, intent: IntentName, slots: Slots): DialogueState {
-  return push(setPhase(state, { kind: 'confirming', intent, slots }), { from: 'bot', text: t('chat.confirm.question'), card: recap(intent, slots, state.ctx), chips: [confirmChip, cancelChip], openInForm: openFormUrl(intent, slots) });
+function askConfirm(state: DialogueState, intent: IntentName, slots: Slots, text: Text = t('chat.confirm.question')): DialogueState {
+  return push(setPhase(state, { kind: 'confirming', intent, slots }), { from: 'bot', text, card: recap(intent, slots, state.ctx), chips: [confirmChip, cancelChip], openInForm: openFormUrl(intent, slots) });
 }
 
 /** After a search that found nothing: the same search with one filter dropped. */
@@ -180,6 +191,240 @@ const HELLO = /^(hi|hello|hey|hi there|hello there|hey there|good (morning|after
 const THANKS = /^(thanks|thank you|thx|ty|(thanks|thank you) (so|very) much|gracias|(muchas|mil) gracias)$/;
 
 /** Reply briefly and keep whatever was open: the question with its chips, or the recap with Confirm. */
+/** Chips of the safety and location replies. Fixed: they do not depend on role, access or what was named. */
+const fixedChips = (): Chip[] => [{ kind: 'intent', intent: 'search_beds', text: t('chat.intent.search_beds') }, { kind: 'openForm', url: '/outreach', text: t('chat.chip.openSearch') }];
+/** Safety and location replies count as help: no counter shows how often they occur (D8). */
+const helpMetric: Effect = { type: 'metric', intent: 'help', outcome: 'matched' };
+
+/**
+ * A danger signal (D3). One reply for everyone; nothing is searched, and anything waiting for
+ * Confirm is dropped, so no action follows a disclosure unless the user starts one.
+ */
+function safetyReply(state: DialogueState): Step {
+  const s = push(setPhase({ ...state, missStreak: 0 }, { kind: 'idle' }), { from: 'bot', text: t('chat.safety.reply'), chips: fixedChips(), openInForm: '/outreach', reply: 'safety' });
+  return { state: s, effects: [helpMetric] };
+}
+
+/**
+ * A location question (D2). The same message and chips whatever was named: the text is never
+ * compared with results, shelter data or the user's access. An open question or Confirm card stays.
+ */
+function locationReply(state: DialogueState): Step {
+  return fixedReply(state, t('chat.location.reply'), 'location', fixedChips());
+}
+
+/**
+ * A fixed reply that changes nothing. While a question or a Confirm card is open it stays open:
+ * its card and chips are shown again under the reply, so the user can still answer or confirm.
+ */
+function fixedReply(state: DialogueState, text: Text, reply: Message['reply'], chips: Chip[]): Step {
+  const open = state.phase.kind !== 'idle' && state.phase.kind !== 'result';
+  const prev = open ? [...state.messages].reverse().find((m) => m.from === 'bot' && m.chips?.length) : undefined;
+  const s = push({ ...state, missStreak: 0 }, { from: 'bot', text, chips: prev?.chips ?? chips, card: prev?.card, openInForm: prev?.openInForm ?? '/outreach', reply });
+  return { state: s, effects: [helpMetric] };
+}
+
+/**
+ * Questions about holds (D15). Fixed texts count as help; an opened page as open_form. Chat never asks the
+ * server for a shelter's holds: the user's own list, or the page that already shows them.
+ */
+function holdQuestion(state: DialogueState, kind: HoldQuestion): Step {
+  const ctx = state.ctx;
+  if (kind === 'extend') return fixedReply(state, t('chat.holdInfo.extend'), 'info', intentChips(ctx));
+  if (kind === 'length') return fixedReply(state, t('chat.holdInfo.length'), 'info', intentChips(ctx));
+  const page = kind !== 'shelter' ? null : ctx.roles.includes('COORDINATOR') ? '/coordinator' : ctx.roles.includes('COC_ADMIN') ? '/bed-maintenance' : null;
+  if (page) {
+    const s = idleReply({ ...state, missStreak: 0 }, t(page === '/coordinator' ? 'chat.holdInfo.openDashboard' : 'chat.openingBedMaintenance'), { openInForm: page, reply: 'open' });
+    return { state: s, effects: [{ type: 'metric', intent: 'open_form', outcome: 'matched' }, { type: 'openForm', url: page }] };
+  }
+  const step = advance({ ...state, missStreak: 0 }, 'my_holds', {});
+  return { state: step.state, effects: [{ type: 'metric', intent: 'my_holds', outcome: 'matched' }, ...step.effects] };
+}
+
+/**
+ * A report that named no group, for one group (D14). A departure with an open figure is one change when
+ * the departure leads to that figure; when it does not, the coordinator is asked which is right.
+ */
+function fromReport(report: CountReport, unit: string, snap: { bedsTotal: number; bedsOccupied: number; bedsOnHold: number }):
+  { counts: CountChange[] } | { ask: { n: number; leaves: number; stated: number; left: CountChange; open: CountChange } } {
+  switch (report.kind) {
+    case 'delta': return { counts: [{ unit, delta: report.n }] };
+    case 'occupied': return { counts: [{ unit, occupied: report.n }] };
+    case 'open': return { counts: [{ unit, open: report.n }] };
+    case 'leftAndOpen': {
+      const left: CountChange = { unit, delta: -report.left };
+      const leaves = Math.max(0, snap.bedsTotal - snap.bedsOnHold - Math.max(0, snap.bedsOccupied - report.left));
+      if (leaves === report.open) return { counts: [left] };
+      return { ask: { n: report.left, leaves, stated: report.open, left, open: { unit, open: report.open } } };
+    }
+  }
+}
+
+/** The newest list in this conversation. A card that a follow-up showed again is not a list. */
+function newestList(state: DialogueState): { kind: 'search' | 'holds'; rows: unknown[] } | null {
+  for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+    const m = state.messages[i];
+    if (m.from !== 'bot' || m.list) continue;
+    const kind = listOf(m);
+    if (kind) return { kind, rows: m.results as unknown[] };
+  }
+  return null;
+}
+
+/**
+ * A position on the newest list (D13): that entry's card is shown again, with its own button. Nothing is
+ * held or released, no request is sent, and an open question or Confirm card stays. The row is the one the
+ * server already returned to this user, and the reply adds nothing to it: no name, no place.
+ */
+function followUp(state: DialogueState, pos: Position): Step {
+  const ctx = state.ctx;
+  const open = state.phase.kind !== 'idle' && state.phase.kind !== 'result';
+  const prev = open ? [...state.messages].reverse().find((m) => m.from === 'bot' && m.chips?.length) : undefined;
+  const keep = { chips: prev?.chips ?? intentChips(ctx), card: prev?.card, openInForm: prev?.openInForm ?? '/outreach', reply: 'follow' as const };
+  const list = newestList(state);
+  const next = { ...state, missStreak: 0 };
+  if (!list || list.rows.length === 0) {
+    const chips: Chip[] = prev?.chips ?? [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }, ...intentChips(ctx)];
+    return { state: push(next, { from: 'bot', text: t('chat.follow.noList'), ...keep, chips }), effects: [helpMetric] };
+  }
+  if (pos.n > list.rows.length) {
+    return { state: push(next, { from: 'bot', text: t(`chat.follow.pastEnd.${list.kind}`, { n: list.rows.length }), ...keep }), effects: [helpMetric] };
+  }
+  const s = push(next, { from: 'bot', text: t(`chat.follow.${list.kind}`, { n: pos.n }), results: [list.rows[pos.n - 1]], list: list.kind, first: pos.n, ...keep });
+  return { state: s, effects: [helpMetric] };
+}
+
+/**
+ * At a hold's Confirm card: another position, group or shelter name replaces the choice (D13). The new
+ * choice is handed to handleParsed as a new hold would be, so the list lookup and the DV rules are the
+ * same code, and the phase it leaves is the only thing Confirm can send.
+ */
+function changeChoice(state: DialogueState, phase: Extract<Phase, { kind: 'confirming' }>, raw: string, deps: Deps): Step | null {
+  const ctx = state.ctx;
+  const named = readChange(raw);
+  const text = named ?? raw;
+  const hold = (slots: Slots): Step => {
+    const step = handleParsed(setPhase(state, { kind: 'idle' }), { intent: 'place_hold', lang: ctx.locale, slots, bound: 1, textSlots: 0, mode: 'strict', template: '' });
+    const messages = step.state.messages.map((m, i, all) => (i === all.length - 1 && m.from === 'bot' ? { ...m, reply: 'change' as const } : m));
+    return { state: { ...step.state, messages }, effects: step.effects };
+  };
+  const pos = readPosition(text);
+  if (pos && !pos.ask) {
+    const target = ctx.lastResults[pos.n - 1];
+    if (!target) return followUp(state, pos);
+    // the group carries over only when the new shelter lists it; otherwise it is the only one there, or asked
+    const keeps = phase.slots.population && groupsAt(ctx, target.id).includes(phase.slots.population);
+    return hold({ ordinal: pos.n, ...(keeps ? { population: phase.slots.population } : {}) });
+  }
+  if (pos) return null;
+  if (named) {
+    const v = fold(named);
+    for (const [canonical, forms] of deps.grammar.lexicons.population.entries) {
+      // the shelter stays the one on the card, by id: its name may match another shelter in a newer list
+      if (!forms.includes(v)) continue;
+      // a group the shelter does not list would be refused by the server: say so and leave the card as it is
+      const listed = Object.keys(ctx.lastResults.find((o) => o.id === phase.slots.shelterId)?.open ?? {});
+      if (listed.length > 0 && !listed.includes(canonical)) {
+        const text = t('chat.change.groupNotHere', { shelter: phase.slots.shelterName ?? '', population: canonical });
+        return { state: push(state, { from: 'bot', text, reply: 'change' }), effects: [] };
+      }
+      return hold({ shelterId: phase.slots.shelterId, shelterName: phase.slots.shelterName, population: canonical });
+    }
+  }
+  // A shelter name replaces the choice only when the sentence is the name, or change wording is followed
+  // by the name or a part of it. A question that mentions a shelter ("is Pine Lodge full") changes nothing.
+  const want = fold(text).replace(/^(?:the|el|la) /, '');
+  const whole = ctx.lastResults.filter((o) => fold(o.name) === want);
+  const part = named && want.length >= 4 ? ctx.lastResults.filter((o) => fold(o.name).includes(want)) : [];
+  const byName = whole.length === 1 ? whole[0] : whole.length === 0 && part.length === 1 ? part[0] : null;
+  if (byName) {
+    const keeps = phase.slots.population && groupsAt(ctx, byName.id).includes(phase.slots.population);
+    return hold({ shelter: byName.name, ...(keeps ? { population: phase.slots.population } : {}) });
+  }
+  return null;
+}
+
+/** What chat cannot judge (D16). Nothing about the person is sent: the counter is the same as for help. */
+function topicReply(state: DialogueState, hit: NonNullable<ReturnType<typeof findTopic>>, search: Slots | null): Step {
+  const ctx = state.ctx;
+  if (hit.kind === 'urgent') return fixedReply(state, t('chat.urgent.reply'), 'urgent', intentChips(ctx));
+  if (hit.kind === 'stop') {
+    const anyway: Chip = { kind: 'searchAnyway', slots: search ?? {}, text: t('chat.chip.searchAnyway') };
+    return fixedReply(state, t(`chat.topic.stop.${hit.topic}`), 'topicStop', [anyway, ...intentChips(ctx)]);
+  }
+  return fixedReply(state, t(`chat.topic.${hit.topic}`), 'topic', intentChips(ctx));
+}
+
+/** Search slots for a question; what a matching template understood (shelter types, a DV group) is kept. */
+function searchSlots(q: QuestionSearch, template?: Slots): Slots {
+  const features = [...new Set([...(template?.features ?? []), ...q.features])];
+  return {
+    asked: true,
+    ...(template?.shelterTypes ? { shelterTypes: template.shelterTypes } : {}),
+    population: q.population ?? template?.population,
+    ...(q.population && q.also.length ? { alsoPopulations: q.also } : {}),
+    county: q.county ?? template?.county,
+    ...(features.length ? { features } : {}),
+    ...(q.unused.length ? { unused: q.unused } : {}),
+    ...(q.howMany ? { howMany: true } : {}),
+    ...(q.genderNote ? { genderNote: true } : {}),
+    ...(q.childAgeNote ? { childAgeNote: true } : {}),
+  };
+}
+
+/**
+ * Lines of a question search's reply (D7). Before the count: what was searched, the sentence about a topic
+ * chat holds nothing on, the user's words that were not used, and totals for "how many". After it: notes.
+ * Totals add up only the rows the server returned to this user; "at least" when it found more than it returned.
+ */
+function searchNotes(slots: Slots, results: unknown, found: number): Pick<Message, 'before' | 'after'> {
+  if (!slots.asked) return {};
+  const rows = Array.isArray(results) ? (results as Array<{ groups?: Array<{ populationType: string; open: number }> }>) : [];
+  const before: Note[] = [];
+  const populations = slots.population ? [slots.population, ...(slots.alsoPopulations ?? [])] : [];
+  const features = slots.features ?? [];
+  if (populations.length || slots.county || features.length) before.push({ kind: 'used', populations, ...(slots.county ? { county: slots.county } : {}), features });
+  if (slots.topicNote) before.push({ kind: 'text', text: t(`chat.topic.${slots.topicNote}`) });
+  if (slots.unused?.length) before.push({ kind: 'unused', words: slots.unused });
+  if (slots.howMany) {
+    const sums = new Map<string, number>();
+    for (const r of rows) for (const g of r.groups ?? []) sums.set(g.populationType, (sums.get(g.populationType) ?? 0) + g.open);
+    for (const [population, n] of sums) if (n > 0) before.push({ kind: 'total', population, n, atLeast: found > rows.length });
+  }
+  const after: Note[] = [];
+  if (rows.length && slots.genderNote) after.push({ kind: 'text', text: t('chat.reply.genderNote') });
+  if (rows.length && slots.childAgeNote) after.push({ kind: 'text', text: t('chat.reply.childAgeNote') });
+  return { ...(before.length ? { before } : {}), ...(after.length ? { after } : {}) };
+}
+
+/** A question search. `partial`: it ran and some words were not used (D8); the words themselves are never sent. */
+function questionSearch(state: DialogueState, q: QuestionSearch, template?: Slots, topicNote?: string): Step {
+  const slots: Slots = { ...searchSlots(q, template), ...(topicNote ? { topicNote } : {}) };
+  const step = advance({ ...state, missStreak: 0 }, 'search_beds', slots);
+  return { state: step.state, effects: [{ type: 'metric', intent: 'search_beds', outcome: q.unused.length ? 'partial' : 'matched' }, ...step.effects] };
+}
+
+/** Chip wording for the questions chat asks back (D5); other groups use their usual label. */
+const ASK_LABEL: Record<string, Record<string, string>> = {
+  youth: { YOUTH_UNDER_18: 'chat.question.opt.under18', YOUTH_18_24: 'chat.question.opt.youth' },
+  parent: { FAMILY_WITH_CHILDREN: 'chat.question.opt.withParent', YOUTH_UNDER_18: 'chat.question.opt.onOwn' },
+  childAge: { FAMILY_WITH_CHILDREN: 'chat.question.opt.under18', SINGLE_ADULT: 'chat.question.opt.adult' },
+  adultChild: { SINGLE_ADULT: 'chat.question.opt.together', YOUTH_18_24: 'chat.question.opt.youngAlone' },
+};
+
+/** Chat asks instead of guessing. The answer chips fill the group of the same search. */
+function questionAsk(state: DialogueState, q: Extract<Question, { kind: 'ask' }>): Step {
+  const ctx = state.ctx;
+  const slots: Slots = { ...(q.keep.county ? { county: q.keep.county } : {}), ...(q.keep.features.length ? { features: q.keep.features } : {}) };
+  const options: Chip[] = q.options
+    ? q.options.map((value): Chip => ({ kind: 'slot', slot: 'population', value, text: t(ASK_LABEL[q.about]?.[value] ?? `chat.population.${value}`) }))
+    : slotChips('search_beds', 'population', ctx, slots);
+  const s = push(setPhase({ ...state, missStreak: 0 }, { kind: 'fillingSlot', intent: 'search_beds', slots, slot: 'population' }), {
+    from: 'bot', text: t(`chat.question.${q.about}`), chips: [...options, cancelChip], openInForm: openFormUrl('search_beds', slots), reply: `ask:${q.about}`,
+  });
+  return { state: s, effects: [{ type: 'metric', intent: 'search_beds', outcome: 'matched' }] };
+}
+
 function smallTalk(state: DialogueState, text: Text): Step {
   const open = state.phase.kind !== 'idle' && state.phase.kind !== 'result';
   const prev = open ? [...state.messages].reverse().find((m) => m.from === 'bot') : undefined;
@@ -315,6 +560,12 @@ function handleMiss(state: DialogueState, raw: string): Step {
   return { state: s, effects: [{ type: 'metric', intent: 'none', outcome: 'miss' }] };
 }
 
+/** "number 2" or "the second one" as the answer to a which-one question. */
+function positionIn(raw: string): number | null {
+  const pos = readPosition(raw);
+  return pos && !pos.ask ? pos.n : null;
+}
+
 /** A slot answer typed as free text while a slot question is open. */
 function fillFromText(state: DialogueState, phase: Extract<Phase, { kind: 'fillingSlot' }>, raw: string, deps: Deps): Step | null {
   const ctx = state.ctx;
@@ -332,14 +583,14 @@ function fillFromText(state: DialogueState, phase: Extract<Phase, { kind: 'filli
     }
     case 'shelter': {
       const list = shelterList(phase.intent, ctx);
-      const n = g.recognizer.number(raw);
+      const n = g.recognizer.number(raw) ?? positionIn(raw);
       if (n !== null && list[n - 1]) return advance(state, phase.intent, { ...phase.slots, shelterId: list[n - 1].id, shelterName: list[n - 1].name });
       const r = resolveName(raw, list);
       if (r && r !== 'ambiguous') return advance(state, phase.intent, { ...phase.slots, shelterId: r.id, shelterName: r.name });
       return null;
     }
     case 'reservation': {
-      const n = g.recognizer.number(raw);
+      const n = g.recognizer.number(raw) ?? positionIn(raw);
       if (n !== null && ctx.myHolds[n - 1]) return advance(state, phase.intent, { ...phase.slots, reservationId: ctx.myHolds[n - 1].id });
       const r = resolveName(raw, ctx.myHolds.map((h) => ({ id: h.id, name: h.shelterName })));
       if (r && r !== 'ambiguous') return advance(state, phase.intent, { ...phase.slots, reservationId: r.id });
@@ -382,6 +633,7 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         case 'openForm': return { state: idleReply(state, t('chat.openingForm')), effects: [{ type: 'openForm', url: chip.url }] };
         case 'searchFirst': return advance({ ...state, missStreak: 0 }, 'search_beds', {});
         case 'search': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
+        case 'searchAnyway': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
         case 'hold': {
           const { shelter } = chip;
           // the card came from a search in this chat, so its DV flag counts too
@@ -389,6 +641,14 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
           const groups = groupsAt({ ...ctx, lastResults: [shelter] }, shelter.id);
           const step = advance(next, 'place_hold', { shelterId: shelter.id, shelterName: shelter.name, ...(groups.length > 0 ? { groups } : {}) });
           return { state: step.state, effects: [{ type: 'metric', intent: 'place_hold', outcome: 'matched' }, ...step.effects] };
+        }
+        case 'counts': {
+          // one of the two readings of a report; it still goes through the counts read and Confirm
+          const ph = state.phase;
+          if (ph.kind !== 'fillingSlot' || ph.intent !== 'update_counts') return { state, effects: [] };
+          const { report: _report, population: _population, ...rest } = ph.slots;
+          void _report; void _population;
+          return advance({ ...state, missStreak: 0 }, 'update_counts', { ...rest, counts: chip.counts });
         }
         case 'release': {
           const held = ctx.myHolds.some((h) => h.id === chip.reservationId);
@@ -438,9 +698,34 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         const v = fold(raw);
         if (/^(yes|y|ok|okay|confirm|si|s|confirmar|dale|listo)$/.test(v)) return reduce(s, { type: 'chip', chip: confirmChip }, deps);
       }
+      let candidates = parseCandidates(deps.grammar, raw, ctx.locale);
+      // Order of checks (chat-natural-questions D1): cancel, danger, location, then everything else.
+      // The safety checks read only the typed words and run before any template can answer.
+      const cancelled = candidates.find((c) => c.intent === 'cancel');
+      if (cancelled && candidates[0].bound === 0) return handleParsed(s, cancelled);
+      if (isDangerSignal(raw, ctx.dvAccess)) return safetyReply(s);
+      if (isLocationQuestion(raw)) return locationReply(s);
+      const template = candidates.find((c) => c.intent === 'search_beds')?.slots;
+      const question = (): Question => readQuestion(raw, { counties: ctx.counties, confirmOpen: s.phase.kind === 'confirming' });
+      const topic = findTopic(raw);
+      if (topic) {
+        if (topic.kind === 'plain' && !topic.only) {
+          // a bed question beside the topic ("can't climb to a top bunk, what's open"): the part that is not
+          // about the topic is read by itself, and the sentence about the topic comes before the count
+          const rest = raw.split(/[,.;:?!¿¡]|\s(?:and|but|y|pero)\s/i).filter((part) => part.trim() && !findTopic(part)).join(', ');
+          const asked = rest ? readQuestion(rest, { counties: ctx.counties, confirmOpen: s.phase.kind === 'confirming' }) : null;
+          if (asked?.kind === 'search') return questionSearch(s, asked, undefined, topic.topic);
+        }
+        // the search the sentence asked for is kept for "Search anyway", without the words about the topic
+        const asked = topic.kind === 'stop' ? question() : null;
+        return topicReply(s, topic, asked?.kind === 'search' ? searchSlots({ ...asked, unused: [] }, template) : template ?? null);
+      }
+      // Questions about holds (D15): strict patterns, checked before the templates so that
+      // "can you hold a bed for 3 hours" is answered and never starts a hold.
+      const aboutHolds = readHoldQuestion(raw);
+      if (aboutHolds) return holdQuestion(s, aboutHolds);
       if (HELLO.test(fold(raw))) return smallTalk(s, t('chat.small.hello'));
       if (THANKS.test(fold(raw))) return smallTalk(s, t('chat.small.thanks'));
-      let candidates = parseCandidates(deps.grammar, raw, ctx.locale);
       // "show all holds": every hold for those who manage them, their own for everyone else
       if (candidates.some((c) => c.intent === 'bed_maintenance') && candidates.some((c) => c.intent === 'my_holds')) {
         const drop = intentsForUser(ctx.roles, ctx.dvAccess).includes('bed_maintenance') ? 'my_holds' : 'bed_maintenance';
@@ -458,6 +743,36 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         const same = candidates.find((c) => c.intent === ph.intent);
         if (same) { s = setPhase(s, { kind: 'idle' }); return handleParsed(s, { ...same, slots: { ...ph.slots, ...same.slots } }); }
       }
+      // At a hold's Confirm card, another choice replaces the one on the card (D13).
+      if (s.phase.kind === 'confirming' && s.phase.intent === 'place_hold') {
+        const changed = changeChoice(s, s.phase, raw, deps);
+        if (changed) return changed;
+      }
+      // A coordinator report that names no group (D14): the same path as a typed count change, so the role
+      // check, the counts read and Confirm are the same code.
+      if (candidates.length === 0) {
+        // from someone who cannot update counts, only a sentence about their own shelter ("we are full") is
+        // a report; "there are 2 beds available" from a searcher goes on to the question matcher
+        const may = intentsForUser(ctx.roles, ctx.dvAccess).includes('update_counts');
+        const report = may || ownShelter(raw) ? readCountReport(raw) : null;
+        if (report) return handleParsed(s, { intent: 'update_counts', lang: ctx.locale, slots: { report } as Slots, bound: 1, textSlots: 0, mode: 'strict', template: '' });
+      }
+      // A position on the list that is on screen (D13). A template that matched ("hold number 2") comes first.
+      if (candidates.length === 0 || candidates[0].intent === 'search_beds') {
+        const pos = readPosition(raw);
+        if (pos) return followUp(s, pos);
+      }
+      // A bed question in the user's own words (D4). It runs when no template matched; when the search
+      // template matched it still decides the group, so that two phrasings never give different answers (D5).
+      if (candidates.length === 0 || (candidates[0].intent === 'search_beds' && !candidates[0].ambiguous)) {
+        const asked = question();
+        if (asked?.kind === 'ask') return questionAsk(s, asked);
+        if (asked?.kind === 'search') {
+          if (candidates.length === 0) return questionSearch(s, asked);
+          if (asked.population) return questionSearch(s, { ...asked, unused: [] }, candidates[0].slots);
+        }
+        if (asked?.kind === 'setAside' && candidates.length === 0) return fixedReply(s, t('chat.info.nothingChanged'), 'info', intentChips(ctx));
+      }
       if (candidates.length === 0) return handleMiss(s, raw);
       if (isTie(candidates[0], candidates[1])) {
         const top = candidates.filter((c) => isTie(candidates[0], c) || c === candidates[0]).slice(0, 3);
@@ -472,20 +787,63 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       const ctxNext = event.patch ? mergeContext(ctx, event.patch) : ctx;
       const nothing = event.intent === 'search_beds' && Array.isArray(event.results) && event.results.length === 0;
       const wider = nothing && state.phase.kind === 'executing' ? widerSearches(state.phase.slots) : [];
-      const s = push(setPhase({ ...state, ctx: ctxNext }, { kind: 'result', intent: event.intent }), { from: 'bot', text: event.summary, results: event.results, chips: [...wider, ...intentChips(ctxNext)], openInForm: openFormUrl(event.intent, {}) });
+      const notes = event.intent === 'search_beds' && state.phase.kind === 'executing' ? searchNotes(state.phase.slots, event.results, Number(event.summary.values?.n ?? 0)) : {};
+      const s = push(setPhase({ ...state, ctx: ctxNext }, { kind: 'result', intent: event.intent }), { from: 'bot', text: event.summary, ...notes, results: event.results, chips: [...wider, ...intentChips(ctxNext)], openInForm: openFormUrl(event.intent, {}) });
       return { state: s, effects: [] };
     }
 
     case 'counts': {
       const ph = state.phase;
-      if (ph.kind !== 'loadingCounts' || ph.slots.shelterId !== event.shelterId) return { state, effects: [] };
+      // read before the card, or read again at Confirm with a result that differs from the card (D14)
+      const moved = ph.kind === 'executing' && ph.intent === 'update_counts' && event.moved === true;
+      if ((ph.kind !== 'loadingCounts' && !moved) || !('slots' in ph) || ph.slots.shelterId !== event.shelterId) return { state, effects: [] };
       const next = { ...state, ctx: { ...ctx, snapshots: event.snapshots } };
       const url = openFormUrl(ph.intent, ph.slots);
-      const missing = (ph.slots.counts ?? []).find((c) => !event.snapshots[c.unit]);
-      if (missing) {
-        return { state: idleReply(next, t('chat.counts.notServed', { shelter: ph.slots.shelterName ?? '', population: missing.unit }), { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] };
+      const stop = (text: Text) => ({ state: idleReply(next, text, { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] });
+      const shelter = ph.slots.shelterName ?? '';
+      let slots = ph.slots;
+      if (slots.report && !slots.counts?.length) {
+        // The report named no group: use the only one the shelter lists, or ask. Never pick.
+        const units = Object.keys(event.snapshots);
+        const unit = slots.population ?? (units.length === 1 ? units[0] : undefined);
+        if (!unit) {
+          if (units.length === 0) return stop(t('chat.counts.loadFailed'));
+          const chips: Chip[] = units.map((u) => ({ kind: 'slot', slot: 'population', value: u, text: t(`chat.population.${u}`) }));
+          const s = push(setPhase(next, { kind: 'fillingSlot', intent: ph.intent, slots, slot: 'population' }), { from: 'bot', text: t('chat.ask.countGroup'), chips: [...chips, cancelChip], openInForm: url });
+          return { state: s, effects: [] };
+        }
+        const snap = event.snapshots[unit];
+        if (!snap) return stop(t('chat.counts.notServed', { shelter, population: unit }));
+        const built = fromReport(slots.report, unit, snap);
+        const { report: _report, population: _population, ...rest } = slots;
+        void _report; void _population;
+        if ('ask' in built) {
+          const chips: Chip[] = [
+            { kind: 'counts', counts: [built.ask.left], text: t('chat.counts.pickLeft', { n: built.ask.n, open: built.ask.leaves }) },
+            { kind: 'counts', counts: [built.ask.open], text: t('chat.counts.pickOpen', { n: built.ask.stated }) },
+          ];
+          const s = push(setPhase(next, { kind: 'fillingSlot', intent: ph.intent, slots: rest, slot: 'counts' }), {
+            from: 'bot', text: t('chat.counts.conflict', { n: built.ask.n, leaves: built.ask.leaves, stated: built.ask.stated }), chips: [...chips, cancelChip], openInForm: url,
+          });
+          return { state: s, effects: [] };
+        }
+        slots = { ...rest, counts: built.counts };
       }
-      return { state: askConfirm(next, ph.intent, ph.slots), effects: [] };
+      const counts = slots.counts ?? [];
+      const missing = counts.find((c) => !event.snapshots[c.unit]);
+      if (missing) return stop(t('chat.counts.notServed', { shelter, population: missing.unit }));
+      // an open figure the shelter cannot have: say so, and offer no Confirm
+      const bad = problemIn(counts, event.snapshots);
+      if (bad) return stop(t('chat.counts.impossible', { n: bad.change.open, population: bad.change.unit, total: bad.snap.bedsTotal, held: bad.snap.bedsOnHold, max: openLimit(bad.snap) }));
+      const result = resultOf(counts, event.snapshots) ?? {};
+      // an arrival or departure that cannot be applied (nobody in, or no room): no Confirm for a card that would
+      // change nothing. A stated number equal to the current one still gets its card: confirming it re-reports the count.
+      if (counts.length > 0 && counts.every((c) => 'delta' in c) && Object.entries(result).every(([unit, r]) => r.occupied === event.snapshots[unit].bedsOccupied)) {
+        const [unit, r] = Object.entries(result)[0] ?? [];
+        if (unit) return stop(t('chat.counts.same', { population: unit, occupied: r.occupied, held: r.held, open: r.open }));
+      }
+      slots = { ...slots, expected: Object.fromEntries(Object.entries(result).map(([unit, r]) => [unit, { occupied: r.occupied, held: r.held }])) };
+      return { state: askConfirm(next, ph.intent, slots, moved ? t('chat.counts.moved') : undefined), effects: [] };
     }
 
     case 'countsFailed': {

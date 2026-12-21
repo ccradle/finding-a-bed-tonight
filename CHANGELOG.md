@@ -7,6 +7,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Chat understands plain questions. Backend and frontend; no migration.
+
+### Added
+
+- **Plain questions search.** "What beds are available for men?", "are there beds for a family tonight?", "¿hay camas para mujeres?" now search, without an AI service. The reply says what was searched and names any words it could not use before the count. Questions that could mean two groups get a clarifying question.
+- **Fixed replies for safety and location.** A message that describes danger gets the emergency number and the National Domestic Violence Hotline and sends no search. A question about where a shelter is gets a reply that chat does not give addresses, directions or distance.
+- **Follow-ups and changes.** "What about number 2" re-shows that shelter. At a hold's confirmation card, "actually the second one" or "for a family instead" shows a new card; nothing is held until it is confirmed.
+- **Coordinator reports in everyday words.** "We are full", "we have 3 open beds", "someone just left". The card shows occupied, held and open; held beds are never changed; counts are read again at Confirm.
+- **Questions about holds** ("how long does a hold last", "extend my hold") get plain answers.
+- Bed search accepts `alsoPopulationTypes`; chat telemetry has a `partial` outcome, shown as "Partly understood" on the Chat coverage card.
+
+### Fixed
+
+- Chat count updates always sent "accepting new guests" as yes. They now send back what was read.
+- The conversation log could not be reached by keyboard when it held only text (WCAG 2.1.1).
+- A count with no report time showed "Unknown · Unknown".
+- The legal-language scan ignored its allowlist on a checkout with Windows line endings.
+
+### Changed
+
+- The chat's search example and input hint are a question. The chat chunk budget is 55 KB gzipped.
+
 ## [v0.65.0] — 2026-12-20 — Count ages you can trust; DV beds go through screening
 
 Backend and frontend. Two migrations (V103, V104). Everyone signs in again after the deploy.

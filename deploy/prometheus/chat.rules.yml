@@ -10,6 +10,9 @@
 # to "Open in form", nothing is down. Its purpose is to tell the operator the built-in
 # vocabulary table (design D4) is too small for how people actually talk.
 #
+# outcome="partial" (chat-natural-questions D8: a search ran and some words were not used) is
+# counted in the turns and NOT in the misses. chat.test.yml case 5 holds that.
+#
 # Unit tests: deploy/prometheus/tests/chat.test.yml (promtool), run by CI `prometheus-rules`
 # and rehearsal Step 4.5.
 

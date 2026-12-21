@@ -6,6 +6,7 @@
 import type { IntentName, Lang, CountChange } from '../parser/intents';
 import type { ParsedIntent, ParsedSlots } from '../parser/parser';
 import type { Period } from '../parser/recognizers';
+import type { CountReport } from '../understand/counts';
 
 /** A shelter the user can refer to by name or ordinal: last search results or the coordinator's shelters. */
 export interface ShelterOption {
@@ -16,7 +17,7 @@ export interface ShelterOption {
 /** One of the user's active holds. */
 export interface HoldOption { id: string; shelterId: string; shelterName: string; populationType: string; expiresAt: string }
 /** Coordinator snapshot for one population at one shelter (from GET /api/v1/shelters/{id}). */
-export interface Snapshot { populationType: string; bedsTotal: number; bedsOccupied: number; bedsOnHold: number; overflowBeds: number }
+export interface Snapshot { populationType: string; bedsTotal: number; bedsOccupied: number; bedsOnHold: number; overflowBeds: number; acceptingNewGuests?: boolean }
 
 export interface Slots extends ParsedSlots {
   shelterId?: string;
@@ -24,6 +25,21 @@ export interface Slots extends ParsedSlots {
   reservationId?: string;
   /** groups offered on the card a hold was started from; narrows the group question */
   groups?: string[];
+  /** a coordinator report that named no group (D14); it becomes `counts` once the shelter's counts are loaded */
+  report?: CountReport;
+  /** occupied and held beds per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */
+  expected?: Record<string, { occupied: number; held: number }>;
+  /** question search (chat-natural-questions D5 to D7) */
+  alsoPopulations?: string[];
+  /** the search came from a typed question: its reply says what was searched (D7) */
+  asked?: boolean;
+  /** the user's own words that were not used; shown before the count, never sent */
+  unused?: string[];
+  howMany?: boolean;
+  genderNote?: boolean;
+  childAgeNote?: boolean;
+  /** a topic chat holds nothing on (D16): its sentence comes before the count */
+  topicNote?: string;
 }
 
 export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period';
@@ -51,15 +67,35 @@ export type Chip =
   /** card buttons: they carry what they act on, so an older card never acts on a newer list */
   | { kind: 'hold'; shelter: ShelterOption; text: Text }
   | { kind: 'release'; reservationId: string; text: Text }
+  /** one of two readings of a coordinator report (D14) */
+  | { kind: 'counts'; counts: CountChange[]; text: Text }
   /** repeat a search that found nothing, with one filter dropped */
+  /** after a reply about something chat cannot judge: run the search that the sentence asked for */
+  | { kind: 'searchAnyway'; slots: Slots; text: Text }
   | { kind: 'search'; drop: 'county' | 'population' | 'shelterTypes' | 'features'; slots: Slots; text: Text };
 
+/** Fixed replies that are not the result of an action (chat-natural-questions D2, D3, D13 to D16). */
+export type ReplyMark = 'safety' | 'location' | 'urgent' | 'topic' | 'topicStop' | 'info' | 'follow' | 'change' | 'open' | `ask:${string}`;
+
 export interface RecapCard { intent: IntentName; lines: Text[] }
+
+/**
+ * A line of a search reply beside its count (chat-natural-questions D7). The reducer says what the line is;
+ * the UI turns it into words. `unused` carries the user's own words and is rendered as text only.
+ */
+export type Note =
+  | { kind: 'used'; populations: string[]; county?: string; features: string[] }
+  | { kind: 'unused'; words: string[] }
+  | { kind: 'total'; population: string; n: number; atLeast: boolean }
+  | { kind: 'text'; text: Text };
 
 export interface Message {
   id: number;
   from: 'user' | 'bot';
   text: Text | string; // user messages are raw strings; bot messages are keys
+  /** lines shown before and after the text of a search reply (D7) */
+  before?: Note[];
+  after?: Note[];
   chips?: Chip[];
   card?: RecapCard;
   /** every bot reply carries an Open-in-form link (design D9) */
@@ -68,7 +104,12 @@ export interface Message {
   help?: Array<{ intent: IntentName; example: Text }>;
   /** rendered by the UI from the last executed action */
   results?: unknown;
+  /** a card shown again by a follow-up (D13): which list it came from and its number on that list */
+  list?: 'search' | 'holds';
+  first?: number;
   role?: 'status' | 'alert';
+  /** which fixed reply this is; tests and the corpus read it, the UI does not */
+  reply?: ReplyMark;
 }
 
 export interface Context {
@@ -108,7 +149,8 @@ export type Event =
   | { type: 'cancel' }
   | { type: 'context'; patch: Partial<Context> }
   | { type: 'executed'; intent: IntentName; summary: Text; results?: unknown; patch?: Partial<Context> }
-  | { type: 'counts'; shelterId: string; snapshots: Record<string, Snapshot> }
+  /** `moved`: read at Confirm, and the result differs from the card, so nothing was sent */
+  | { type: 'counts'; shelterId: string; snapshots: Record<string, Snapshot>; moved?: boolean }
   | { type: 'countsFailed'; shelterId: string }
   | { type: 'failed'; status?: number; retryAfterSeconds?: number };
 
@@ -116,6 +158,6 @@ export type Effect =
   | { type: 'execute'; intent: IntentName; slots: Slots }
   | { type: 'loadCounts'; shelterId: string }
   | { type: 'openForm'; url: string }
-  | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'miss' | 'fallback' };
+  | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'partial' | 'miss' | 'fallback' };
 
 export type { IntentName, Lang, CountChange, Period, ParsedIntent };

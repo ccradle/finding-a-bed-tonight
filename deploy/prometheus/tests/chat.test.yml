@@ -68,3 +68,30 @@ tests:
       - eval_time: 26h
         alertname: FabtChatMissRateHigh
         exp_alerts: []
+
+  # --- Case 5: partly understood searches are turns, not misses (chat-natural-questions D8).
+  # 1 partial + 1 matched per minute and no miss: if partial counted as a miss the ratio would be
+  # 0.5 and the alert would fire. It counts in the total only -> misses 0, turns 2880, quiet.
+  - interval: 1m
+    input_series:
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="search_beds",outcome="partial"}'
+        values: '0+1x1600'
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="search_beds",outcome="matched"}'
+        values: '0+1x1600'
+      - series: 'fabt_chat_turns_total{env="prod",job="fabt-backend",intent="none",outcome="miss"}'
+        values: '0x1600'
+    promql_expr_test:
+      - expr: fabt:chat_misses_24h:sum
+        eval_time: 26h
+        exp_samples:
+          - labels: 'fabt:chat_misses_24h:sum'
+            value: 0
+      - expr: fabt:chat_turns_24h:sum
+        eval_time: 26h
+        exp_samples:
+          - labels: 'fabt:chat_turns_24h:sum'
+            value: 2880
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: FabtChatMissRateHigh
+        exp_alerts: []

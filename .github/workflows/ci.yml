@@ -221,7 +221,7 @@ jobs:
       - name: Verify platform-chunk tree-shake (F11 v0.54)
         working-directory: frontend
         run: bash scripts/verify-platform-chunk-tree-shake.sh
-      - name: Verify chat chunk is lazy and under 40 KB gzipped (#257 D13)
+      - name: Verify chat chunk is lazy and under 55 KB gzipped (#257)
         working-directory: frontend
         run: bash scripts/check-chat-chunk-size.sh
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import type { Chip, Message, HoldOption } from '../dialogue/types';
 import { DataAge } from '../../components/DataAge';
+import { listOf } from '../dialogue/lists';
 import { toShelterOption, type BedSearchRow, type ReferralToken, type DemandData } from '../actions/actions';
 import type { Period } from '../parser/recognizers';
 import { color } from '../../theme/colors';
@@ -30,20 +31,24 @@ export function ResultCards({ message, onChip, onNavigate }: {
   const r = message.results;
   if (r === undefined || r === null) return null;
 
-  if (key === 'chat.result.search' && Array.isArray(r)) {
+  const kind = listOf(message);
+  const first = message.first ?? 1;
+
+  if (kind === 'search' && Array.isArray(r)) {
     const found = r as BedSearchRow[];
-    const total = Math.max(found.length, Number(typeof message.text === 'string' ? 0 : message.text.values?.n ?? 0));
+    // a card shown again is the whole of its message: the count in the text belongs to the list it came from
+    const total = message.list ? found.length : Math.max(found.length, Number(typeof message.text === 'string' ? 0 : message.text.values?.n ?? 0));
     const rows = all ? found : found.slice(0, FIRST);
     if (rows.length === 0) return null;
     return (
       <>
-      <ol data-testid="chat-results-beds" style={listStyle} aria-label={intl.formatMessage({ id: 'chat.intent.search_beds' })}>
+      <ol data-testid="chat-results-beds" start={first} style={listStyle} aria-label={intl.formatMessage({ id: 'chat.intent.search_beds' })}>
         {rows.map((s, i) => {
           const holdable = s.groups.some((g) => g.open > 0);
           return (
             <li key={s.shelterId} ref={i === FIRST ? nextRef : undefined} tabIndex={i === FIRST ? -1 : undefined} style={cardStyle} data-testid="chat-result-bed">
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
-                <span style={{ fontWeight: weight.semibold, color: color.text }}>{i + 1}. {s.shelterName}</span>
+                <span style={{ fontWeight: weight.semibold, color: color.text }}>{first + i}. {s.shelterName}</span>
                 {s.county && !s.dvShelter ? <span style={{ color: color.textTertiary, fontSize: text.xs }}>{s.county}</span> : null}
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: text.sm, color: color.textSecondary, marginTop: 4 }}>
@@ -89,7 +94,7 @@ export function ResultCards({ message, onChip, onNavigate }: {
     );
   }
 
-  if (key === 'chat.result.holds' && Array.isArray(r)) {
+  if (kind === 'holds' && Array.isArray(r)) {
     const rows = r as HoldOption[];
     if (rows.length === 0) return null;
     return (

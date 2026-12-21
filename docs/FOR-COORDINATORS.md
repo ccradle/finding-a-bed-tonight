@@ -74,6 +74,22 @@ Yes. The speech-bubble button in the header opens a chat panel that does the sam
 
 **Outreach workers** see a different menu: find beds ("beds for a family with a dog in Wake County"), hold a bed ("hold number 2"), see their holds and referral requests. To hold a bed, search first, then choose a shelter from the results; this is the same for coordinators. Each card shows how long ago the count was updated. Safety shelters never appear with their details in chat; the chat offers the same screening request as the search page.
 
+**You can also report in everyday words.** "We are full", "we have 3 open beds", "someone just left", "2 people checked in", "estamos llenos", "tenemos 2 camas libres". You do not have to name the group: the chat loads your shelter's counts first, uses the only group, or asks which one. The confirmation card shows where the group ends up as three numbers, occupied, held and open, so you can check it before anything is sent.
+
+- **Held beds are never changed from chat.** "We are full" with one bed on hold gives one held bed and none open; the hold stays.
+- **A number that cannot be right is refused.** "We have 3 open beds" when only 2 beds are left after holds gets an explanation and no Confirm button.
+- **A number that does not fit is cut down, and the card shows it.** If two people arrive and one bed is free, the card shows the count the shelter can hold. Read the card before you confirm.
+- **If the counts changed while the card was open**, nothing is sent. The chat shows a new card from the current counts and asks again.
+- "Someone left, and we have 2 open beds" is treated as one change when the two agree. When they do not, the chat shows both numbers and asks which is right.
+
+**Plain questions work for searching.** "Are there beds for a family tonight?", "What beds are available for men?", "¿Hay camas para mujeres?" all search. The reply says what was searched, and names any words it could not use before it gives the count, so you can tell when part of the question was left out. Shelters list beds by group and not by gender, so a question about men searches single adult beds and says so; a question about women searches women-only beds together with the groups that also take women. The **Open in form** link for a women search opens the form set to Women only, which can show fewer shelters than the chat did.
+
+- After a list, "what about number 2" or "how many beds does the second one have" shows that shelter again.
+- At a hold's confirmation card, "actually make it the second one", "for a family instead" or a shelter's full name replaces the choice and shows a new card. Nothing is held until you confirm the new card.
+- When a question could mean two groups (a teenager, a couple, someone who is pregnant), the chat asks instead of guessing.
+- **The chat does not give an address, directions or distance for any shelter**, and says so when asked. The search page shows the contact details each shelter shares.
+- **If a message describes danger at home**, the chat does not search. It replies with the emergency number and the National Domestic Violence Hotline, and points to the search page.
+
 **Voice.** On browsers that support it, a microphone button lets you speak one command instead of typing it. If your browser does recognition on the device, that is what is used. If it cannot, the button says so, because audio would go to your browser maker's speech service. The microphone is turned off whenever safety-shelter information is on screen.
 
 **Offline.** You can still open the chat and search when the connection drops. Buttons that would change something are greyed out until you are back online, with a line saying why.

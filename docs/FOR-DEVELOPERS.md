@@ -228,6 +228,36 @@ slice (Casey's i18n review pending — see
 
 ## Recent Changes
 
+### Chat natural questions (`chat-natural-questions`, #257)
+
+Plain questions search without a model. Everything is in `frontend/src/chat/`; the only backend changes are one optional field on the bed search and one more telemetry outcome.
+
+**Order of checks for a typed message** (`dialogue/reducer.ts`, design D1). Each step returns before the next runs, and the order is a safety property, so do not reorder it without rerunning the attack suites:
+
+1. a confirm word while a card is open, then cancel;
+2. danger phrases (`understand/safety.ts`): fixed reply, no search, the counter is the same as for help;
+3. location questions: fixed reply, no shelter data read;
+4. topics chat cannot judge (`understand/topics.ts`) and questions about holds (`understand/holds.ts`);
+5. hello and thanks, then control commands;
+6. an answer to the question that is open;
+7. at a hold's Confirm card, a change of choice (`changeChoice`): a position, a group after change wording, the whole shelter name, or change wording followed by a name. Anything else falls through. The new choice goes through the same entry point as a new hold, so the DV rule and Confirm apply again;
+8. a coordinator report that names no group (`understand/counts.ts`), only when no template matched. From a user who cannot update counts, only a sentence about their own shelter ("we are full") is a report; a question is never one;
+9. a position on the newest list (`understand/followup.ts`), when no template matched or the best one is a search;
+10. the question matcher (`understand/question.ts`);
+11. templates, ties and misses as before.
+
+**Count arithmetic** lives in `dialogue/counts.ts` and is shared by the Confirm card and the action, so the card shows what Confirm sends. Held beds are never changed. An open-bed figure above the total less the held beds is refused; a delta or occupied figure is cut down to what fits beside the held beds (the server refuses occupied + held above total + overflow) and the card shows the result. The action reads the counts again at Confirm and compares occupied and held with the card: if either differs it sends nothing and returns a `counts` event with `moved`, and the reducer shows a new card. `acceptingNewGuests` is sent back as read.
+
+**Adding words.** Word lists and their meanings are in `understand/question.ts`; one-letter slips are corrected only towards words in those lists, and never when our own vocabulary contains the typed word. After any change run `CORPUS_REPORT=<file> npx vitest run src/chat/questions` and read the file: it lists every entry with its result.
+
+**The question set** (`questions/questions.corpus.ts`) has four gates in `questions.corpus.test.ts`: every safety and location entry gets its fixed reply; nothing flagged `ns` sends a search; at least 90 percent of the other entries per language get the expected result; no entry searches a wrong group. The first, second and fourth allow no failure. Write entries as a person would type them; paraphrase, and drop every personal detail. A held-back set exists outside the repository and is run once per release, never tuned against.
+
+**Backend.** `POST /api/v1/queries/beds` accepts `alsoPopulationTypes` (a list, valid only together with `populationType`): results are the union, used for "women", which searches women-only beds and the groups that also take women. `POST /api/v1/metrics/chat-turn` accepts the outcome `partial`: a search ran and some words were not used. A `partial` turn counts as a turn and not as a miss in the ratio behind `FabtChatMissRateHigh`.
+
+**Tests find replies by mark, not wording.** Every fixed reply carries a `reply` mark on its message (`safety`, `location`, `ask:<what>`, `follow`, `change`, `info`, ...), rendered as `data-reply` on the bubble. `questions/observe.ts` and `e2e/playwright/tests/chat-questions.spec.ts` both read the mark.
+
+**Chunk budget.** The chat chunk is lazy and must stay under 55 KB gzipped (`frontend/scripts/check-chat-chunk-size.sh`, run in CI).
+
 ### Chat Command Interface, stage 1 (v0.64.0, `chat-command-interface`, #257)
 
 A bilingual, LLM-free structured chat over the existing REST endpoints, living entirely in `frontend/src/chat/`. Utterances are matched against a **template catalogue** (`parser/catalogue.ts`, en/es templates compiled to regexes by `parser/template.ts`), slot values resolve through **lexicons derived from the i18n catalogues** (`lexicon/lexicon.ts`: population types, shelter types, features, counties from `useActiveCounties`, ordinals) with one-edit typo tolerance, and numbers and periods come from a built-in table (`parser/recognizers.ts`; Recognizers-Text was rejected on size, design D4). A pure **reducer** (`dialogue/reducer.ts`) owns the state machine: idle → slot filling one question at a time → confirmation card → execute; cancel from every state; contextual help; disambiguation chips on a tie; nearest-intent suggestions on a miss; two misses keep the sheet open and offer the form, with parsed slots carried in its URL (`/outreach?pop=&county=…`; never the typed text, because the page address is sent to the server as the Referer). `actions/actions.ts` maps a confirmed intent to the same endpoints the forms call. The UI (`ui/ChatSheet.tsx`) is a modal dialog with a focus trap, `role="log"` message list, 44 px chips, bottom sheet under 768 px, lazy-loaded as one chunk (`scripts/check-chat-chunk-size.sh`, 40 KB gzipped budget, CI-enforced). Voice is one `SpeechRecognition` utterance into the same parser, hidden where unsupported, on-device where exposed, disabled near DV content.

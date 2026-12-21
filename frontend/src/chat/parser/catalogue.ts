@@ -58,7 +58,7 @@ export const CATALOGUE: readonly TemplateDef[] = [
   { lang: 'en', intent: 'place_hold', template: `(hold|reserve|book|claim) (it|this one|that one|[the] {ord} [one]|[number|the] {n}) ${WHO_EN}` },
   { lang: 'es', intent: 'place_hold', template: `[por favor] (reserva|reservar|aparta|apartar|separa|separar|guarda|toma) [una|la] [cama|lugar|espacio] [en|para] [el|la] {shelter} ${WHO_ES} [esta noche|ahora]` },
   { lang: 'es', intent: 'place_hold', template: `[por favor] (reserva|reservar|aparta|apartar|separa) [una] (cama|lugar|espacio) ${WHO_ES} [esta noche|ahora]` },
-  { lang: 'es', intent: 'place_hold', template: `(reserva|aparta|separa|toma) (esa|esta|[la|el] {ord}|[la|el] [numero] {n}) ${WHO_ES}` },
+  { lang: 'es', intent: 'place_hold', template: `(reserva|reservame|aparta|apartame|separa|separame|guardame|toma) (esa|esta|[la|el] {ord}|[la|el] [numero] {n}) ${WHO_ES}` },
 
   // ---- release_hold ------------------------------------------------------
   { lang: 'en', intent: 'release_hold', template: `[please] (release|cancel|drop|let go of|remove|undo|give up|free) [the|my|this|that] (hold|reservation|bed) [(on|at|for) {reservation}] [please]` },

@@ -4,7 +4,7 @@ import { api } from '../../services/api';
 import { color } from '../../theme/colors';
 import { text, weight } from '../../theme/typography';
 
-interface TurnCount { intent: string; outcome: 'matched' | 'miss' | 'fallback'; count: number }
+interface TurnCount { intent: string; outcome: 'matched' | 'partial' | 'miss' | 'fallback'; count: number }
 
 /**
  * Admin "Chat coverage" card (task 6.5, design D8). Reads the backend counters
@@ -26,11 +26,15 @@ export function ChatCoverageCard() {
   }, []);
 
   const total = rows?.reduce((n, r) => n + r.count, 0) ?? 0;
-  const misses = rows?.filter((r) => r.outcome !== 'matched').reduce((n, r) => n + r.count, 0) ?? 0;
+  // a partly understood search is not a miss (chat-natural-questions D8)
+  const misses = rows?.filter((r) => r.outcome === 'miss' || r.outcome === 'fallback').reduce((n, r) => n + r.count, 0) ?? 0;
+  const partial = rows?.filter((r) => r.outcome === 'partial').reduce((n, r) => n + r.count, 0) ?? 0;
   const ratio = total > 0 ? misses / total : 0;
-  const byIntent = (rows ?? [])
-    .filter((r) => r.outcome === 'matched' && r.intent !== 'none' && r.count > 0)
-    .sort((a, b) => b.count - a.count);
+  const used = new Map<string, number>();
+  for (const r of rows ?? []) {
+    if ((r.outcome === 'matched' || r.outcome === 'partial') && r.intent !== 'none' && r.count > 0) used.set(r.intent, (used.get(r.intent) ?? 0) + r.count);
+  }
+  const byIntent = [...used].map(([intent, count]) => ({ intent, count })).sort((a, b) => b.count - a.count);
 
   return (
     <section data-testid="chat-coverage-card" aria-labelledby="chat-coverage-title" style={{ marginTop: 24, padding: 16, border: `1px solid ${color.border}`, borderRadius: 12, backgroundColor: color.bg }}>
@@ -46,6 +50,7 @@ export function ChatCoverageCard() {
         <>
           <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12, margin: 0 }}>
             <Stat label={intl.formatMessage({ id: 'chat.coverage.turns' })} value={String(total)} />
+            <Stat label={intl.formatMessage({ id: 'chat.coverage.partial' })} value={String(partial)} />
             <Stat label={intl.formatMessage({ id: 'chat.coverage.misses' })} value={String(misses)} />
             <Stat label={intl.formatMessage({ id: 'chat.coverage.missRatio' })} value={`${Math.round(ratio * 100)}%`} warn={ratio > 0.3 && total >= 50} />
           </dl>

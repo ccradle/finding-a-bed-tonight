@@ -263,4 +263,30 @@ test.describe('Post-deploy smoke tests', () => {
     await page.getByTestId('chat-input').press('Escape');
     await expect(sheet).toHaveCount(0);
   });
+
+  test('17. A plain question searches its group; a location question sends no search (chat-natural-questions, #257)', async ({ outreachPage: page }) => {
+    // Read-only. The question matcher ships in the lazy chat chunk and the backend must accept the
+    // request it builds; the location reply is the fixed one and must reach no search endpoint.
+    const own = page.waitForResponse((r) => r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST');
+    await page.goto('/outreach');
+    await own;
+    await page.getByTestId('chat-trigger').click();
+    await expect(page.getByTestId('chat-sheet')).toBeVisible();
+
+    await page.getByTestId('chat-input').fill('are there beds for a family tonight?');
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST'),
+      page.getByTestId('chat-send').click(),
+    ]);
+    expect(response.status(), `question search returned ${response.status()}`).toBe(200);
+    expect((response.request().postDataJSON() as { populationType?: string }).populationType).toBe('FAMILY_WITH_CHILDREN');
+    await expect(page.getByTestId('chat-msg-bot').last().getByTestId('chat-note-used')).toBeVisible();
+
+    let searches = 0;
+    page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/v1/queries/beds')) searches += 1; });
+    await page.getByTestId('chat-input').fill('where is the shelter');
+    await page.getByTestId('chat-send').click();
+    await expect(page.locator('[data-testid="chat-msg-bot"][data-reply="location"]')).toBeVisible();
+    expect(searches).toBe(0);
+  });
 });

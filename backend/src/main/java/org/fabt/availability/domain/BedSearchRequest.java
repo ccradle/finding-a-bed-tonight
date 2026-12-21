@@ -24,8 +24,36 @@ public record BedSearchRequest(
         //                     null = no filter.
         List<String> shelterTypes,
         String county,
-        Boolean acceptsFelonies
+        Boolean acceptsFelonies,
+        // chat-natural-questions D6. Further population types for the same
+        // search: a shelter matches if it serves the primary type or any of
+        // these, and only requested types are returned. Needs populationType.
+        // null/empty = the single-type search of before. populationType stays
+        // the primary type and is the only one logged, so one question is one
+        // demand row.
+        List<String> alsoPopulationTypes
 ) {
+    /** The request shape of before {@code alsoPopulationTypes} existed. */
+    public BedSearchRequest(String populationType, ConstraintFilters constraints, LocationFilter location,
+                            Integer limit, List<String> shelterTypes, String county, Boolean acceptsFelonies) {
+        this(populationType, constraints, location, limit, shelterTypes, county, acceptsFelonies, null);
+    }
+
+    /**
+     * Every population type this search asks for, primary first. Empty when
+     * the search has no population filter.
+     */
+    public java.util.Set<String> requestedPopulationTypes() {
+        java.util.Set<String> types = new java.util.LinkedHashSet<>();
+        if (populationType != null && !populationType.isBlank()) {
+            types.add(populationType);
+            if (alsoPopulationTypes != null) {
+                types.addAll(alsoPopulationTypes);
+            }
+        }
+        return types;
+    }
+
     public record ConstraintFilters(
             Boolean petsAllowed,
             Boolean wheelchairAccessible,

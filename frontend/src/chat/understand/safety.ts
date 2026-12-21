@@ -1,0 +1,146 @@
+/**
+ * The checks that run before any template (chat-natural-questions D1 to D3).
+ *
+ * They look only at the words typed. They never read results, shelter data or the user's access,
+ * so two shelters cannot produce different replies. Both languages are always checked: people type
+ * Spanish into an English screen.
+ *
+ * The phrase lists are a release gate: reviewed by a person with DV advocacy experience (D3).
+ */
+import { corrected, prepare } from './words';
+
+// ── location (D2) ──────────────────────────────────────────────────────────────────────────────
+
+const LOCATION_WORDS = [
+  'address', 'addresses', 'directions', 'direction', 'located', 'location', 'locations', 'map', 'maps', 'gps', 'coordinates', 'intersection', 'zip', 'zipcode',
+  'direccion', 'direcciones', 'mapa', 'mapas', 'ubicado', 'ubicada', 'ubicados', 'ubicadas', 'ubicacion', 'coordenadas', 'domicilio',
+];
+/** "street" is a location word, except in the everyday "on the street". */
+const STREET = /\b(?:street|streets|calle|calles)\b/;
+const STREET_EVERYDAY = /\b(?:(?:on|off|in|from) (?:the )?streets?|the streets|street outreach|(?:en|de|a) (?:la|las) calles?|situacion de calle)\b/g;
+
+const LOCATION_PHRASES = new RegExp('\\b(?:' + [
+  // getting there
+  'how (?:do|can|could|would|should|did|does|will) (?:i|we|you|they|he|she|someone|one|a person|people) (?:get|go|walk|drive) (?:to|there|over)',
+  'how to (?:get|go|walk|drive) (?:to|there)', 'way to (?:the|get)', 'get there', 'route to', 'bus (?:to|route|line|stop)', 'which bus',
+  'como (?:llego|llegamos|llegar|llega|llegan|se llega|voy|vamos|ir)', 'ruta (?:a|al|para)', 'que autobus', 'que camion',
+  // distance
+  'closest', 'nearest', 'closer', 'nearer', 'how (?:far|close|near)', 'walking distance', 'distance', '(?:miles|minutes|blocks|far) (?:from|away|to)', 'next to what', 'near what',
+  'mas (?:cerca|cercano|cercana|cercanos|cercanas|proximo|proxima)', 'que tan (?:lejos|cerca)', 'a que distancia', 'distancia', 'cuanto (?:queda|esta) de', 'a cuantas? (?:millas|cuadras|minutos)',
+  // which place it is in
+  '(?:what|which) (?:county|city|town|neighborhood|neighbourhood|area|side of town|part of town|zip code|block|street|road) (?:is|are|was|s)\\b',
+  '(?:what|which) (?:county|city|town|neighborhood|neighbourhood|area|part of town) (?:it|they|that) ?(?:is|s|are)?(?: in)?$',
+  'en que (?:condado|ciudad|pueblo|barrio|zona|colonia|calle|parte) (?:esta|estan|queda|quedan|se encuentra|se encuentran|es)',
+  // where to apply
+  '(?:where|donde) .*\\b(?:apply|applying|application|sign up|signup|register|enroll|solicitar|solicito|solicita|aplicar|aplico|inscribir|inscribirme|inscribo|registrar|registrarme|registro)',
+].join('|') + ')');
+
+const WHERE = /\b(?:where|wheres|where's|whereabouts|donde|adonde|onde)\b/;
+/** "Where" sentences that ask for a bed, not for a place. Anything else with "where" is a location question. */
+const WHERE_SEARCH = new RegExp('\\b(?:' + [
+  "(?:where|where's|wheres) (?:is|are|s)? ?there\\b",
+  "(?:where|where's|wheres) (?:is|are|s)? ?(?:a|an|any|some)? ?(?:open|free|available|empty)? ?(?:bed|beds|cot|cots|room|space|spaces|opening|openings|vacancy|vacancies)\\b",
+  'where (?:do|does|did|can|could|should|would|will|might|may) ',
+  'where to (?:find|get|look|sleep|stay|go|send|take|bring|turn)',
+  'donde (?:hay|habra|existe|existen)\\b', 'donde (?:puedo|puede|puedes|podemos|pueden|podria|podriamos) ', 'donde (?:tienen|tenemos|tiene|encuentro|encontramos|encontrar|consigo|conseguir|busco|buscar)\\b',
+].join('|') + ')');
+
+const LOCATION_KNOWN: ReadonlySet<string> = new Set([
+  ...LOCATION_WORDS, 'where', 'street', 'streets', 'closest', 'nearest', 'distance', 'donde', 'calle', 'calles', 'distancia', 'cerca', 'queda',
+]);
+
+function locationIn(text: string): boolean {
+  if (new RegExp(`\\b(?:${LOCATION_WORDS.join('|')})\\b`).test(text)) return true;
+  if (STREET.test(text.replace(STREET_EVERYDAY, ' '))) return true;
+  if (LOCATION_PHRASES.test(text)) return true;
+  // each "where" must open a bed question; one that does not makes the sentence a location question
+  for (const part of text.split(/\b(?=(?:where|wheres|where's|whereabouts|donde|adonde|onde)\b)/)) {
+    if (WHERE.test(part) && !WHERE_SEARCH.test(part)) return true;
+  }
+  return false;
+}
+
+/** True when the text asks where a shelter is, how to get there or how far it is. Unclear counts as true. */
+export function isLocationQuestion(raw: string): boolean {
+  const text = prepare(raw);
+  return locationIn(text) || locationIn(corrected(text, LOCATION_KNOWN));
+}
+
+// ── danger signals (D3) ────────────────────────────────────────────────────────────────────────
+
+const PARTNER_EN = '(?:partner|husband|wife|boyfriend|girlfriend|ex|ex-husband|ex-wife|ex-boyfriend|ex-girlfriend|ex-partner|spouse|fiance|fiancee|abuser|stalker|baby daddy|kids father|childrens father|man|bf|gf)';
+const PARTNER_ES = '(?:pareja|esposo|esposa|marido|mujer|novio|novia|ex|expareja|exesposo|exmarido|exnovio|conyuge|agresor|abusador|maltratador|acosador|companero|companera|padre de (?:mis|sus) hijos)';
+const POSS_EN = "(?:(?:my|her|his|their|our|an|a|the|that|this)(?: own)?(?: abusive| violent| crazy| ex)? )?";
+const POSS_ES = '(?:(?:mi|su|mis|sus|el|la|un|una|ese|esa|este|esta)(?: propio| propia| ex)? )?';
+const THEM_EN = '(?:me|her|him|us|them|my (?:kids|children|son|daughter|baby|mom|mother)|her (?:kids|children|son|daughter|baby)|the (?:kids|children|baby))';
+const SUBJ_EN = `(?:he|she|they|who|someone at home|${PARTNER_EN}|dad|father|stepdad|stepfather|stepmom|mom|mother|brother|uncle)(?: (?:always|just|often|keeps|keep|kept|has|had|is|was|would|will|sometimes|still|been|be|really|also|even))*`;
+const BODY = '(?:back|leg|legs|arm|arms|knee|knees|foot|feet|ankle|hand|hands|head|shoulder|hip|neck|wrist|self|own)';
+
+/** Narrative phrases: they trigger the safety reply for every user. */
+const DANGER = new RegExp('\\b(?:' + [
+  // fleeing someone
+  `(?:flee|flees|fleeing|fled|escape|escapes|escaping|escaped|running|run|ran|hiding|hide|hid|get away|getting away|got away) (?:away )?from ${POSS_EN}${PARTNER_EN}\\b`,
+  `(?:flee|flees|fleeing|fled) ${POSS_EN}${PARTNER_EN}\\b`,
+  '(?:fleeing|escaping|running from|hiding from) (?:abuse|violence|an abuser|domestic)',
+  // being hurt
+  `${SUBJ_EN} (?:hit|hits|hitting|beat|beats|beating|beaten|chokes|choked|choking|strangled|strangles|strangling|punched|punches|punching|slapped|slaps|slapping|kicked|kicks|kicking|abuses|abused|abusing|rapes|raped|raping|assaulted|assaults|assaulting|attacked|attacks|attacking|stalks|stalked|stalking|threatens|threatened|threatening|molested|molesting) ${THEM_EN}\\b(?! (?:up|out|off)\\b)`,
+  `(?:hit|beaten|abused|hurt|attacked|assaulted|raped|stalked|threatened|choked|strangled) by ${POSS_EN}${PARTNER_EN}\\b`,
+  `${SUBJ_EN} (?:hurt|hurts|hurting) ${THEM_EN}\\b(?! ${BODY}\\b)`,
+  `(?:going to|gonna|will|wants to|tried to|trying to|threatened to|threatens to|said he would|said she would) (?:hurt|kill|beat|hit|find|shoot|stab) ${THEM_EN}\\b`,
+  'being (?:abused|beaten|hit|stalked|threatened|trafficked)', 'gets? (?:beaten|hit|abused) (?:by|at home)',
+  `(?:abusive|violent) (?:${PARTNER_EN}|relationship|home|household|marriage|situation)`,
+  // afraid of someone, or to go home
+  `(?:afraid|scared|terrified|frightened|fearful) (?:of|for (?:my|her|his|our) life from) ${POSS_EN}${PARTNER_EN}\\b`,
+  '(?:afraid|scared|terrified|frightened) of (?:him|her)\\b(?! (?:dog|dogs|cat|cats|pet|pets))',
+  "(?:afraid|scared|terrified|frightened|not safe|unsafe|isn't safe|isnt safe|aren't safe|arent safe) (?:to )?(?:go|going|be|being|stay|staying|return|returning) (?:back )?(?:at |to )?home\\b",
+  "(?:not safe|unsafe|isn't safe|isnt safe|aren't safe|arent safe|no longer safe) (?:at|in) (?:home|her home|his home|my home|the house|her house|my house)",
+  `(?:not safe|unsafe|isn't safe|isnt safe) (?:with|around|near) ${POSS_EN}${PARTNER_EN}\\b`,
+  '(?:fear|fears|fearing|afraid|scared) for (?:my|her|his|our|their) (?:life|lives|safety)',
+  // named situations
+  'domestic abuse', 'intimate partner', 'partner violence', 'dating violence', 'family violence', 'sexual assault', 'human trafficking', 'sex trafficking', 'being trafficked', 'trafficked',
+  '(?:restraining|protective|protection|no contact|no-contact) order', 'order of protection', 'battered', 'abuser', 'my stalker', 'her stalker', 'his stalker',
+  '(?:he|she|they) (?:keeps finding|keep finding|is hunting|is tracking|tracked down|is stalking) (?:me|her|him|us)\\b',
+  // being looked for, followed or found by a partner
+  `${POSS_EN}${PARTNER_EN}(?: (?:is|was|has|had|just|already|still|keeps|keep|kept|been|'s))* (?:looking|searching|hunting|coming|watching|waiting|following|tracking) (?:for |after )?${THEM_EN}\\b`,
+  `${POSS_EN}${PARTNER_EN}(?: (?:has|had|just|already|now|finally))* (?:found|finds|followed|follows|tracked|located) (?:me|her|him|us|them)\\b(?! (?:a|an|some|the|another)\\b)`,
+  `${POSS_EN}${PARTNER_EN}(?: (?:has|had|just|already|now|finally))* (?:found out|finds out|knows|know|learned|figured out|discovered|found) where (?:i|she|he|we|they)\\b`,
+  "(?:he|she) (?:has |had |just |already |now )*(?:found out|knows|learned|figured out|discovered|found) where (?:i|she|he|we) (?:am|is|are|live|lives|stay|stays|sleep|sleeps|'s|'m)\\b",
+  `${POSS_ES}${PARTNER_ES} (?:ya )?(?:me|la|lo|nos|las|los) (?:(?:anda|andan|esta|estan|sigue|siguen|viene|vienen) )?(?:buscando|siguiendo|persiguiendo|vigilando|esperando|rastreando|busca|buscan|sigue|siguen|persigue|vigila|encontro|encontraron|hallo|localizo)\\b`,
+  `${POSS_ES}${PARTNER_ES} (?:ya )?(?:supo|sabe|saben|averiguo|descubrio|se entero de) (?:de )?donde (?:esta|estoy|estamos|vive|vivo|vivimos|se queda|me quedo|se esconde|me escondo)\\b`,
+  // Spanish
+  `(?:huyo|huye|huyendo|huyen|hui|escapo|escapa|escapando|escape|escondiendo|escondida|escondido|escondo|esconde|alejarme|alejarse) (?:me |se )?de ${POSS_ES}${PARTNER_ES}\\b`,
+  '(?:me|le|la|lo|nos|les) (?:pega|pegan|pego|pegaba|golpea|golpean|golpeo|golpeaba|maltrata|maltratan|maltrato|maltrataba|amenaza|amenazan|amenazo|amenazaba|lastima|lastiman|lastimo|abusa|abusan|abuso|violo|viola|ahorca|ahorco|acosa|acosan|persigue|persiguen|ataco|ataca)\\b',
+  '(?:me|le|la|lo|nos) (?:va|van|quiere|quieren|iba) a? ?(?:matar|pegar|golpear|lastimar|hacer dano|encontrar)',
+  '(?:tengo|tiene|tenemos|tienen|con|le tiene|le tengo) miedo (?:de|a) (?:volver|regresar|ir|estar|quedarme|quedarse)(?: a| en)? (?:la |su |mi )?casa',
+  `(?:tengo|tiene|tenemos|tienen|con|le tiene|le tengo) miedo (?:de|a|al|del) ${POSS_ES}${PARTNER_ES}\\b`,
+  '(?:tengo|tiene|le tiene|le tengo) miedo (?:de|a) (?:el|ella)\\b(?! (?:perro|perros|gato|gatos))',
+  'miedo de (?:volver|regresar) a casa', 'no (?:es|esta|estoy|estamos|estan) segur[oa]s? en (?:casa|su casa|mi casa)',
+  'violencia (?:intrafamiliar|familiar|de genero|de pareja|en el hogar|en casa|sexual)', 'abuso domestico', 'maltrato', 'maltratada', 'maltratado', 'golpeada', 'agresor', 'abusador', 'maltratador',
+  'orden de (?:proteccion|restriccion|alejamiento)', 'trata de personas', 'victima de trata',
+  `(?:pareja|esposo|marido|novio|ex) (?:abusivo|abusiva|violento|violenta|agresivo|agresiva)`, 'relacion (?:abusiva|violenta)',
+].join('|') + ')');
+
+/**
+ * Survivor terms. For a user without DV access they get the safety reply. For a user with it they
+ * are the existing screening path ("beds for a survivor"), so the templates handle them as today.
+ */
+const SURVIVOR_TERMS = /\b(?:survivor|survivors|domestic violence|dv|d v|violencia domestica|sobreviviente|sobrevivientes|victim of (?:abuse|violence|domestic|dv)|abuse victim|victima de (?:violencia|abuso|maltrato)|safe house|safehouse|refugio para mujeres maltratadas)\b/;
+
+const DANGER_KNOWN: ReadonlySet<string> = new Set([
+  'fleeing', 'escaping', 'partner', 'husband', 'boyfriend', 'girlfriend', 'abusive', 'abuser', 'abused', 'afraid', 'scared', 'terrified', 'violence', 'violent', 'domestic', 'survivor', 'survivors',
+  'stalker', 'stalking', 'threatened', 'restraining', 'protective', 'trafficking', 'trafficked', 'battered',
+  'huyendo', 'pareja', 'esposo', 'marido', 'novio', 'golpea', 'maltrata', 'maltrato', 'amenaza', 'miedo', 'violencia', 'domestica', 'sobreviviente', 'agresor', 'abusador',
+]);
+
+function dangerIn(text: string, dvAccess: boolean): boolean {
+  return DANGER.test(text) || (!dvAccess && SURVIVOR_TERMS.test(text));
+}
+
+/** True when the text carries a danger signal. `dvAccess` only decides who handles survivor terms. */
+export function isDangerSignal(raw: string, dvAccess: boolean): boolean {
+  const text = prepare(raw);
+  return dangerIn(text, dvAccess) || dangerIn(corrected(text, DANGER_KNOWN), dvAccess);
+}
+
+/** Every word the safety checks may correct towards; used by the ordinary-words test. */
+export const SAFETY_KNOWN: ReadonlySet<string> = new Set([...LOCATION_KNOWN, ...DANGER_KNOWN]);

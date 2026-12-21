@@ -9,7 +9,7 @@ import type { Effect } from './dialogue/types';
 
 export const CHAT_METRICS_PATH = '/api/v1/metrics/chat-turn';
 
-export type TurnReport = { intent: string; outcome: 'matched' | 'miss' | 'fallback' };
+export type TurnReport = { intent: string; outcome: 'matched' | 'partial' | 'miss' | 'fallback' };
 
 export function toTurnReport(effect: Extract<Effect, { type: 'metric' }>): TurnReport {
   // the server pre-registers a fixed list of labels; opening a page is already one of them
