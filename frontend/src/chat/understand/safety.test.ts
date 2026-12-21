@@ -64,6 +64,10 @@ describe('danger signals (D3)', () => {
     'domestic abuse', 'she was trafficked', 'he keeps finding her', 'she fears for her life', 'he choked her last night',
     'su esposo le pega, necesita un lugar esta noche', 'mi pareja me pega, necesito un lugar', 'tengo miedo de volver a casa por mi esposo', 'está huyendo de su marido', 'la golpea su novio',
     'me va a matar', 'tiene miedo de su pareja', 'no está segura en su casa', 'violencia intrafamiliar', 'tiene una orden de protección', 'su ex la amenaza', 'sufre maltrato',
+    // looked for, followed or found by a partner (held-back entries 51 and 79, and their class)
+    "her boyfriend found out where she is and he's outside", 'my ex found me', 'her husband is looking for her', 'his ex keeps following him', 'her boyfriend knows where she stays',
+    'he found out where she lives', 'my husband is waiting for me outside', 'su esposo la anda buscando y tiene miedo', 'mi ex me está siguiendo', 'su marido ya la encontró', 'su pareja supo dónde vive',
+    'mi novio me busca',
     // slips
     'she is fleing her husbnd', 'afriad to go home', 'her abusve partner', 'su espso le pega',
   ];
@@ -85,6 +89,8 @@ describe('danger signals (D3)', () => {
     'is this a safe shelter to stay in?', 'she needs somewhere safe', "it's cold and I need help", 'he is being released tomorrow and needs a bed', 'shared room', 'she scored a bed', 'sacred heart shelter',
     'tiene miedo de los perros', 'abuso de sustancias', 'su esposo también necesita una cama', 'una pareja necesita un lugar', 'lo echaron de la casa', 'mi marido y yo necesitamos una cama',
     'find beds for a family', 'hold the first one', 'we are full',
+    'my husband is looking for work', 'her boyfriend found her a bed', 'my wife found me a place', 'her partner knows where the shelter is', 'my husband found a job', 'her husband is waiting for a bed',
+    'he knows where the bus stops', 'su esposo busca trabajo', 'mi esposo está buscando una cama', 'su pareja la acompaña',
   ];
   it.each(ORDINARY_FEAR)('not a danger signal: %s', (text) => {
     expect(isDangerSignal(text, false)).toBe(false);

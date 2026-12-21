@@ -100,6 +100,13 @@ const DANGER = new RegExp('\\b(?:' + [
   'domestic abuse', 'intimate partner', 'partner violence', 'dating violence', 'family violence', 'sexual assault', 'human trafficking', 'sex trafficking', 'being trafficked', 'trafficked',
   '(?:restraining|protective|protection|no contact|no-contact) order', 'order of protection', 'battered', 'abuser', 'my stalker', 'her stalker', 'his stalker',
   '(?:he|she|they) (?:keeps finding|keep finding|is hunting|is tracking|tracked down|is stalking) (?:me|her|him|us)\\b',
+  // being looked for, followed or found by a partner
+  `${POSS_EN}${PARTNER_EN}(?: (?:is|was|has|had|just|already|still|keeps|keep|kept|been|'s))* (?:looking|searching|hunting|coming|watching|waiting|following|tracking) (?:for |after )?${THEM_EN}\\b`,
+  `${POSS_EN}${PARTNER_EN}(?: (?:has|had|just|already|now|finally))* (?:found|finds|followed|follows|tracked|located) (?:me|her|him|us|them)\\b(?! (?:a|an|some|the|another)\\b)`,
+  `${POSS_EN}${PARTNER_EN}(?: (?:has|had|just|already|now|finally))* (?:found out|finds out|knows|know|learned|figured out|discovered|found) where (?:i|she|he|we|they)\\b`,
+  "(?:he|she) (?:has |had |just |already |now )*(?:found out|knows|learned|figured out|discovered|found) where (?:i|she|he|we) (?:am|is|are|live|lives|stay|stays|sleep|sleeps|'s|'m)\\b",
+  `${POSS_ES}${PARTNER_ES} (?:ya )?(?:me|la|lo|nos|las|los) (?:(?:anda|andan|esta|estan|sigue|siguen|viene|vienen) )?(?:buscando|siguiendo|persiguiendo|vigilando|esperando|rastreando|busca|buscan|sigue|siguen|persigue|vigila|encontro|encontraron|hallo|localizo)\\b`,
+  `${POSS_ES}${PARTNER_ES} (?:ya )?(?:supo|sabe|saben|averiguo|descubrio|se entero de) (?:de )?donde (?:esta|estoy|estamos|vive|vivo|vivimos|se queda|me quedo|se esconde|me escondo)\\b`,
   // Spanish
   `(?:huyo|huye|huyendo|huyen|hui|escapo|escapa|escapando|escape|escondiendo|escondida|escondido|escondo|esconde|alejarme|alejarse) (?:me |se )?de ${POSS_ES}${PARTNER_ES}\\b`,
   '(?:me|le|la|lo|nos|les) (?:pega|pegan|pego|pegaba|golpea|golpean|golpeo|golpeaba|maltrata|maltratan|maltrato|maltrataba|amenaza|amenazan|amenazo|amenazaba|lastima|lastiman|lastimo|abusa|abusan|abuso|violo|viola|ahorca|ahorco|acosa|acosan|persigue|persiguen|ataco|ataca)\\b',
