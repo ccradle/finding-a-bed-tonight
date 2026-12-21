@@ -6,6 +6,7 @@ import { useContactInfo } from '../contact/useContactInfo';
 import { getDefaultRouteForRoles } from '../auth/AuthGuard';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
+import { Mark } from '../brand/Mark';
 import { genericProviderButton, googleButton, microsoftButton } from '../theme/providerBrand';
 import { api, ApiError } from '../services/api';
 import { purgeApiCache } from '../services/deviceData';
@@ -189,11 +190,15 @@ export function LoginPage() {
           boxShadow: `0 4px 6px ${color.shadowSm}`,
         }}
       >
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px', color: color.primaryText }}>
+          <Mark size={48} />
+        </div>
         <h1
           style={{
             fontSize: text['2xl'],
             fontWeight: weight.bold,
             textAlign: 'center',
+            marginTop: 0,
             marginBottom: '8px',
             color: color.primaryText,
           }}

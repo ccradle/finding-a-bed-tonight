@@ -75,6 +75,8 @@ const PAIRS: ReadonlyArray<[string, string, number]> = [
   ['color-warning', 'color-warning-bg', AA_NORMAL],
   ['color-success', 'color-success-bg', AA_NORMAL],
   ['color-primary-text', 'color-primary-light', AA_NORMAL],
+  // What's-new strip: body text on the light primary surface (brand-refresh D8)
+  ['color-text', 'color-primary-light', AA_NORMAL],
   ['color-primary-text', 'color-bg-highlight', AA_NORMAL],
   // Status + brand text on page surfaces
   ['color-error', 'color-bg', AA_NORMAL],

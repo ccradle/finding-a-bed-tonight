@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { test, expect, type Page } from '../fixtures/auth.fixture';
+import type { Page, Response, Route } from '@playwright/test';
+import { test, expect } from '../fixtures/auth.fixture';
 
 /**
  * Visual baselines for the main screens (OpenSpec brand-refresh, design D1 and D9):
@@ -103,7 +104,7 @@ async function fixedData(page: Page, screen: string, record: boolean, baseURL: s
   if (record) {
     const dv = await loadDvShelters(baseURL);
     const fixture: Fixture = { fixedTime: new Date().toISOString(), responses: {} };
-    page.on('response', async (res) => {
+    page.on('response', async (res: Response) => {
       const req = res.request();
       const url = res.url();
       if (!url.includes('/api/v1/') || NEVER_RECORD.test(url)) return;
@@ -127,7 +128,7 @@ async function fixedData(page: Page, screen: string, record: boolean, baseURL: s
   if (!fs.existsSync(file)) throw new Error(`missing ${file}: record it first with VISUAL_RECORD=1`);
   const fixture = JSON.parse(fs.readFileSync(file, 'utf8')) as Fixture;
   await page.clock.setFixedTime(new Date(fixture.fixedTime));
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route('**/api/v1/**', async (route: Route) => {
     const hit = fixture.responses[keyOf(route.request().method(), route.request().url())];
     if (!hit) return route.fallback();
     return route.fulfill({ status: hit.status, contentType: 'application/json', body: JSON.stringify(hit.body) });
@@ -141,6 +142,10 @@ interface Screen {
   who: Who;
   /** Bring the screen to the state to capture. */
   open: (page: Page) => Promise<void>;
+  /** Show the what's-new strip. Every other screen is captured with it already dismissed. */
+  strip?: boolean;
+  /** Fixture to replay when it is not the screen's own (the strip screens reuse existing rows). */
+  data?: string;
 }
 
 const SCREENS: Screen[] = [
@@ -174,6 +179,16 @@ const SCREENS: Screen[] = [
     await expect(page.getByTestId('bed-maintenance-heading')).toBeVisible();
     await expect(page.getByTestId('bed-maintenance-loading')).toHaveCount(0);
   } },
+  { name: 'whats-new-outreach', who: 'outreach', strip: true, data: 'outreach-search', open: async (page) => {
+    await page.goto('/outreach');
+    await expect(page.getByTestId('search-results-region')).toBeVisible();
+    await expect(page.getByTestId('whats-new-strip')).toBeVisible();
+  } },
+  { name: 'whats-new-coc-admin', who: 'cocadmin', strip: true, data: 'coordinator-dashboard', open: async (page) => {
+    await page.goto('/coordinator');
+    await expect(page.getByTestId('coordinator-heading')).toBeVisible();
+    await expect(page.getByTestId('whats-new-strip')).toBeVisible();
+  } },
   { name: 'admin-users', who: 'admin', open: async (page) => {
     await page.goto('/admin');
     await expect(page.getByRole('tab').first()).toBeVisible();
@@ -184,18 +199,32 @@ const SCREENS: Screen[] = [
 async function capture(page: Page, screen: Screen, vp: typeof VIEWPORTS[number], scheme: typeof SCHEMES[number], record: boolean, baseURL: string) {
   await page.setViewportSize({ width: vp.width, height: vp.height });
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-  const save = await fixedData(page, screen.name, record, baseURL);
+  const save = await fixedData(page, screen.data ?? screen.name, record, baseURL);
   await page.addInitScript(() => {
     const zero = () => document.documentElement?.style.setProperty('--motion-duration', '0ms');
     zero(); document.addEventListener('DOMContentLoaded', zero);
   });
+  if (!screen.strip) {
+    // Steady state: the what's-new strip already dismissed for whoever is signed in.
+    await page.addInitScript(() => {
+      try {
+        const token = localStorage.getItem('fabt_access_token');
+        if (!token) return;
+        const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        const id = payload.sub || payload.userId;
+        if (id) localStorage.setItem(`fabt.whatsNew.dismissed.${id}`, JSON.stringify(['bed-maintenance', 'chat-plain-questions']));
+      } catch { /* not signed in */ }
+    });
+  }
   await screen.open(page);
   // The notification stream keeps a request open, so the network may never go idle: bound the wait.
   await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => undefined);
   save();
   if (record) return; // a recording run shows untidied rows; pictures come from the replay run
   await expect(page).toHaveScreenshot(`${screen.name}-${vp.name}-${scheme}.png`, {
-    maxDiffPixelRatio: 0.002,
+    // A count, not a ratio: 0.2% of a desktop picture is 2,000 pixels, and adding the mark to the
+    // header changed fewer than that, so the search screen still "matched".
+    maxDiffPixels: 40,
     // Per-pixel tolerance well under the default 0.2, which let a 10% darker overlay and every
     // shadow change through unnoticed. Same machine, same fonts: the pictures are deterministic.
     threshold: 0.02,
@@ -210,7 +239,7 @@ for (const screen of SCREENS) {
       // The fixed rows are recorded once, on the first combination; the rest replay them.
       const record = RECORD && vp.name === VIEWPORTS[0].name && scheme === SCHEMES[0];
       const title = `${screen.name} — ${vp.name}px ${scheme}`;
-      if (RECORD && !record) continue;
+      if (RECORD && (!record || screen.data)) continue;
       if (screen.who === 'anonymous') {
         test(title, async ({ browser, baseURL }) => {
           const context = await browser.newContext();

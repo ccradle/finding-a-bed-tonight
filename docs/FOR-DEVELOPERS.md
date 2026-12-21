@@ -228,6 +228,43 @@ slice (Casey's i18n review pending — see
 
 ## Recent Changes
 
+### Brand refresh (`brand-refresh`, #304)
+
+A refresh of the look, not a new identity: the name, the primary blue and the system font stack are unchanged.
+
+**The mark.** `frontend/src/brand/mark.svg` is the single source (a map pin with a moon inside). `Mark.tsx` and `Wordmark.tsx` draw the same path; a unit test fails if they drift apart. The header shows the mark with the full name at 768 pixels and wider, and with "FABT" below that.
+
+**Icons.** The tab icon, the 192 and 512 app icons, the maskable icon and the Apple touch icon are generated from the mark and committed under `frontend/public/`. After changing the mark:
+
+```bash
+cd e2e/playwright && node scripts/build-icons.mjs
+```
+
+`brand.test.tsx` fails the build if the manifest or `index.html` names an icon file that is not in `public/`.
+
+**Colours come from tokens.** Tokens are CSS custom properties in `frontend/src/global.css` (light values in `:root`, dark values in the `prefers-color-scheme: dark` block), read in code through `src/theme/colors.ts`. ESLint fails on a raw colour (`#rrggbb`, `rgb()`, `hsl()`) in any file outside `src/theme/` and tests. If no token fits, add one to `global.css` in both schemes, add it to `colors.ts`, and add its text and background pair to `theme/contrast.test.ts`. Shadows and overlays have tokens too (`shadowSm` to `shadowXl`, `scrim`, `scrimLight`); dark mode has its own stronger values.
+
+**Token file for the static site.** `frontend/public/brand-tokens.css` is generated from `global.css` so the site and the app cannot drift. A unit test fails when it is out of date:
+
+```bash
+cd frontend && npm run build:brand-tokens
+```
+
+**Visual baselines.** `e2e/playwright/tests/visual-main.spec.ts` holds pictures of the main screens in light and dark at 1280 and 390 pixels wide. It is opt-in and runs on the operator laptop through nginx (not in CI yet):
+
+```bash
+cd e2e/playwright
+VISUAL=1 NGINX=1 BASE_URL=http://localhost:8081 npx playwright test visual-main --project=nginx
+# after an intended look change, review the diff pictures in test-results/, then:
+VISUAL=1 NGINX=1 BASE_URL=http://localhost:8081 npx playwright test visual-main --project=nginx --update-snapshots
+```
+
+The rows on each screen come from `fixtures/visual/<screen>.json` and the clock is frozen, so a picture does not change when another test adds a shelter. Re-record the rows only when a screen's data shape changes: add `VISUAL_RECORD=1 --workers=1`. Recording drops DV shelters, test leftovers and tokens, and refuses to write a file that still holds any. Commit updated pictures in the same commit as the change that caused them.
+
+**What's new.** Entries live in `frontend/src/whatsNew/entries.ts`: an id, the version, the roles that see it, message keys, and an optional link. Add the English and Spanish messages, and the strip under the header shows the entry once per user per device (dismissal is in `localStorage`; nothing is sent to the server). The "What's new" link in the footer and the phone menu shows the entries again. Describe only what the feature does today.
+
+**Unit tests and the drive letter (Windows).** Vitest fails to load every test file with `Cannot read properties of undefined (reading 'config')` when the shell's working directory has a lower-case drive letter (`c:\...`). Run it from `C:\...`.
+
 ### Chat natural questions (`chat-natural-questions`, #257)
 
 Plain questions search without a model. Everything is in `frontend/src/chat/`; the only backend changes are one optional field on the bed search and one more telemetry outcome.

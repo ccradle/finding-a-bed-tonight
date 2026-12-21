@@ -6,6 +6,8 @@ import { getDefaultRouteForRoles } from '../auth/AuthGuard';
 import { LocaleSelector } from './LocaleSelector';
 import { NotificationBell } from './NotificationBell';
 import { ChatTrigger } from '../chat/ui/ChatTrigger';
+import { Wordmark } from '../brand/Wordmark';
+import { WhatsNewStrip } from '../whatsNew/WhatsNewStrip';
 import { QueueStatusIndicator } from './QueueStatusIndicator';
 import { ConnectionStatusBanner } from './ConnectionStatusBanner';
 import { CriticalNotificationBanner } from './CriticalNotificationBanner';
@@ -87,6 +89,8 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
   );
 
   const intl = useIntl();
+  // "What's new" link reopens the strip with every entry for the user's roles (brand-refresh D8)
+  const [whatsNewAll, setWhatsNewAll] = useState(false);
   // The reconnect-replay effect below registers once; read the current locale
   // through a ref so a language switch after mount still applies (#85).
   const intlRef = useRef(intl);
@@ -330,10 +334,12 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
           <a
             href="#"
             onClick={(e) => { e.preventDefault(); navigate(user ? getDefaultRouteForRoles(user.roles) : '/'); }}
-            style={{ color: color.headerText, textDecoration: 'none', cursor: 'pointer' }}
+            style={{ color: color.headerText, textDecoration: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}
             aria-label="Finding A Bed Tonight — go to home page"
           >
-            {isMobile ? <FormattedMessage id="app.nameShort" /> : <FormattedMessage id="app.name" />}
+            <Wordmark markSize={isMobile ? 24 : 28} gap={isMobile ? 8 : 10}>
+              {isMobile ? <FormattedMessage id="app.nameShort" /> : <FormattedMessage id="app.name" />}
+            </Wordmark>
           </a>
         </h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '8px' : '12px' }}>
@@ -557,6 +563,18 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
                   >
                     <FormattedMessage id="totp.settingsButton" defaultMessage="Security" />
                   </button>
+                  <button
+                    data-testid="header-overflow-whats-new"
+                    role="menuitem"
+                    onClick={() => { setKebabOpen(false); setWhatsNewAll(true); }}
+                    style={{
+                      display: 'block', width: '100%', padding: '12px 16px',
+                      backgroundColor: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer',
+                      fontSize: text.base, color: color.text, minHeight: '44px',
+                    }}
+                  >
+                    <FormattedMessage id="whatsNew.menu" />
+                  </button>
                   {/* Help — issue-reporting-feedback §3.1-§3.7. DV-policy-on
                       tenants get mailto:; others get the GH issue chooser. */}
                   <a
@@ -610,6 +628,10 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
           )}
         </div>
       </header>
+
+      {user && (
+        <WhatsNewStrip userId={user.userId} roles={user.roles} showAll={whatsNewAll} onClose={() => setWhatsNewAll(false)} />
+      )}
 
       <ConnectionStatusBanner connected={connected} />
 
@@ -691,6 +713,22 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
               </>
             )}
             <FooterReportProblemLink appVersion={appVersion} />
+            {user && (
+              <>
+                {' · '}
+                <button
+                  type="button"
+                  data-testid="whats-new-open"
+                  onClick={() => { setWhatsNewAll(true); window.scrollTo({ top: 0 }); }}
+                  style={{
+                    background: 'none', border: 'none', padding: '4px 0', cursor: 'pointer',
+                    color: color.primaryText, fontSize: text.xs, textDecoration: 'underline',
+                  }}
+                >
+                  <FormattedMessage id="whatsNew.menu" />
+                </button>
+              </>
+            )}
           </footer>
         </main>
       </div>
