@@ -251,4 +251,14 @@ describe('text typed at a hold\'s Confirm card (independent review, 5a.7)', () =
     expect(shelterOf(r.state)).toBe('s1');
     expect(r.effects.some((e) => e.type === 'execute')).toBe(false);
   });
+
+  it('a group the shelter does not list: chat says so and the card stays as it was', () => {
+    const c = chat(ctx(), [OAK], 'hold the first one', 'single adults');
+    const before = c.state.phase;
+    const r = reduce(c.state, { type: 'utterance', text: 'make it for a veteran' }, { grammar: g });
+    const last = r.state.messages[r.state.messages.length - 1];
+    expect(last.text).toMatchObject({ key: 'chat.change.groupNotHere', values: { population: 'VETERAN' } });
+    expect(r.state.phase).toEqual(before);
+    expect(r.effects.some((e) => e.type === 'execute')).toBe(false);
+  });
 });

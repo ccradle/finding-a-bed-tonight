@@ -1001,6 +1001,8 @@
   "chat.error.rateLimited": "Slowed down. Try again in {seconds} seconds.",
   "chat.error.generic": "That did not go through. Try again or open the form.",
   "chat.counts.loadFailed": "The current counts could not be loaded, so nothing was changed. You can use the form.",
+  "chat.change.groupNotHere": "{shelter} does not list beds for this group: {population}. The hold on the card is unchanged.",
+  "chat.counts.same": "That cannot be applied ({population}): the counts show {occupied} occupied, {held} held, {open} open. Nothing was changed.",
   "chat.counts.notServed": "{shelter} has no beds listed for this group: {population}. Nothing was changed.",
   "chat.hold.searchFirst": "Search for beds first, then choose a shelter from the results.",
   "chat.hold.refused": "No bed could be held at {shelter} for this group: {population}. The shelter may be full or closed, or may not take this group. You can search for other beds.",

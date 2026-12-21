@@ -151,6 +151,28 @@ describe('open-bed and full reports', () => {
   });
 });
 
+describe('a report that changes nothing', () => {
+  it('"someone just left" with nobody in: no Confirm, nothing sent', () => {
+    const c = chat().say('someone just left').counts({ SINGLE_ADULT: snap('SINGLE_ADULT', 4, 0, 1) });
+    expect(c.last.text).toEqual({ key: 'chat.counts.same', values: { population: 'SINGLE_ADULT', occupied: 0, held: 1, open: 3 } });
+    expect(c.state.phase.kind).toBe('idle');
+    expect(c.last.chips!.some((x) => x.kind === 'confirm')).toBe(false);
+    c.say('yes');
+    expect(c.all.some((e) => e.type === 'execute')).toBe(false);
+  });
+
+  it('"2 people checked in" with no room: no Confirm', () => {
+    const c = chat().say('2 people checked in').counts({ SINGLE_ADULT: snap('SINGLE_ADULT', 4, 3, 1) });
+    expect(c.last.text).toMatchObject({ key: 'chat.counts.same' });
+    expect(c.state.phase.kind).toBe('idle');
+  });
+
+  it('"we are full" when already full still gets its card: confirming re-reports the count', () => {
+    const c = chat().say('we are full').counts({ SINGLE_ADULT: snap('SINGLE_ADULT', 4, 3, 1) });
+    expect(c.state.phase.kind).toBe('confirming');
+  });
+});
+
 describe('a departure with an open figure (5a.2a)', () => {
   it('when the departure leads to the stated figure: one card, one change', () => {
     const c = chat().say('ya se fue una persona, tengo 4 camas libres').counts(ONE);

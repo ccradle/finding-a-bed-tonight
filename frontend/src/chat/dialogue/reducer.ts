@@ -321,7 +321,14 @@ function changeChoice(state: DialogueState, phase: Extract<Phase, { kind: 'confi
     const v = fold(named);
     for (const [canonical, forms] of deps.grammar.lexicons.population.entries) {
       // the shelter stays the one on the card, by id: its name may match another shelter in a newer list
-      if (forms.includes(v)) return hold({ shelterId: phase.slots.shelterId, shelterName: phase.slots.shelterName, population: canonical });
+      if (!forms.includes(v)) continue;
+      // a group the shelter does not list would be refused by the server: say so and leave the card as it is
+      const listed = Object.keys(ctx.lastResults.find((o) => o.id === phase.slots.shelterId)?.open ?? {});
+      if (listed.length > 0 && !listed.includes(canonical)) {
+        const text = t('chat.change.groupNotHere', { shelter: phase.slots.shelterName ?? '', population: canonical });
+        return { state: push(state, { from: 'bot', text, reply: 'change' }), effects: [] };
+      }
+      return hold({ shelterId: phase.slots.shelterId, shelterName: phase.slots.shelterName, population: canonical });
     }
   }
   // A shelter name replaces the choice only when the sentence is the name, or change wording is followed
@@ -829,6 +836,12 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       const bad = problemIn(counts, event.snapshots);
       if (bad) return stop(t('chat.counts.impossible', { n: bad.change.open, population: bad.change.unit, total: bad.snap.bedsTotal, held: bad.snap.bedsOnHold, max: openLimit(bad.snap) }));
       const result = resultOf(counts, event.snapshots) ?? {};
+      // an arrival or departure that cannot be applied (nobody in, or no room): no Confirm for a card that would
+      // change nothing. A stated number equal to the current one still gets its card: confirming it re-reports the count.
+      if (counts.length > 0 && counts.every((c) => 'delta' in c) && Object.entries(result).every(([unit, r]) => r.occupied === event.snapshots[unit].bedsOccupied)) {
+        const [unit, r] = Object.entries(result)[0] ?? [];
+        if (unit) return stop(t('chat.counts.same', { population: unit, occupied: r.occupied, held: r.held, open: r.open }));
+      }
       slots = { ...slots, expected: Object.fromEntries(Object.entries(result).map(([unit, r]) => [unit, { occupied: r.occupied, held: r.held }])) };
       return { state: askConfirm(next, ph.intent, slots, moved ? t('chat.counts.moved') : undefined), effects: [] };
     }

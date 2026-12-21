@@ -1001,6 +1001,8 @@
   "chat.error.rateLimited": "Vamos despacio. Intenta de nuevo en {seconds} segundos.",
   "chat.error.generic": "No se completó. Intenta de nuevo o abre el formulario.",
   "chat.counts.loadFailed": "No se pudieron cargar los conteos actuales, así que no se cambió nada. Puedes usar el formulario.",
+  "chat.change.groupNotHere": "{shelter} no tiene camas registradas para este grupo: {population}. La reserva en la tarjeta no cambió.",
+  "chat.counts.same": "Eso no se puede aplicar ({population}): los conteos muestran {occupied} ocupadas, {held} reservadas, {open} libres. No se cambió nada.",
   "chat.counts.notServed": "{shelter} no tiene camas registradas para este grupo: {population}. No se cambió nada.",
   "chat.hold.searchFirst": "Busca camas primero y luego elige un refugio de los resultados.",
   "chat.hold.refused": "No se pudo reservar una cama en {shelter} para este grupo: {population}. El refugio puede estar lleno o cerrado, o puede que no reciba a este grupo. Puedes buscar otras camas.",
