@@ -21,9 +21,30 @@ export interface Notification {
   acted: boolean;
 }
 
+/**
+ * Counts over ALL of the user's unread notifications, from GET /notifications/count.
+ * The loaded list is a page (20) plus what the stream delivered (at most 50), so it cannot
+ * answer "how many are critical" or "is there an escalation" for a user with more (#307).
+ */
+export interface CriticalSummary {
+  critical: number;
+  criticalEscalations: number;
+  oldestEscalationReferralId: string | null;
+}
+const NO_CRITICALS: CriticalSummary = { critical: 0, criticalEscalations: 0, oldestEscalationReferralId: null };
+
+function toSummary(data: Partial<CriticalSummary> | null | undefined): CriticalSummary {
+  return {
+    critical: typeof data?.critical === 'number' ? data.critical : 0,
+    criticalEscalations: typeof data?.criticalEscalations === 'number' ? data.criticalEscalations : 0,
+    oldestEscalationReferralId: typeof data?.oldestEscalationReferralId === 'string' ? data.oldestEscalationReferralId : null,
+  };
+}
+
 interface UseNotificationsReturn {
   notifications: Notification[];
   unreadCount: number;
+  criticalSummary: CriticalSummary;
   markRead: (id: string) => Promise<void>;
   markAllRead: () => Promise<void>;
   dismiss: (id: string) => void;
@@ -92,6 +113,21 @@ export function useNotifications(): UseNotificationsReturn {
   const [loadingMore, setLoadingMore] = useState(false);
   const pageRef = useRef(0);
 
+  // #307: server-side critical counts for the banner. Refreshed, never adjusted locally.
+  const [criticalSummary, setCriticalSummary] = useState<CriticalSummary>(NO_CRITICALS);
+  const summaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshCriticalSummary = useCallback(() => {
+    // Coalesce bursts (stream catch-up delivers up to 50 at once) into one request.
+    if (summaryTimerRef.current) clearTimeout(summaryTimerRef.current);
+    summaryTimerRef.current = setTimeout(() => {
+      summaryTimerRef.current = null;
+      api.get<Partial<CriticalSummary>>('/api/v1/notifications/count')
+        .then((data) => setCriticalSummary(toSummary(data)))
+        .catch(() => { /* keep the last known counts */ });
+    }, 300);
+  }, []);
+  useEffect(() => () => { if (summaryTimerRef.current) clearTimeout(summaryTimerRef.current); }, []);
+
   // Badge count = REST baseline + SSE delta
   const unreadCount = Math.max(0, restUnreadCount + sseDelta);
 
@@ -127,8 +163,9 @@ export function useNotifications(): UseNotificationsReturn {
       fetch(`${baseUrl}/api/v1/notifications?unread=true&page=0&size=${PAGE_SIZE}`, { headers, signal: controller.signal })
         .then((r) => r.ok ? r.json() : Promise.reject()),
     ])
-      .then(([countData, listData]: [{ unread: number }, { items: Array<Record<string, unknown>>; hasMore: boolean }]) => {
+      .then(([countData, listData]: [{ unread: number } & Partial<CriticalSummary>, { items: Array<Record<string, unknown>>; hasMore: boolean }]) => {
         setRestUnreadCount(countData.unread);
+        setCriticalSummary(toSummary(countData));
         restCountLoaded.current = true;
         setSseDelta(0);
         setHasMoreState(listData.hasMore);
@@ -165,7 +202,8 @@ export function useNotifications(): UseNotificationsReturn {
     try {
       await api.patch<void>(`/api/v1/notifications/${id}/read`);
     } catch { /* best-effort — local state already updated */ }
-  }, []);
+    refreshCriticalSummary();
+  }, [refreshCriticalSummary]);
 
   // Phase 3 task 7.4 — listen for markActed events dispatched by the
   // markNotificationsActedByPayload helper after its PATCH batch succeeds.
@@ -182,10 +220,11 @@ export function useNotifications(): UseNotificationsReturn {
       setNotifications((prev) => prev.map((n) =>
         idSet.has(n.id) ? { ...n, acted: true, read: true } : n,
       ));
+      refreshCriticalSummary();
     };
     window.addEventListener(FABT_NOTIFICATIONS_ACTED, handler);
     return () => window.removeEventListener(FABT_NOTIFICATIONS_ACTED, handler);
-  }, []);
+  }, [refreshCriticalSummary]);
 
   // T-42: Mark all as read — calls REST, updates local state (excludes CRITICAL per D3)
   const markAllRead = useCallback(async () => {
@@ -215,7 +254,8 @@ export function useNotifications(): UseNotificationsReturn {
     try {
       await api.patch<void>(`/api/v1/notifications/${id}/read`);
     } catch { /* best-effort — local state already updated */ }
-  }, []);
+    refreshCriticalSummary();
+  }, [refreshCriticalSummary]);
 
   const loadMore = useCallback(async () => {
     if (!hasMoreState || loadingMore) return;
@@ -278,7 +318,9 @@ export function useNotifications(): UseNotificationsReturn {
     if (restCountLoaded.current) {
       setSseDelta((d) => d + 1);
     }
-  }, []);
+    // #307: a critical arrival changes the banner's counts; ask the server for them.
+    if (data?.severity === 'CRITICAL') refreshCriticalSummary();
+  }, [refreshCriticalSummary]);
 
   useEffect(() => {
     if (!isAuthenticated || !token) return;
@@ -317,10 +359,11 @@ export function useNotifications(): UseNotificationsReturn {
 
           case 'refresh':
             // Server says gap too large — refetch REST count and trigger page refreshes
-            api.get<{ unread: number }>('/api/v1/notifications/count')
+            api.get<{ unread: number } & Partial<CriticalSummary>>('/api/v1/notifications/count')
               .then((data) => {
                 setRestUnreadCount(data.unread);
                 setSseDelta(0);
+                setCriticalSummary(toSummary(data));
               })
               .catch(() => {});
             window.dispatchEvent(new Event(SSE_REFERRAL_UPDATE));
@@ -416,6 +459,7 @@ export function useNotifications(): UseNotificationsReturn {
   return {
     notifications,
     unreadCount,
+    criticalSummary,
     markRead,
     markAllRead,
     dismiss,

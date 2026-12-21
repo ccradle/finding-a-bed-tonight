@@ -1388,7 +1388,7 @@ The read timeout is enforced via `JdkClientHttpRequestFactory.setReadTimeout()` 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/api/v1/notifications` | Any authenticated | List notifications for authenticated user. Supports `?unread=true` filter. Ordered by `created_at DESC` |
-| `GET` | `/api/v1/notifications/count` | Any authenticated | Returns `{"unread": N}` — used by the header bell badge |
+| `GET` | `/api/v1/notifications/count` | Any authenticated | Counts over all of the user's unread notifications, not a page: `{"unread": N, "critical": N, "criticalEscalations": N, "oldestEscalationReferralId": "…"}` (the last is left out when there is none). `unread` is the bell badge; the rest drive the critical banner and its escalation link |
 | `GET` | `/api/v1/notifications/stream` | Any authenticated | Server-Sent Events stream. Bearer token in the Authorization header (fetchEventSource); the `?token=` query form was removed in edge-identity-and-rate-limits (EventSource API does not support Authorization header). Events: `dv-referral.responded`, `dv-referral.requested`, `availability.updated`, `surge.activated`. 5-minute timeout, client auto-reconnects |
 | `PATCH` | `/api/v1/notifications/{id}/read` | Any authenticated | Mark notification as read (204, idempotent) |
 | `PATCH` | `/api/v1/notifications/{id}/acted` | Any authenticated | Mark notification as acted (204). Required for CRITICAL severity notifications |
