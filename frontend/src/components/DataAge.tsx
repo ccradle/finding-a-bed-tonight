@@ -47,6 +47,7 @@ export function DataAge({ dataAgeSeconds }: DataAgeProps) {
   const ageInfo = getAgeLabelId(dataAgeSeconds);
   const ageText = intl.formatMessage({ id: ageInfo.id }, ageInfo.values);
   const tooltip = intl.formatMessage({ id: getTooltipId(dataAgeSeconds) });
+  const known = dataAgeSeconds != null;
 
   return (
     <span
@@ -59,7 +60,7 @@ export function DataAge({ dataAgeSeconds }: DataAgeProps) {
         alignItems: 'center',
         gap: '4px',
       }}
-      aria-label={`${statusLabel}: ${ageText}`}
+      aria-label={known ? `${statusLabel}: ${ageText}` : statusLabel}
     >
       <span
         style={{
@@ -72,8 +73,9 @@ export function DataAge({ dataAgeSeconds }: DataAgeProps) {
         aria-hidden="true"
       />
       <span style={{ fontWeight: weight.semibold }}>{statusLabel}</span>
-      {' · '}
-      {ageText}
+      {/* with no report time both labels are the same word: say it once */}
+      {known && ' · '}
+      {known && ageText}
     </span>
   );
 }

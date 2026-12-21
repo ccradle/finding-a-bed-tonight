@@ -301,7 +301,11 @@ test.describe('T-55a: Manual hold endpoint (API-level regression guards)', () =>
     // check. Pick the FIRST non-DV shelter (cocadmin is not assigned to any
     // shelter by default; if they happened to be assigned the test would still
     // pass because the admin bypass triggers before the assignment check).
-    const anyShelter = shelters.find(s => !s.dvShelter && s.totalBedsAvailable != null);
+    // Prefer one with a bed free right now: on a reused local database earlier runs' holds can fill the
+    // first shelter in every group, and the hold then answers 409 "No beds available", which is correct
+    // behaviour and not what this test guards (same reason as in getFirstPopulationType).
+    const nonDv = shelters.filter(s => !s.dvShelter && s.totalBedsAvailable != null);
+    const anyShelter = nonDv.find(s => (s.totalBedsAvailable ?? 0) > 0) ?? nonDv[0];
     expect(anyShelter, 'Seed data must include at least one non-DV shelter with capacity data').toBeDefined();
     const populationType = await getFirstPopulationType(adminToken, anyShelter!.id);
 

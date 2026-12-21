@@ -191,6 +191,9 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
           aria-live="polite"
           aria-label={intl.formatMessage({ id: 'chat.log.label' })}
           data-testid="chat-log"
+          // WCAG 2.1.1: the log scrolls, so it must be reachable by keyboard even when it holds only text
+          // (several replies in a row with no button). Arrow keys and Page Up/Down then scroll it.
+          tabIndex={0}
           style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
         >
           {messages.map((m) => (
@@ -340,6 +343,7 @@ function Bubble({ message, children }: { message: Message; children?: React.Reac
       role={message.role}
       aria-live={message.role === 'alert' ? 'assertive' : undefined}
       data-testid={bot ? 'chat-msg-bot' : 'chat-msg-user'}
+      data-reply={message.reply}
       style={{
         alignSelf: bot ? 'flex-start' : 'flex-end',
         maxWidth: '92%',
