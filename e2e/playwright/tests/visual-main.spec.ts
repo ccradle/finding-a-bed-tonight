@@ -128,6 +128,21 @@ async function fixedData(page: Page, screen: string, record: boolean, baseURL: s
   if (!fs.existsSync(file)) throw new Error(`missing ${file}: record it first with VISUAL_RECORD=1`);
   const fixture = JSON.parse(fs.readFileSync(file, 'utf8')) as Fixture;
   await page.clock.setFixedTime(new Date(fixture.fixedTime));
+  // The notification stream is live data too: on connect it replays up to 50 unread
+  // notifications, which changed the banner in 20 pictures when the database moved on. Give the
+  // page a stream that connects, delivers nothing and stays open. (A routed response cannot stay
+  // open: it ends, the app reconnects, and the "reconnecting" strip flickers into the pictures.)
+  await page.addInitScript(() => {
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (!url.includes('/api/v1/notifications/stream')) return realFetch(input, init);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(new TextEncoder().encode('event: connected\ndata: {}\n\n')); },
+      });
+      return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+    };
+  });
   await page.route('**/api/v1/**', async (route: Route) => {
     const hit = fixture.responses[keyOf(route.request().method(), route.request().url())];
     if (!hit) return route.fallback();
