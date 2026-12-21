@@ -88,12 +88,12 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green** — REHEARSAL_EVIDENCE
+- [x] **Rehearsal within 72 h, twice, green** — runs 1 and 2 (`logs/rehearsal-v0.66.0-run1-20261221T0016Z.log`, `…-run2-20261221T0022Z.log`) on a574860 and run 3 (`…-run3-20261221T0030Z.log`) on 1593712, the final code: all three `REHEARSAL PASS`, smoke 18 passed + 2 skipped (the demo-site-only tests).
 - [x] **Backend suite green** — 1738 tests, 0 failures (`logs/mvn-test-chat-nq-run1.log`; later commits are frontend, tests, docs and scripts).
-- [x] **Frontend** — unit tests, lint, type check, build, chat chunk under 55 KB, question set 256 of 256 with all four gates. FRONTEND_EVIDENCE
-- [ ] **Browser suite through nginx, local** — BROWSER_EVIDENCE
+- [x] **Frontend** — unit tests, lint, type check, build, chat chunk under 55 KB, question set 256 of 256 with all four gates. 1159 unit tests on 1593712; chat chunk 45,170 of 56,320 bytes gzipped.
+- [x] **Browser suite through nginx, local** — 425 passed, 1 failed, 7 skipped (`logs/pw-full-chat-nq-run1.log`). The failure was `manual-hold.spec.ts` (c) choosing a shelter with no free bed on a reused local database (409 "No beds available", correct behaviour); the test now prefers a shelter with a free bed and passes. Not rerun in full after that test change or the safety phrase commit; the PR's E2E job is the full rerun.
 - [x] **DV attack suites** — unit (`dvAttack.test.ts`, `dvGuardrails.test.ts`, `followUp.test.ts`) and browser (`chat-dv-attack.spec.ts`) green on this code; an independent review of the question, follow-up, change-at-Confirm and coordinator-report paths found no leak and no way around Confirm, and its four findings are fixed with tests.
-- [ ] **Held-back question set run once** and the result recorded as measured (not tuned against).
+- [x] **Held-back question set run once** — 7 of 27 as expected, 14 wrong, two of them danger sentences with no safety reply (recorded in the OpenSpec change's `question-set-findings.md`). The two safety failures are fixed as a class in 1593712. The other misses are coverage gaps and stay open: chat understands less new wording than the working set's 256 of 256 suggests.
 - [ ] **Operator decision on the two people reviews** (DV advocacy; native Spanish): recorded, or an explicit waiver to deploy first.
 - [ ] **PR merged; CI green on main** incl. `Backend`, `Frontend` (lint is a gate since #302), `E2E` (nginx), legal-language scan.
 - [ ] **pom is 0.66.0**; **CHANGELOG `[v0.66.0]`** heading carries the ship date (it is `[Unreleased]` on the branch).
@@ -164,7 +164,7 @@ docker logs fabt-backend --since 15m 2>&1 | grep -c '"level":"ERROR"'           
 cd <laptop checkout>/e2e/playwright && rm -rf deploy/.auth
 FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=deploy/playwright.config.ts --project=chromium \
     --reporter=list --fail-on-flaky-tests post-deploy-smoke 2>&1 | tee ../../logs/post-deploy-smoke-v0.66.0.log
-# Expect 20/20 first attempt (test 17 is new: a question search and a location question).
+# Expect 20/20 first attempt (test 17 is new: a question search and a location question). The config has no default target: FABT_BASE_URL is required.
 ```
 
 ### 6.3. Behaviour checks (public path, demo tenant, private window)
