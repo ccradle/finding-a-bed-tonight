@@ -118,7 +118,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
       <div
         onClick={onClose}
         style={{
-          position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.3)', zIndex: 1000,
+          position: 'fixed', inset: 0, backgroundColor: color.scrimLight, zIndex: 1000,
         }}
       />
       {/* Drawer */}
@@ -129,7 +129,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
         data-testid="user-edit-drawer"
         style={{
           position: 'fixed', top: 0, right: 0, bottom: 0, width: '400px', maxWidth: '90vw',
-          backgroundColor: color.bg, boxShadow: '-4px 0 20px rgba(0,0,0,0.15)',
+          backgroundColor: color.bg, boxShadow: `-4px 0 20px ${color.shadowMd}`,
           zIndex: 1001, display: 'flex', flexDirection: 'column', overflow: 'hidden',
         }}
       >
@@ -323,7 +323,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
         {/* Deactivation confirmation dialog */}
         {showDeactivateConfirm && (
           <div style={{
-            position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.4)',
+            position: 'absolute', inset: 0, backgroundColor: color.scrimLight,
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1002,
           }}>
             <div
@@ -332,7 +332,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
               data-testid="deactivate-confirm-dialog"
               style={{
                 backgroundColor: color.bg, borderRadius: 12, padding: '24px',
-                maxWidth: 360, boxShadow: '0 8px 30px rgba(0,0,0,0.2)',
+                maxWidth: 360, boxShadow: `0 8px 30px ${color.shadowLg}`,
               }}
             >
               <h3 style={{ margin: '0 0 12px', fontSize: text.base, fontWeight: weight.bold }}>

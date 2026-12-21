@@ -38,12 +38,12 @@ export function ReleaseDialog({ intent, busy, onCancel, onConfirm }: {
       data-testid="bed-maintenance-release-dialog"
       onKeyDown={(e) => { if (e.key === 'Escape' && !busy) onCancel(); }}
       style={{
-        position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)',
+        position: 'fixed', inset: 0, backgroundColor: color.scrim,
         display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
       }}
     >
       <div style={{ backgroundColor: color.bg, borderRadius: 12, padding: 24, maxWidth: 560, width: '90%',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.25)' }}>
+        boxShadow: `0 8px 32px ${color.shadowLg}` }}>
         <h2 id="bed-maintenance-release-title"
           style={{ margin: 0, fontSize: text.lg, fontWeight: weight.bold, color: color.text }}>
           {isAll

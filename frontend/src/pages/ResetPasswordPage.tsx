@@ -60,7 +60,7 @@ export function ResetPasswordPage() {
     }}>
       <div style={{
         backgroundColor: color.bg, borderRadius: 12, padding: 40,
-        width: '100%', maxWidth: 420, boxShadow: '0 4px 6px rgba(0,0,0,0.07)',
+        width: '100%', maxWidth: 420, boxShadow: `0 4px 6px ${color.shadowSm}`,
       }}>
         <h2 style={{ fontSize: text.lg, fontWeight: weight.medium, color: color.text, marginBottom: 8, textAlign: 'center' }}>
           <FormattedMessage id="resetPassword.title" />

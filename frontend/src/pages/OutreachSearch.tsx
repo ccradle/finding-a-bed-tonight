@@ -635,7 +635,7 @@ export function OutreachSearch() {
       <div style={{
         background: `linear-gradient(135deg, ${color.headerGradientStart} 0%, ${color.headerGradientMid} 50%, ${color.headerGradientEnd} 100%)`,
         borderRadius: 16, padding: '28px 24px', marginBottom: 20, color: color.textInverse,
-        boxShadow: '0 4px 24px rgba(0,0,0,0.15)',
+        boxShadow: `0 4px 24px ${color.shadowMd}`,
       }}>
         <h1 style={{ margin: 0, fontSize: text['2xl'], fontWeight: weight.extrabold, letterSpacing: '-0.03em' }}>
           <FormattedMessage id="search.title" />
@@ -649,9 +649,9 @@ export function OutreachSearch() {
       {activeSurge && (
         <div style={{
           padding: '14px 20px', borderRadius: 12, marginBottom: 14,
-          background: `linear-gradient(135deg, transparent 0%, rgba(0,0,0,0.25) 100%), ${color.errorMid}`,
+          background: `linear-gradient(135deg, transparent 0%, ${color.shade} 100%), ${color.errorMid}`,
           color: color.textInverse, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          boxShadow: '0 2px 12px rgba(220,38,38,0.3)',
+          boxShadow: `0 2px 12px ${color.glowError}`,
         }}>
           <div>
             <div style={{ fontSize: text.sm, fontWeight: weight.extrabold, letterSpacing: '0.06em', marginBottom: 2 }}>
@@ -1043,7 +1043,7 @@ export function OutreachSearch() {
               transition: 'border-color 0.12s, box-shadow 0.12s',
               // No opacity reduction — WCAG 1.4.3 contrast requirement
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.borderColor = color.borderFocus; e.currentTarget.style.boxShadow = '0 2px 12px rgba(59,130,246,0.1)'; }}
+            onMouseEnter={(e) => { e.currentTarget.style.borderColor = color.borderFocus; e.currentTarget.style.boxShadow = `0 2px 12px ${color.glowPrimary}`; }}
             onMouseLeave={(e) => { e.currentTarget.style.borderColor = isFull ? color.errorBorder : color.border; e.currentTarget.style.boxShadow = 'none'; }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 3 }}>
@@ -1231,7 +1231,7 @@ export function OutreachSearch() {
 
       {/* Detail modal */}
       {selectedShelter && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: color.scrim, zIndex: 1000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
           onClick={() => setSelectedShelter(null)}>
           <div
             ref={detailModalRef}
@@ -1413,7 +1413,7 @@ export function OutreachSearch() {
 
       {/* DV Referral Request Modal */}
       {referralModal && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1002, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: color.scrim, zIndex: 1002, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           onClick={() => setReferralModal(null)}>
           <div
             ref={referralModalRef}
@@ -1425,7 +1425,7 @@ export function OutreachSearch() {
             data-testid="referral-modal"
             style={{
               backgroundColor: color.bg, borderRadius: 16, width: '90%', maxWidth: 440, padding: '28px 24px',
-              boxShadow: '0 8px 32px rgba(0,0,0,0.2)', outline: 'none',
+              boxShadow: `0 8px 32px ${color.shadowLg}`, outline: 'none',
             }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ margin: '0 0 4px', fontSize: text.lg, fontWeight: weight.extrabold, color: color.dvText }}>
               <FormattedMessage id="referral.title" />
@@ -1648,7 +1648,7 @@ export function OutreachSearch() {
       )}
 
       {detailLoading && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.3)', zIndex: 1001, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: color.scrimLight, zIndex: 1001, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ backgroundColor: color.bg, borderRadius: 16, padding: 32 }}><Spinner /></div>
         </div>
       )}

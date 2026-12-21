@@ -97,6 +97,10 @@ export const color = {
   headerGradientStart: 'var(--color-header-gradient-start)',
   headerGradientMid: 'var(--color-header-gradient-mid)',
   headerGradientEnd: 'var(--color-header-gradient-end)',
-  headerBorder: 'var(--color-header-border)',             // outlines of header controls
-  headerBorderStrong: 'var(--color-header-border-strong)',
+  // Outline of a control that sits on a solid colour fill (header, surge banner)
+  fillBorder: 'var(--color-fill-border)',
+  fillBorderStrong: 'var(--color-fill-border-strong)',
+  shade: 'var(--color-shade)',             // darkening laid over a solid fill
+  glowError: 'var(--color-glow-error)',     // glow under the surge banner
+  glowPrimary: 'var(--color-glow-primary)', // glow under a hovered card
 } as const;

@@ -142,8 +142,13 @@
   --color-header-gradient-start: #0c1929;
   --color-header-gradient-mid: #1a3a5c;
   --color-header-gradient-end: #0f2940;
-  --color-header-border: rgba(255, 255, 255, 0.3);         /* outlines of header controls */
-  --color-header-border-strong: rgba(255, 255, 255, 0.5);
+  /* Outline of a control that sits on a solid colour fill (header, surge banner) */
+  --color-fill-border: rgba(255, 255, 255, 0.3);
+  --color-fill-border-strong: rgba(255, 255, 255, 0.5);
+  /* Darkening laid over a solid fill to give a banner depth; coloured glows under raised elements */
+  --color-shade: rgba(0, 0, 0, 0.25);
+  --color-glow-error: rgba(220, 38, 38, 0.3);
+  --color-glow-primary: rgba(59, 130, 246, 0.1);
 }
 
 /* ─── Dark mode overrides ─── */
@@ -246,6 +251,7 @@ html {
 }
 
 body {
+  margin: 0; /* the browser default is 8px, which framed the whole app in white (brand-refresh 4.6) */
   background-color: var(--color-bg);
   color: var(--color-text);
 }

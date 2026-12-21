@@ -149,7 +149,7 @@ export function ContactSettings() {
                 padding: 16,
                 marginBottom: 16,
                 border: `1px solid ${color.border}`,
-                boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+                boxShadow: `0 1px 3px ${color.shadowSm}`,
             }}
             data-testid="contact-settings"
         >

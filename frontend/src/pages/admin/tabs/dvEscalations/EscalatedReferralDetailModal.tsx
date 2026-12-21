@@ -198,7 +198,7 @@ export function EscalatedReferralDetailModal({
         data-testid="dv-escalation-detail-backdrop"
         style={{
           position: 'fixed', inset: 0,
-          backgroundColor: 'rgba(0,0,0,0.4)',
+          backgroundColor: color.scrimLight,
           zIndex: 1000,
         }}
       />
@@ -216,7 +216,7 @@ export function EscalatedReferralDetailModal({
           width: '92vw', maxWidth: 560, maxHeight: '88vh',
           backgroundColor: color.bg,
           borderRadius: 14,
-          boxShadow: '0 20px 60px rgba(0,0,0,0.35)',
+          boxShadow: `0 20px 60px ${color.shadowXl}`,
           zIndex: 1001,
           display: 'flex', flexDirection: 'column', overflow: 'hidden',
         }}

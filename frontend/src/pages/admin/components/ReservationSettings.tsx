@@ -127,7 +127,7 @@ export function ReservationSettings() {
   if (!loaded) return null;
 
   return (
-    <div style={{ background: color.bg, borderRadius: 12, padding: 16, marginBottom: 16, border: `1px solid ${color.border}`, boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}
+    <div style={{ background: color.bg, borderRadius: 12, padding: 16, marginBottom: 16, border: `1px solid ${color.border}`, boxShadow: `0 1px 3px ${color.shadowSm}` }}
       data-testid="reservation-settings">
       {/* §12 warroom H1 — explicit failure banner so the operator knows
           the rendered value (default 90) is NOT the server's current

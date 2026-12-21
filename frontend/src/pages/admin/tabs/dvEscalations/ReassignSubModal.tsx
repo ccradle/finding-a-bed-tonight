@@ -92,7 +92,7 @@ export function ReassignSubModal({ referralId, shelterName, onSuccess, onCancel 
       <div
         onClick={onCancel}
         style={{
-          position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.4)', zIndex: 1100,
+          position: 'fixed', inset: 0, backgroundColor: color.scrimLight, zIndex: 1100,
         }}
       />
       {/* Dialog */}
@@ -109,7 +109,7 @@ export function ReassignSubModal({ referralId, shelterName, onSuccess, onCancel 
           width: '90vw', maxWidth: 520, maxHeight: '85vh',
           backgroundColor: color.bg,
           borderRadius: 14,
-          boxShadow: '0 20px 60px rgba(0,0,0,0.35)',
+          boxShadow: `0 20px 60px ${color.shadowXl}`,
           zIndex: 1101,
           display: 'flex', flexDirection: 'column', overflow: 'hidden',
         }}

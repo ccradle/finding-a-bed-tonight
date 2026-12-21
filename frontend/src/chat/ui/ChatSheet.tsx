@@ -150,7 +150,7 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   return (
     <div
       className={isMobile ? 'fabt-sheet-viewport' : undefined}
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, backgroundColor: isMobile ? 'rgba(0,0,0,0.4)' : 'transparent', pointerEvents: isMobile ? 'auto' : 'none' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, backgroundColor: isMobile ? color.scrimLight : 'transparent', pointerEvents: isMobile ? 'auto' : 'none' }}
       onClick={isMobile ? onClose : undefined}
       data-testid="chat-backdrop"
     >
@@ -166,7 +166,7 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
         className="fabt-safe-bottom"
         style={{
           ...panel, pointerEvents: 'auto', display: 'flex', flexDirection: 'column',
-          backgroundColor: color.bg, color: color.text, boxShadow: '0 -8px 32px rgba(0,0,0,0.18)',
+          backgroundColor: color.bg, color: color.text, boxShadow: `0 -8px 32px ${color.shadowMd}`,
           transition: `transform var(--motion-duration) ease-out, opacity var(--motion-duration) ease-out`,
         }}
       >

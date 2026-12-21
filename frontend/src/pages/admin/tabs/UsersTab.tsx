@@ -314,14 +314,14 @@ function UsersTab() {
       {/* Reset Password Modal */}
       {resetUser && (
         <div
-          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9000 }}
+          style={{ position: 'fixed', inset: 0, backgroundColor: color.scrim, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9000 }}
           onClick={(e) => { if (e.target === e.currentTarget) setResetUser(null); }}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="reset-password-title"
-            style={{ background: color.bg, borderRadius: 16, padding: 32, maxWidth: 420, width: '90%', boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}
+            style={{ background: color.bg, borderRadius: 16, padding: 32, maxWidth: 420, width: '90%', boxShadow: `0 8px 32px ${color.shadowLg}` }}
           >
             <h3 id="reset-password-title" style={{ margin: '0 0 20px', fontSize: text.xl, fontWeight: weight.bold, color: color.text }}>
               <FormattedMessage id="password.reset.title" values={{ username: resetUser.displayName }} />
@@ -369,7 +369,7 @@ function UsersTab() {
       {accessCodeUser && (
         <div style={{
           position: 'fixed', inset: 0, zIndex: 1002,
-          backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          backgroundColor: color.scrim, display: 'flex', alignItems: 'center', justifyContent: 'center',
         }} onClick={() => setAccessCodeUser(null)}>
           <div data-testid="access-code-modal" style={{
             backgroundColor: color.bg, borderRadius: 16, padding: 32, maxWidth: 400, width: '90%',

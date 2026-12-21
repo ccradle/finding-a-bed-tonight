@@ -13,6 +13,7 @@
  */
 
 import { useEffect } from 'react';
+import { printInk, printPaper } from '../../../theme/print';
 
 interface Props {
   codes: string[];
@@ -30,8 +31,8 @@ const PRINT_STYLES = `
       width: 100%;
       padding: 1in;
       font-family: monospace;
-      color: #000;
-      background: #fff;
+      color: ${printInk};
+      background: ${printPaper};
     }
     .platform-print-only h1 {
       font-family: sans-serif;

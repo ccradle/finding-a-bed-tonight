@@ -223,7 +223,7 @@ export function CoordinatorCombobox({ options, selected, onChange, isDvShelter }
               backgroundColor: color.bg,
               border: `1px solid ${color.borderMedium}`,
               borderRadius: '6px',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+              boxShadow: `0 4px 12px ${color.shadowSm}`,
               maxHeight: '200px',
               overflowY: 'auto',
               zIndex: 100,

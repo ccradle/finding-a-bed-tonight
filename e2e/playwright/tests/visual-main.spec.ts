@@ -196,6 +196,9 @@ async function capture(page: Page, screen: Screen, vp: typeof VIEWPORTS[number],
   if (record) return; // a recording run shows untidied rows; pictures come from the replay run
   await expect(page).toHaveScreenshot(`${screen.name}-${vp.name}-${scheme}.png`, {
     maxDiffPixelRatio: 0.002,
+    // Per-pixel tolerance well under the default 0.2, which let a 10% darker overlay and every
+    // shadow change through unnoticed. Same machine, same fonts: the pictures are deterministic.
+    threshold: 0.02,
     animations: 'disabled',
     mask: [page.getByTestId('app-version'), page.getByTestId('bed-maintenance-generated-at')],
   });

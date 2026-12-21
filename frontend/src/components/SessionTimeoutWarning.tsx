@@ -170,7 +170,7 @@ export function SessionTimeoutWarning({ expiresIn, onLogout }: Props) {
     <div
       style={{
         position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex',
+        backgroundColor: color.scrim, display: 'flex',
         alignItems: 'center', justifyContent: 'center', zIndex: 10000,
       }}
     >
@@ -183,7 +183,7 @@ export function SessionTimeoutWarning({ expiresIn, onLogout }: Props) {
         onKeyDown={handleKeyDown}
         style={{
           background: color.bg, borderRadius: 16, padding: 32, maxWidth: 420,
-          width: '90%', boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
+          width: '90%', boxShadow: `0 8px 32px ${color.shadowLg}`,
         }}
       >
         <h2 id="session-timeout-title" style={{ margin: '0 0 12px', fontSize: text.xl, fontWeight: weight.bold, color: color.text }}>

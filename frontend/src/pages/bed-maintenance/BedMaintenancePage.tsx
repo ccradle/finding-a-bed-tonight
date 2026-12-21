@@ -87,7 +87,7 @@ export function BedMaintenancePage() {
       <div style={{
         background: `linear-gradient(135deg, ${color.headerGradientStart} 0%, ${color.headerGradientMid} 50%, ${color.headerGradientEnd} 100%)`,
         borderRadius: 16, padding: '28px 24px', marginBottom: 20, color: color.textInverse,
-        boxShadow: '0 4px 24px rgba(0,0,0,0.15)' }}>
+        boxShadow: `0 4px 24px ${color.shadowMd}` }}>
         <h1 data-testid="bed-maintenance-heading"
           style={{ margin: 0, fontSize: text['2xl'], fontWeight: weight.extrabold, letterSpacing: '-0.03em' }}>
           <FormattedMessage id="bedMaintenance.title" />

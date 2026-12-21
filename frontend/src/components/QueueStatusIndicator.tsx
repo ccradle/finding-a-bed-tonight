@@ -39,7 +39,7 @@ export function QueueStatusIndicator({ count }: QueueStatusIndicatorProps) {
         style={{
           position: 'relative',
           background: 'transparent',
-          border: '1px solid rgba(255,255,255,0.3)',
+          border: `1px solid ${color.fillBorder}`,
           borderRadius: 8,
           padding: '6px 10px',
           cursor: 'pointer',
@@ -69,7 +69,7 @@ export function QueueStatusIndicator({ count }: QueueStatusIndicatorProps) {
             backgroundColor: color.bg,
             border: `1px solid ${color.border}`,
             borderRadius: 12,
-            boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
+            boxShadow: `0 4px 20px ${color.shadowMd}`,
             zIndex: 1000,
             padding: '12px 16px',
           }}

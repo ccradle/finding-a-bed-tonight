@@ -265,7 +265,7 @@ function DvEscalationsTab() {
             border: `1px solid ${color.warningMid}`,
             padding: '12px 16px', borderRadius: 8, fontSize: text.sm,
             fontWeight: weight.medium,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+            boxShadow: `0 4px 16px ${color.shadowMd}`,
           }}
         >
           {deepLinkToast}
