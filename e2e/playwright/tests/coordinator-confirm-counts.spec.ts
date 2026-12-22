@@ -122,6 +122,22 @@ test.describe('coordinator: counts are still right', () => {
     expect(seen.reads).toBe(readsBefore);
   });
 
+  test('saving a count sends the intake setting back as stored, not switched on', async ({ coordinatorPage: page }) => {
+    const seen = await stub(page, () => [row('SINGLE_ADULT', 12, { acceptingNewGuests: false }), row('WOMEN_ONLY', 5)]);
+    await openFirstShelter(page);
+
+    await page.getByTestId('occupied-plus-SINGLE_ADULT').click();
+    await page.getByTestId('save-avail-SINGLE_ADULT').click();
+    await page.getByTestId('occupied-plus-WOMEN_ONLY').click();
+    await page.getByTestId('save-avail-WOMEN_ONLY').click();
+
+    await expect.poll(() => seen.patches.length).toBe(2);
+    expect(seen.patches.map((p) => [p.populationType, p.bedsOccupied, p.acceptingNewGuests])).toEqual([
+      ['SINGLE_ADULT', 13, false],
+      ['WOMEN_ONLY', 6, true],
+    ]);
+  });
+
   test('one group refused: the message names the group confirmed and the one that was not', async ({ coordinatorPage: page }) => {
     const seen = await stub(page, () => [row('SINGLE_ADULT', 12), row('WOMEN_ONLY', 5)], 'WOMEN_ONLY');
     const id = await openFirstShelter(page);

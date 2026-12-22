@@ -176,6 +176,9 @@ export function CoordinatorDashboard() {
   const [deepLinkToast, setDeepLinkToast] = useState<string | null>(null);
   const [deepLinkAnnouncement, setDeepLinkAnnouncement] = useState('');
   const originalAvailRef = useRef<AvailabilityEdit[]>([]);
+  // The intake setting per group as the server last returned it. The card has no
+  // control for it, so a save sends it back unchanged instead of turning it on.
+  const acceptingRef = useRef<Record<string, boolean>>({});
 
   const fetchShelters = useCallback(async () => {
     setLoading(true);
@@ -286,6 +289,7 @@ export function CoordinatorDashboard() {
 
       // Initialize availability edit from current snapshots (single source of truth — D10)
       const availMap = new Map((detail.availability || []).map((a) => [a.populationType, a]));
+      acceptingRef.current = Object.fromEntries((detail.availability || []).map((a) => [a.populationType, a.acceptingNewGuests]));
       const availEdit = POPULATION_TYPES.map((pt) => {
         const a = availMap.get(pt);
         return {
@@ -579,7 +583,7 @@ export function CoordinatorDashboard() {
       bedsTotal: avail.bedsTotal,
       bedsOccupied: avail.bedsOccupied,
       bedsOnHold: avail.bedsOnHold,
-      acceptingNewGuests: true,
+      acceptingNewGuests: acceptingRef.current[popType] ?? true,
       overflowBeds: avail.overflowBeds,
     };
     try {
@@ -660,6 +664,7 @@ export function CoordinatorDashboard() {
         setConfirmCountsMessage({ tone: 'warn', text: intl.formatMessage({ id: 'coord.confirmCounts.readFailed' }) });
       } else if (outcome.kind === 'changed') {
         const freshMap = new Map(outcome.fresh.map((a) => [a.populationType, a]));
+        acceptingRef.current = Object.fromEntries(outcome.fresh.map((a) => [a.populationType, a.acceptingNewGuests]));
         const availEdit = POPULATION_TYPES.map((pt) => {
           const a = freshMap.get(pt);
           return {
