@@ -215,6 +215,11 @@ jobs:
         working-directory: frontend
         # A lint error fails the build. Until 2026-12-20 this step ended in `|| echo`, which hid 26 errors.
         run: npm run lint
+      - name: Unit tests
+        working-directory: frontend
+        # Until 2026-12-22 CI did not run the frontend unit suite at all: the chat DV attack tests, the question
+        # set and every reducer test ran only on a developer's machine. A failing unit test now fails the build.
+        run: npm test
       - name: Build
         working-directory: frontend
         run: npm run build

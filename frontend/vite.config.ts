@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -43,5 +43,11 @@ export default defineConfig({
   // original .tsx filenames. Temporary: revert before PR merge.
   build: {
     sourcemap: true,
+  },
+  test: {
+    // The first message a chat test sends runs every template's pattern for the first time, which costs
+    // close to a second on an idle laptop and several on a busy runner with every file starting at once.
+    // The 5 s default was being hit by that warm-up, not by behaviour. Sweeps that need more say so themselves.
+    testTimeout: 20_000,
   },
 })

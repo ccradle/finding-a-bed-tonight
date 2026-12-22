@@ -57,7 +57,22 @@ function rng(seed: number): () => number {
 
 interface SlotPick { text: string; canonical: string }
 
+/**
+ * The picks for a slot are the same for every partial sentence of a template, and the period list is costly to
+ * build (every form goes through the recognizer), so they are computed once per grammar, slot and language.
+ * Callers only read the list.
+ */
+const PICKS = new WeakMap<Grammar, Map<string, SlotPick[]>>();
 function slotPicks(g: Grammar, name: string, lang: 'en' | 'es'): SlotPick[] {
+  let byName = PICKS.get(g);
+  if (!byName) { byName = new Map(); PICKS.set(g, byName); }
+  const key = `${name}|${lang}`;
+  let picks = byName.get(key);
+  if (!picks) { picks = computePicks(g, name, lang); byName.set(key, picks); }
+  return picks;
+}
+
+function computePicks(g: Grammar, name: string, lang: 'en' | 'es'): SlotPick[] {
   const fromLex = (lex: Grammar['lexicons'][keyof Grammar['lexicons']]): SlotPick[] => {
     const picks: SlotPick[] = [];
     for (const [canonical, forms] of lex.entries) for (const f of forms) picks.push({ text: f, canonical });
