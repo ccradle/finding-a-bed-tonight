@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.68.0] — 2026-12-22 — Total and temporary beds, and surge start and end, by chat
+
 ### Added
 - **Total and temporary beds by chat** (#316): coordinators and CoC admins can change a group's total beds ("we now have 60 beds", "add 10 beds") and, during a surge, its temporary beds ("set overflow to 15"), in English and Spanish. Every change shows a card with the old and new number and needs Confirm. CoC admins also get the occupied-count report in chat.
 - **Surge start and end by chat** (#316): a CoC admin can start a CoC-wide surge with a reason and an optional end time, and end the active one. The card states that coordinators are notified. The demo site's refusal is shown as the server words it.
