@@ -12,6 +12,7 @@ import { classifyDeepLinkOutcome, reportDeepLinkClick } from '../services/notifi
 import { text, weight, leading } from '../theme/typography';
 import { color } from '../theme/colors';
 import { getPopulationTypeLabel } from '../utils/populationTypeLabels';
+import { confirmCounts, type ServerCountRow } from './confirmCounts';
 
 const POPULATION_TYPES = [
   'SINGLE_ADULT',
@@ -149,6 +150,9 @@ export function CoordinatorDashboard() {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [surgeActive, setSurgeActive] = useState(false);
+  // "Counts are still right" (shelter-facts-in-answers D3).
+  const [confirmingCounts, setConfirmingCounts] = useState(false);
+  const [confirmCountsMessage, setConfirmCountsMessage] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
 
   // notification-deep-linking (Issue #106) — host-owned UI state.
   //
@@ -276,6 +280,7 @@ export function CoordinatorDashboard() {
     }
     setDetailLoading(true);
     setError(null);
+    setConfirmCountsMessage(null);
     try {
       const detail = await api.get<ShelterDetail>(`/api/v1/shelters/${id}`);
 
@@ -623,6 +628,69 @@ export function CoordinatorDashboard() {
     }
   }, [editAvailability, intl, fetchShelters]);
 
+  // "Counts are still right": reads the counts again, sends nothing if they
+  // differ from the screen, never queues offline (design D3). The button is
+  // disabled while there are unsaved edits, so the screen equals the snapshot.
+  const confirmCountsStillRight = useCallback(async (shelterId: string) => {
+    setConfirmingCounts(true);
+    setConfirmCountsMessage(null);
+    const names = (types: string[]) => types.map((t) => getPopulationTypeLabel(t, intl)).join(', ');
+    try {
+      const outcome = await confirmCounts({
+        online: () => typeof navigator === 'undefined' || navigator.onLine,
+        read: async () => {
+          const detail = await api.get<ShelterDetail>(`/api/v1/shelters/${shelterId}`);
+          return (detail.availability || []).map((a): ServerCountRow => ({
+            populationType: a.populationType,
+            bedsTotal: a.bedsTotal,
+            bedsOccupied: a.bedsOccupied,
+            bedsOnHold: a.bedsOnHold,
+            overflowBeds: a.overflowBeds ?? 0,
+            acceptingNewGuests: a.acceptingNewGuests,
+          }));
+        },
+        send: async (row) => {
+          await api.patch(`/api/v1/shelters/${shelterId}/availability`, row);
+        },
+      }, originalAvailRef.current);
+
+      if (outcome.kind === 'offline') {
+        setConfirmCountsMessage({ tone: 'warn', text: intl.formatMessage({ id: 'coord.confirmCounts.offline' }) });
+      } else if (outcome.kind === 'readFailed') {
+        setConfirmCountsMessage({ tone: 'warn', text: intl.formatMessage({ id: 'coord.confirmCounts.readFailed' }) });
+      } else if (outcome.kind === 'changed') {
+        const freshMap = new Map(outcome.fresh.map((a) => [a.populationType, a]));
+        const availEdit = POPULATION_TYPES.map((pt) => {
+          const a = freshMap.get(pt);
+          return {
+            populationType: pt,
+            bedsTotal: a?.bedsTotal ?? 0,
+            bedsOccupied: a?.bedsOccupied ?? 0,
+            bedsOnHold: a?.bedsOnHold ?? 0,
+            overflowBeds: a?.overflowBeds ?? 0,
+          };
+        });
+        setEditAvailability(availEdit);
+        originalAvailRef.current = JSON.parse(JSON.stringify(availEdit));
+        setConfirmCountsMessage({ tone: 'warn', text: intl.formatMessage({ id: 'coord.confirmCounts.changed' }) });
+      } else {
+        if (outcome.confirmed.length > 0) fetchShelters();
+        if (outcome.failed.length === 0) {
+          setConfirmCountsMessage({ tone: 'ok', text: intl.formatMessage({ id: 'coord.confirmCounts.done' }) });
+        } else if (outcome.confirmed.length === 0) {
+          setConfirmCountsMessage({ tone: 'warn', text: intl.formatMessage(
+            { id: 'coord.confirmCounts.noneSaved' }, { failed: names(outcome.failed) }) });
+        } else {
+          setConfirmCountsMessage({ tone: 'warn', text: intl.formatMessage(
+            { id: 'coord.confirmCounts.partial' },
+            { confirmed: names(outcome.confirmed), failed: names(outcome.failed) }) });
+        }
+      }
+    } finally {
+      setConfirmingCounts(false);
+    }
+  }, [intl, fetchShelters]);
+
   // S-1 dialog handlers — drive the useDeepLink state machine via dlConfirm.
   //
   // handleCancelDialog: confirm('abort') → state machine returns to idle.
@@ -856,6 +924,7 @@ export function CoordinatorDashboard() {
         const s = item.shelter;
         const summary = item.availabilitySummary;
         const isExpanded = expandedId === s.id;
+        const hasUnsavedCounts = isExpanded && isDirty();
         const isInactive = s.active === false;
 
         return (
@@ -991,6 +1060,42 @@ export function CoordinatorDashboard() {
                 <h4 style={{ fontSize: text.sm, fontWeight: weight.bold, color: color.primaryText, margin: '0 0 12px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   <FormattedMessage id="coord.availability" />
                 </h4>
+
+                {editAvailability.some(a => a.bedsTotal > 0 || a.bedsOccupied > 0) && (
+                  <div style={{ marginBottom: 12 }}>
+                    <button
+                      type="button"
+                      data-testid={`confirm-counts-${s.id}`}
+                      onClick={() => confirmCountsStillRight(s.id)}
+                      disabled={hasUnsavedCounts || confirmingCounts}
+                      aria-describedby={hasUnsavedCounts ? `confirm-counts-reason-${s.id}` : undefined}
+                      style={{
+                        padding: '8px 16px', backgroundColor: color.bg, color: color.primaryText,
+                        border: `1px solid ${color.borderMedium}`, borderRadius: 8, fontSize: text.sm, fontWeight: weight.bold,
+                        cursor: hasUnsavedCounts || confirmingCounts ? 'default' : 'pointer',
+                        opacity: hasUnsavedCounts || confirmingCounts ? 0.6 : 1,
+                        minHeight: 44,
+                      }}
+                    >
+                      {confirmingCounts ? '...' : <FormattedMessage id="coord.confirmCounts" />}
+                    </button>
+                    {hasUnsavedCounts && (
+                      <p id={`confirm-counts-reason-${s.id}`} data-testid={`confirm-counts-reason-${s.id}`}
+                         style={{ margin: '6px 0 0', fontSize: text.sm, color: color.textSecondary }}>
+                        <FormattedMessage id="coord.confirmCounts.unsaved" />
+                      </p>
+                    )}
+                    <div role="status" aria-live="polite" data-testid={`confirm-counts-message-${s.id}`}>
+                      {confirmCountsMessage && (
+                        <p style={{
+                          margin: '8px 0 0', padding: '8px 12px', borderRadius: 8, fontSize: text.sm, fontWeight: weight.medium,
+                          backgroundColor: confirmCountsMessage.tone === 'ok' ? color.bgHighlight : color.errorBg,
+                          color: confirmCountsMessage.tone === 'ok' ? color.primaryText : color.error,
+                        }}>{confirmCountsMessage.text}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {editAvailability.filter(a => a.bedsTotal > 0 || a.bedsOccupied > 0).map((avail) => {
                   const bedsAvailable = avail.bedsTotal - avail.bedsOccupied - avail.bedsOnHold;
