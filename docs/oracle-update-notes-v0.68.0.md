@@ -55,11 +55,11 @@ not-applicable:
 - Backend `0.68.0`, two files under `org/fabt/chat/`: `ChatMetrics` and `ChatMetricsController` accept the intent names `surge_start` and `surge_end` (`fabt_chat_turns_total` goes from 44 to 52 pre-registered series). No endpoint added, no access rule changed, no migration, no write path changed.
 - Frontend, all inside the lazy chat chunk except the what's-new entries: `chat/understand/capacity.ts` and `surge.ts` (new readers), `counts.ts`, `dialogue/reducer.ts`, `dialogue/counts.ts`, `actions/actions.ts`, `useChatDialogue.ts`, `parser/intents.ts`, `ui/ResultCards.tsx`, `ui/chipHelpers.ts`, `i18n/en.json` + `es.json`, `whatsNew/entries.ts`. `vite.config.ts` only sets test workers.
 - Docs: FOR-DEVELOPERS, FOR-COORDINATORS, FOR-COC-ADMINS, CHANGELOG, the v0.67.0 execution record.
-- CI: the frontend unit suite now runs in the `Frontend` job. Gatling simulation data fix (#314).
+- CI: the frontend unit suite now runs in the `Frontend` job. Gatling simulation data fix (#314). `scripts/deploy-rehearsal.sh`: the 429-shape probe no longer depends on timing (laptop harness only; not run on the VM).
 - Tests only: `chat-capacity-surge.spec.ts`, additions to `chat-command`, `chat-dv-attack` and `visual-main` specs and four picture baselines, smoke test 19.
 
 **Out of scope**
-- Database, env files, compose files, Prometheus rules, Alertmanager, Grafana, host nginx, Cloudflare, KEK, backup timer, DemoGuard. `git diff --name-status v0.67.0..HEAD -- backend/src/main/resources/db/migration/ deploy/ grafana/ prometheus.yml infra/ docker-compose.yml scripts/` lists nothing.
+- Database, env files, compose files, Prometheus rules, Alertmanager, Grafana, host nginx, Cloudflare, KEK, backup timer, DemoGuard. `git diff --name-status v0.67.0..HEAD -- backend/src/main/resources/db/migration/ deploy/ grafana/ prometheus.yml infra/ docker-compose.yml` lists nothing; under `scripts/` only `deploy-rehearsal.sh` changed.
 - A surge limited to a map area, and "accepting new guests": still the form and the dashboard.
 - **Open, and not deploy steps:** native-speaker review of the new Spanish chat text; the DV advocacy and Spanish reviews carried from v0.66.0; first chat message warm-up (#317).
 
@@ -93,7 +93,7 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green** — REHEARSAL_LINE
+- [x] **Rehearsal within 72 h, twice, green** — runs 3 and 4 on the release code (`logs/rehearsal-v0.68.0-run3-20261222T1732Z.log`, `…-run4-20261222T1743Z.log`): both `REHEARSAL PASS`; version endpoint matches the pom (0.68); smoke 20 passed + 2 skipped (the demo-site-only tests), test 19 included. Run 1 also passed. **Run 2 failed one gate, `EDGE_429_SHAPE`**: the probe assumed the anonymous rate bucket was still full after a signed-in request and got a 401; the frontend container's log shows the two 429s before it with their bodies. The probe was fixed to send until it gets a 429 (commit `f1ee941`), and runs 3 and 4 are on the fixed script.
 - [x] **Backend suite green** — 1742 tests, 0 failures (`logs/backend-suite-chatcap-1.log`); nothing under `backend/` changed after it except the pom version.
 - [x] **Frontend** — 1476 unit tests, lint, type check, build; chat chunk 54.9 KB of the 55 KB budget (see §8: the next chat change needs a decision on the budget).
 - [x] **Browser suites through nginx, local** — chat suites and what's-new 66 passed, picture baselines 40 passed on the reader code (`logs/pw-chatcap-run6.log`); after the singular-bed fix the five chat suites 48 passed (`logs/pw-chatcap-run7.log`) and the smoke suite against the local stack 20 passed + 2 skipped, test 19 included (`logs/smoke-local-v0.68.0-1.log`). The full browser suite runs in the PR's E2E job.
