@@ -4,7 +4,7 @@
  */
 export type IntentName =
   | 'search_beds' | 'place_hold' | 'release_hold' | 'my_holds' | 'my_referrals'
-  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'help' | 'cancel' | 'open_form';
+  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'help' | 'cancel' | 'open_form';
 
 export type Lang = 'en' | 'es';
 
@@ -30,10 +30,13 @@ export const INTENTS: Record<IntentName, IntentDef> = {
   release_hold:  { name: 'release_hold',  required: ['reservation'],           optional: [],         confirm: true,  roles: ALL },
   my_holds:      { name: 'my_holds',      required: [],                        optional: [],         confirm: false, roles: ALL },
   my_referrals:  { name: 'my_referrals',  required: [],                        optional: [],         confirm: false, roles: ['OUTREACH_WORKER'] },
-  update_counts: { name: 'update_counts', required: ['shelter', 'counts'],     optional: [],         confirm: true,  roles: ['COORDINATOR'] },
+  update_counts: { name: 'update_counts', required: ['shelter', 'counts'],     optional: [],         confirm: true,  roles: ['COORDINATOR', 'COC_ADMIN'] },
   unmet_demand:  { name: 'unmet_demand',  required: [],                        optional: ['period'], confirm: false, roles: ['COC_ADMIN'] },
   // opens the Bed Maintenance page; chat itself never releases other people's holds
   bed_maintenance: { name: 'bed_maintenance', required: [],                    optional: [],         confirm: false, roles: ['COC_ADMIN'] },
+  // tenant-wide only; a surge for one area is set up in the form (chat-capacity-and-surge D5)
+  surge_start:   { name: 'surge_start',   required: ['reason', 'until'],       optional: [],         confirm: true,  roles: ['COC_ADMIN'] },
+  surge_end:     { name: 'surge_end',     required: [],                        optional: [],         confirm: true,  roles: ['COC_ADMIN'] },
   help:          { name: 'help',          required: [],                        optional: [],         confirm: false, roles: ALL },
   cancel:        { name: 'cancel',        required: [],                        optional: [],         confirm: false, roles: ALL },
   open_form:     { name: 'open_form',     required: [],                        optional: [],         confirm: false, roles: ALL },
@@ -49,5 +52,10 @@ export function intentsForUser(roles: readonly string[], dvAccess: boolean): Int
     .map((d) => d.name);
 }
 
-/** A count change for update_counts: a signed delta, an absolute occupied figure, or an open-bed figure (held beds stay as they are). */
-export type CountChange = { unit: string; delta: number } | { unit: string; occupied: number } | { unit: string; open: number };
+/**
+ * A change for update_counts: a signed delta, an absolute occupied figure, or an open-bed figure (held beds
+ * stay as they are); or a capacity change: total beds stated or moved, or temporary (overflow) beds stated.
+ */
+export type CountChange =
+  | { unit: string; delta: number } | { unit: string; occupied: number } | { unit: string; open: number }
+  | { unit: string; total: number } | { unit: string; totalDelta: number } | { unit: string; overflow: number };

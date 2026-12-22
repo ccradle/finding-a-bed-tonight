@@ -136,12 +136,14 @@ export function ResultCards({ message, onChip, onNavigate }: {
   }
 
   if (key === 'chat.result.updated' && Array.isArray(r)) {
-    const rows = r as Array<{ unit: string; occupied: number }>;
+    const rows = r as Array<{ unit: string; occupied: number; total?: number; overflow?: number; capacity?: boolean }>;
     return (
       <ul data-testid="chat-results-updated" style={listStyle}>
         {rows.map((u) => (
           <li key={u.unit} style={{ ...cardStyle, fontSize: text.sm, color: color.text }}>
-            {intl.formatMessage({ id: 'chat.card.occupiedNow' }, { population: intl.formatMessage({ id: `chat.population.${u.unit}` }), n: u.occupied })}
+            {u.capacity
+              ? intl.formatMessage({ id: 'chat.card.capacityNow' }, { population: intl.formatMessage({ id: `chat.population.${u.unit}` }), total: u.total ?? 0, overflow: u.overflow ?? 0 })
+              : intl.formatMessage({ id: 'chat.card.occupiedNow' }, { population: intl.formatMessage({ id: `chat.population.${u.unit}` }), n: u.occupied })}
           </li>
         ))}
       </ul>

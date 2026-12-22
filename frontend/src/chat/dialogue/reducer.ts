@@ -10,7 +10,9 @@ import { readHoldQuestion, type HoldQuestion } from '../understand/holds';
 import { readChange, readPosition, type Position } from '../understand/followup';
 import { listOf } from './lists';
 import { ownShelter, readCountReport, type CountReport } from '../understand/counts';
-import { openLimit, problemIn, resultOf } from './counts';
+import { isCapacity, openLimit, problemIn, resultOf } from './counts';
+import { readCapacityReport, type CapacityReport } from '../understand/capacity';
+import { readSurgeRequest, readUntil, resolveUntil, REASON_KEYS, REASON_MAX, REASON_TEXT, type SurgeRequest, type Until } from '../understand/surge';
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
@@ -21,7 +23,7 @@ import { nearestIntents } from './suggest';
 import { knownDv, mergeContext, rememberDv } from './context';
 import type { Chip, Context, DialogueState, Effect, Event, Message, Note, Phase, RecapCard, SlotName, Slots, Text } from './types';
 
-export interface Deps { grammar: Grammar }
+export interface Deps { grammar: Grammar; /** the clock, for end times; tests set it */ now?: () => Date }
 
 const t = (key: string, values?: Record<string, string | number>): Text => ({ key, values });
 
@@ -74,6 +76,12 @@ function slotChips(intent: IntentName, slot: SlotName, ctx: Context, slots: Slot
       return (['tonight', 'yesterday', 'last7', 'last30', 'thisMonth', 'lastMonth'] as const).map((k) => ({ kind: 'slot', slot, value: k, text: t(`chat.period.${k}`) }));
     case 'counts':
       return []; // free text only: "3 families arrived"; the question explains the form
+    case 'reason':
+      // "Other" asks for the reason in the admin's own words
+      if (slots.reasonTyped) return [];
+      return [...REASON_KEYS.map((k): Chip => ({ kind: 'slot', slot, value: k, text: { key: 'chat.literal', values: { text: REASON_TEXT[ctx.locale][k] } } })), { kind: 'slot', slot, value: 'other', text: t('chat.surge.reason.other') }];
+    case 'until':
+      return (['none', '12h', '24h', 'tomorrow8'] as const).map((v): Chip => ({ kind: 'slot', slot, value: v, text: t(`chat.surge.until.${v}`) }));
     default: {
       void (slots satisfies Slots);
       return [];
@@ -100,6 +108,7 @@ function openFormUrl(intent: IntentName, slots: Slots): string {
     case 'my_holds': case 'release_hold': return '/outreach/my-holds';
     case 'unmet_demand': return '/admin#analytics';
     case 'bed_maintenance': return '/bed-maintenance';
+    case 'surge_start': case 'surge_end': return '/admin#surge';
     default: return `/outreach${qs}`;
   }
 }
@@ -126,9 +135,21 @@ function missingSlot(intent: IntentName, slots: Slots, ctx: Context): SlotName |
     if (req === 'reservation' && !slots.reservationId) return 'reservation';
     // a report without a group becomes counts once the shelter's counts are loaded (D14)
     if (req === 'counts' && !(slots.counts && slots.counts.length) && !slots.report) return 'counts';
+    if (req === 'reason' && !slots.reason) return 'reason';
+    if (req === 'until' && !slots.until && !slots.untilNone) return 'until';
   }
   void ctx;
   return null;
+}
+
+/** A person's own words on a card. The marks also keep them from ever being read as a message key. */
+const quoted = (text: string): string => `“${text}”`;
+
+/** A moment in the reader's own zone, for a card: "Wed, Dec 23, 8:00 AM". */
+function when(iso: string, locale: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
 }
 
 function recap(intent: IntentName, slots: Slots, ctx: Context): RecapCard {
@@ -146,13 +167,34 @@ function recap(intent: IntentName, slots: Slots, ctx: Context): RecapCard {
     // same arithmetic as the action (dialogue/counts.ts): changes add up, and stay between 0 and the shelter's beds
     const counts = slots.counts ?? [];
     counts.forEach((c, i) => {
-      const occupied = resultOf(counts.slice(0, i + 1), ctx.snapshots)?.[c.unit]?.occupied ?? 0;
-      if ('delta' in c) lines.push(t(c.delta >= 0 ? 'chat.recap.arrived' : 'chat.recap.left', { n: Math.abs(c.delta), population: c.unit, occupied }));
+      const after = resultOf(counts.slice(0, i + 1), ctx.snapshots)?.[c.unit];
+      const occupied = after?.occupied ?? 0;
+      if (isCapacity(c)) {
+        // total and temporary beds: what it was and what it becomes
+        const was = resultOf(counts.slice(0, i), ctx.snapshots)?.[c.unit];
+        const snap = ctx.snapshots[c.unit];
+        if ('overflow' in c) lines.push(t('chat.recap.overflow', { population: c.unit, from: was?.overflow ?? snap?.overflowBeds ?? 0, to: after?.overflow ?? 0 }));
+        else lines.push(t('chat.recap.total', { population: c.unit, from: was?.total ?? snap?.bedsTotal ?? 0, to: after?.total ?? 0 }));
+      } else if ('delta' in c) lines.push(t(c.delta >= 0 ? 'chat.recap.arrived' : 'chat.recap.left', { n: Math.abs(c.delta), population: c.unit, occupied }));
       else if ('open' in c) lines.push(t(c.open === 0 ? 'chat.recap.full' : 'chat.recap.openBeds', { n: c.open, population: c.unit, occupied }));
-      else lines.push(t('chat.recap.occupied', { n: occupied, population: c.unit }));
+      else if ('occupied' in c) lines.push(t('chat.recap.occupied', { n: occupied, population: c.unit }));
     });
     // where each group ends: occupied, held and open, so an open-bed report can be checked on the card (D14)
-    for (const [unit, r] of Object.entries(resultOf(counts, ctx.snapshots) ?? {})) lines.push(t('chat.recap.countsNow', { population: unit, occupied: r.occupied, held: r.held, open: r.open }));
+    for (const [unit, r] of Object.entries(resultOf(counts, ctx.snapshots) ?? {})) {
+      const capacity = counts.some((c) => c.unit === unit && isCapacity(c));
+      lines.push(capacity
+        ? t('chat.recap.capacityNow', { population: unit, total: r.total, occupied: r.occupied, held: r.held, open: r.open, overflow: r.overflow })
+        : t('chat.recap.countsNow', { population: unit, occupied: r.occupied, held: r.held, open: r.open }));
+    }
+  } else if (intent === 'surge_start') {
+    lines.push(t('chat.recap.surgeStart'));
+    lines.push(t('chat.recap.surgeReason', { reason: quoted(slots.reason ?? '') }));
+    lines.push(slots.until ? t('chat.recap.surgeUntil', { until: when(slots.until, ctx.locale) }) : t('chat.recap.surgeNoEnd'));
+    lines.push(t('chat.recap.surgeStartEffect'));
+  } else if (intent === 'surge_end') {
+    lines.push(t('chat.recap.surgeEnd'));
+    if (slots.reason) lines.push(t('chat.recap.surgeReason', { reason: quoted(slots.reason) }));
+    lines.push(t('chat.recap.surgeEndEffect'));
   }
   return { intent, lines };
 }
@@ -245,9 +287,18 @@ function holdQuestion(state: DialogueState, kind: HoldQuestion): Step {
  * A report that named no group, for one group (D14). A departure with an open figure is one change when
  * the departure leads to that figure; when it does not, the coordinator is asked which is right.
  */
-function fromReport(report: CountReport, unit: string, snap: { bedsTotal: number; bedsOccupied: number; bedsOnHold: number }):
-  { counts: CountChange[] } | { ask: { n: number; leaves: number; stated: number; left: CountChange; open: CountChange } } {
+function fromReport(report: CountReport | CapacityReport, unit: string, snap: { bedsTotal: number; bedsOccupied: number; bedsOnHold: number }):
+  { counts: CountChange[] } | { ask: { text: Text; chips: Chip[] } } {
   switch (report.kind) {
+    case 'total': return { counts: [{ unit, total: report.n }] };
+    case 'totalDelta': return { counts: [{ unit, totalDelta: report.n }] };
+    case 'overflow': return { counts: [{ unit, overflow: report.n }] };
+    // "we have 60 beds": total, open or occupied? Asked, never guessed (chat-capacity-and-surge D2)
+    case 'bare': return { ask: { text: t('chat.counts.bare', { n: report.n }), chips: [
+      { kind: 'counts', counts: [{ unit, total: report.n }], text: t('chat.counts.pickTotal', { n: report.n }) },
+      { kind: 'counts', counts: [{ unit, open: report.n }], text: t('chat.counts.pickOpen', { n: report.n }) },
+      { kind: 'counts', counts: [{ unit, occupied: report.n }], text: t('chat.counts.pickOccupied', { n: report.n }) },
+    ] } };
     case 'delta': return { counts: [{ unit, delta: report.n }] };
     case 'occupied': return { counts: [{ unit, occupied: report.n }] };
     case 'open': return { counts: [{ unit, open: report.n }] };
@@ -255,7 +306,10 @@ function fromReport(report: CountReport, unit: string, snap: { bedsTotal: number
       const left: CountChange = { unit, delta: -report.left };
       const leaves = Math.max(0, snap.bedsTotal - snap.bedsOnHold - Math.max(0, snap.bedsOccupied - report.left));
       if (leaves === report.open) return { counts: [left] };
-      return { ask: { n: report.left, leaves, stated: report.open, left, open: { unit, open: report.open } } };
+      return { ask: { text: t('chat.counts.conflict', { n: report.left, leaves, stated: report.open }), chips: [
+        { kind: 'counts', counts: [left], text: t('chat.counts.pickLeft', { n: report.left, open: leaves }) },
+        { kind: 'counts', counts: [{ unit, open: report.open }], text: t('chat.counts.pickOpen', { n: report.open }) },
+      ] } };
     }
   }
 }
@@ -446,6 +500,12 @@ function advance(state: DialogueState, intent: IntentName, slots: Slots): Step {
     if (dv === true) return { state: idleReply(state, t('chat.dv.referralRequired', { shelter: slots.shelterName ?? '' }), { results: { referralShelterId: slots.shelterId } }), effects: [] };
     if (dv !== false) return { state: idleReply(state, t('chat.hold.searchFirst')), effects: [] };
   }
+  // a surge is started or ended only after reading whether one is active (chat-capacity-and-surge: one at a time)
+  if ((intent === 'surge_start' || intent === 'surge_end') && !slots.surgeChecked) {
+    if (!ctx.online) return { state: idleReply(state, t('chat.offline.noChanges'), { role: 'alert' }), effects: [] };
+    const s = push(setPhase(state, { kind: 'loadingSurge', intent, slots }), { from: 'bot', text: t('chat.working.loadSurge'), role: 'status' });
+    return { state: s, effects: [{ type: 'loadSurge' }] };
+  }
   // nothing known to release: look the holds up, which also says so when there are none
   if (intent === 'release_hold' && !slots.reservationId && ctx.myHolds.length === 0 && ctx.online) return advance(state, 'my_holds', {});
   // auto-fill: a coordinator with exactly one shelter; a user with exactly one hold
@@ -463,7 +523,8 @@ function advance(state: DialogueState, intent: IntentName, slots: Slots): Step {
   const missing = missingSlot(intent, slots, ctx);
   if (missing) {
     const chips = [...slotChips(intent, missing, ctx, slots), cancelChip];
-    const s = push(setPhase(state, { kind: 'fillingSlot', intent, slots, slot: missing }), { from: 'bot', text: t(`chat.ask.${missing}`), chips, openInForm: openFormUrl(intent, slots) });
+    const ask = missing === 'reason' && slots.reasonTyped ? 'chat.ask.reasonTyped' : `chat.ask.${missing}`;
+    const s = push(setPhase(state, { kind: 'fillingSlot', intent, slots, slot: missing }), { from: 'bot', text: t(ask), chips, openInForm: openFormUrl(intent, slots) });
     return { state: s, effects: [] };
   }
   if (INTENTS[intent].confirm) {
@@ -605,8 +666,45 @@ function fillFromText(state: DialogueState, phase: Extract<Phase, { kind: 'filli
       const p = g.recognizer.period(raw);
       return p ? advance(state, phase.intent, { ...phase.slots, period: p }) : null;
     }
+    case 'reason':
+      // a typed reason is taken earlier, word for word; here only the buttons answer
+      return null;
+    case 'until': {
+      if (/^(?:no|none|no end|no end time|until i end it|open ended|sin fin|ninguno|ninguna|sin hora|hasta que la termine)$/.test(fold(raw))) {
+        return advance(state, phase.intent, { ...phase.slots, untilNone: true });
+      }
+      const read = readUntil(raw) ?? readUntil(`until ${raw}`);
+      if (!read) return null;
+      const at = resolveUntil(read.until, (deps.now ?? (() => new Date()))());
+      if (!at) return { state: push(state, { from: 'bot', text: t('chat.surge.untilPast'), chips: [...slotChips(phase.intent, 'until', ctx, phase.slots), cancelChip], openInForm: openFormUrl(phase.intent, phase.slots) }), effects: [] };
+      return advance(state, phase.intent, { ...phase.slots, until: at.toISOString() });
+    }
   }
 }
+
+/**
+ * A surge request in words (chat-capacity-and-surge D5). Only a CoC admin starts or ends one; anyone else gets
+ * one fixed sentence. A surge for one area goes to the form. Nothing is sent here: the lookup, the reason,
+ * the end time and Confirm all follow.
+ */
+function surgeRequest(state: DialogueState, req: SurgeRequest, deps: Deps): Step {
+  const ctx = state.ctx;
+  const intent: IntentName = req.kind === 'end' ? 'surge_end' : 'surge_start';
+  if (!intentsForUser(ctx.roles, ctx.dvAccess).includes(intent)) return fixedReply(state, t('chat.surge.adminOnly'), 'info', intentChips(ctx));
+  if (req.kind === 'start' && req.area) return fixedReply(state, t('chat.surge.areaForm'), 'info', [openFormChip('/admin#surge'), ...intentChips(ctx)]);
+  const slots: Slots = {};
+  if (req.kind === 'start') {
+    if (req.reason) slots.reason = REASON_TEXT[ctx.locale][req.reason];
+    // an end time that has passed is not kept: the question is asked instead
+    const at = req.until ? resolveUntil(req.until, (deps.now ?? (() => new Date()))()) : null;
+    if (at) slots.until = at.toISOString();
+  }
+  const step = advance(setPhase({ ...state, missStreak: 0 }, { kind: 'idle' }), intent, slots);
+  return { state: step.state, effects: [{ type: 'metric', intent, outcome: 'matched' }, ...step.effects] };
+}
+
+/** The end-time buttons, as end times. */
+const UNTIL_CHIP: Record<string, Until> = { '12h': { kind: 'hours', n: 12 }, '24h': { kind: 'hours', n: 24 }, tomorrow8: { kind: 'clock', hour: 8, minute: 0, day: 'tomorrow' } };
 
 export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
   const ctx = state.ctx;
@@ -617,7 +715,7 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
     case 'context': {
       const next = { ...state, ctx: mergeContext(ctx, event.patch) };
       // going offline while a change is pending: drop back to idle with one explanatory line
-      if (event.patch.online === false && (state.phase.kind === 'confirming' || state.phase.kind === 'fillingSlot' || state.phase.kind === 'loadingCounts') && INTENTS[state.phase.intent].confirm) {
+      if (event.patch.online === false && (state.phase.kind === 'confirming' || state.phase.kind === 'fillingSlot' || state.phase.kind === 'loadingCounts' || state.phase.kind === 'loadingSurge') && INTENTS[state.phase.intent].confirm) {
         return { state: idleReply(next, t('chat.offline.noChanges'), { role: 'alert' }), effects: [] };
       }
       return { state: next, effects: [] };
@@ -682,6 +780,16 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
             case 'reservation': slots.reservationId = chip.value; delete slots.reservation; break;
             case 'period': slots.period = resolvePeriod(chip.value as never); break;
             case 'counts': break;
+            case 'reason':
+              if (chip.value === 'other') slots.reasonTyped = true;
+              else if ((REASON_KEYS as readonly string[]).includes(chip.value)) { slots.reason = REASON_TEXT[ctx.locale][chip.value as (typeof REASON_KEYS)[number]]; delete slots.reasonTyped; }
+              break;
+            case 'until': {
+              if (chip.value === 'none') { slots.untilNone = true; break; }
+              const at = UNTIL_CHIP[chip.value] ? resolveUntil(UNTIL_CHIP[chip.value], (deps.now ?? (() => new Date()))()) : null;
+              if (at) slots.until = at.toISOString();
+              break;
+            }
           }
           return advance(state, ph.intent, slots);
         }
@@ -704,6 +812,17 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       const cancelled = candidates.find((c) => c.intent === 'cancel');
       if (cancelled && candidates[0].bound === 0) return handleParsed(s, cancelled);
       if (isDangerSignal(raw, ctx.dvAccess)) return safetyReply(s);
+      // "Other" was chosen for a surge: this message is the reason, word for word. It is checked for danger
+      // signals like any message, and for nothing else: no template, topic or search reads it.
+      if (s.phase.kind === 'fillingSlot' && s.phase.intent === 'surge_start' && s.phase.slot === 'reason' && s.phase.slots.reasonTyped) {
+        const reason = raw.replace(/\s+/g, ' ').trim();
+        if (reason.length < 1 || reason.length > REASON_MAX) {
+          return { state: push(s, { from: 'bot', text: t('chat.surge.reasonLength', { max: REASON_MAX }), chips: [cancelChip], openInForm: openFormUrl('surge_start', s.phase.slots) }), effects: [] };
+        }
+        const { reasonTyped: _typed, ...rest } = s.phase.slots;
+        void _typed;
+        return advance(s, 'surge_start', { ...rest, reason });
+      }
       if (isLocationQuestion(raw)) return locationReply(s);
       const template = candidates.find((c) => c.intent === 'search_beds')?.slots;
       const question = (): Question => readQuestion(raw, { counties: ctx.counties, confirmOpen: s.phase.kind === 'confirming' });
@@ -724,6 +843,9 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       // "can you hold a bed for 3 hours" is answered and never starts a hold.
       const aboutHolds = readHoldQuestion(raw);
       if (aboutHolds) return holdQuestion(s, aboutHolds);
+      // Starting or ending a surge: strict patterns, before the templates.
+      const surge = readSurgeRequest(raw);
+      if (surge) return surgeRequest(s, surge, deps);
       if (HELLO.test(fold(raw))) return smallTalk(s, t('chat.small.hello'));
       if (THANKS.test(fold(raw))) return smallTalk(s, t('chat.small.thanks'));
       // "show all holds": every hold for those who manage them, their own for everyone else
@@ -747,6 +869,19 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       if (s.phase.kind === 'confirming' && s.phase.intent === 'place_hold') {
         const changed = changeChoice(s, s.phase, raw, deps);
         if (changed) return changed;
+      }
+      // Total or temporary beds in words (chat-capacity-and-surge D2): only from someone who may update counts,
+      // and through the same counts read and Confirm as any count change.
+      if (intentsForUser(ctx.roles, ctx.dvAccess).includes('update_counts')) {
+        const cap = readCapacityReport(raw);
+        const named = cap?.group ? [...deps.grammar.lexicons.population.entries].find(([, forms]) => forms.includes(fold(cap.group!)))?.[0] : undefined;
+        // a group chat does not know is not this kind of sentence
+        if (cap && (!cap.group || named)) {
+          const known = (s.phase.kind === 'fillingSlot' || s.phase.kind === 'confirming') && s.phase.intent === 'update_counts' && s.phase.slots.shelterId
+            ? { shelterId: s.phase.slots.shelterId, shelterName: s.phase.slots.shelterName } : {};
+          const slots = { ...known, report: cap.report, ...(named ? { population: named } : {}) } as Slots;
+          return handleParsed(setPhase(s, { kind: 'idle' }), { intent: 'update_counts', lang: ctx.locale, slots, bound: 1, textSlots: 0, mode: 'strict', template: '' });
+        }
       }
       // A coordinator report that names no group (D14): the same path as a typed count change, so the role
       // check, the counts read and Confirm are the same code.
@@ -818,12 +953,8 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         const { report: _report, population: _population, ...rest } = slots;
         void _report; void _population;
         if ('ask' in built) {
-          const chips: Chip[] = [
-            { kind: 'counts', counts: [built.ask.left], text: t('chat.counts.pickLeft', { n: built.ask.n, open: built.ask.leaves }) },
-            { kind: 'counts', counts: [built.ask.open], text: t('chat.counts.pickOpen', { n: built.ask.stated }) },
-          ];
           const s = push(setPhase(next, { kind: 'fillingSlot', intent: ph.intent, slots: rest, slot: 'counts' }), {
-            from: 'bot', text: t('chat.counts.conflict', { n: built.ask.n, leaves: built.ask.leaves, stated: built.ask.stated }), chips: [...chips, cancelChip], openInForm: url,
+            from: 'bot', text: built.ask.text, chips: [...built.ask.chips, cancelChip], openInForm: url,
           });
           return { state: s, effects: [] };
         }
@@ -833,17 +964,44 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       const missing = counts.find((c) => !event.snapshots[c.unit]);
       if (missing) return stop(t('chat.counts.notServed', { shelter, population: missing.unit }));
       // an open figure the shelter cannot have: say so, and offer no Confirm
+      // temporary beds are changed only during a surge, as on the dashboard (chat-capacity-and-surge D3)
+      if (counts.some((c) => 'overflow' in c) && event.surge === false) return stop(t('chat.counts.noSurge'));
       const bad = problemIn(counts, event.snapshots);
-      if (bad) return stop(t('chat.counts.impossible', { n: bad.change.open, population: bad.change.unit, total: bad.snap.bedsTotal, held: bad.snap.bedsOnHold, max: openLimit(bad.snap) }));
+      if (bad?.kind === 'open') return stop(t('chat.counts.impossible', { n: bad.change.open, population: bad.change.unit, total: bad.snap.bedsTotal, held: bad.snap.bedsOnHold, max: openLimit(bad.snap) }));
+      if (bad?.kind === 'totalLow') return stop(t('chat.counts.totalTooLow', { n: Math.max(0, bad.target), population: bad.change.unit, occupied: bad.snap.bedsOccupied, held: bad.snap.bedsOnHold, min: bad.min }));
+      if (bad?.kind === 'overflowLow') return stop(t('chat.counts.overflowTooLow', { population: bad.change.unit, min: bad.min }));
       const result = resultOf(counts, event.snapshots) ?? {};
+      // a total or temporary figure that is already the current one: nothing to confirm
+      if (counts.length > 0 && counts.every(isCapacity) && Object.entries(result).every(([unit, r]) => r.total === event.snapshots[unit].bedsTotal && r.overflow === event.snapshots[unit].overflowBeds)) {
+        const [unit, r] = Object.entries(result)[0] ?? [];
+        if (unit) return stop(t('chat.counts.sameCapacity', { population: unit, total: r.total, overflow: r.overflow }));
+      }
       // an arrival or departure that cannot be applied (nobody in, or no room): no Confirm for a card that would
       // change nothing. A stated number equal to the current one still gets its card: confirming it re-reports the count.
       if (counts.length > 0 && counts.every((c) => 'delta' in c) && Object.entries(result).every(([unit, r]) => r.occupied === event.snapshots[unit].bedsOccupied)) {
         const [unit, r] = Object.entries(result)[0] ?? [];
         if (unit) return stop(t('chat.counts.same', { population: unit, occupied: r.occupied, held: r.held, open: r.open }));
       }
-      slots = { ...slots, expected: Object.fromEntries(Object.entries(result).map(([unit, r]) => [unit, { occupied: r.occupied, held: r.held }])) };
+      slots = { ...slots, expected: Object.fromEntries(Object.entries(result).map(([unit, r]) => [unit, { occupied: r.occupied, held: r.held, total: r.total, overflow: r.overflow }])) };
       return { state: askConfirm(next, ph.intent, slots, moved ? t('chat.counts.moved') : undefined), effects: [] };
+    }
+
+    case 'surge': {
+      const ph = state.phase;
+      if (ph.kind !== 'loadingSurge') return { state, effects: [] };
+      const url = openFormUrl(ph.intent, ph.slots);
+      if (event.failed) return { state: idleReply(state, t('chat.surge.loadFailed'), { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] };
+      const idle = setPhase(state, { kind: 'idle' });
+      if (ph.intent === 'surge_start') {
+        // one surge at a time: offer to end the active one
+        if (event.active) {
+          const end: Chip = { kind: 'intent', intent: 'surge_end', text: t('chat.intent.surge_end') };
+          return { state: idleReply(idle, t('chat.surge.alreadyActive', { reason: quoted(event.active.reason), since: when(event.active.activatedAt, ctx.locale) }), { openInForm: url, chips: [end, ...intentChips(ctx).filter((c) => c.kind !== 'intent' || c.intent !== 'surge_end')] }), effects: [] };
+        }
+        return advance(idle, 'surge_start', { ...ph.slots, surgeChecked: true });
+      }
+      if (!event.active) return { state: idleReply(idle, t('chat.surge.noneActive'), { openInForm: url }), effects: [] };
+      return advance(idle, 'surge_end', { surgeChecked: true, surgeId: event.active.id, reason: event.active.reason, since: event.active.activatedAt });
     }
 
     case 'countsFailed': {
@@ -857,9 +1015,15 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       const intent = state.phase.kind === 'executing' ? state.phase.intent : 'search_beds';
       const slots = state.phase.kind === 'executing' ? state.phase.slots : {};
       const url = openFormUrl(intent, slots);
+      // the demo site blocks some changes: the server's own sentence, and that nothing changed
+      if (event.demo) return { state: idleReply(state, t('chat.error.demo', { message: event.demo }), { role: 'alert', openInForm: url }), effects: [] };
       if (event.status === 401 || event.status === 403) {
         return { state: idleReply(state, t('chat.error.notAllowed'), { role: 'alert' }), effects: [] };
       }
+      // another admin started a surge in the meantime
+      if (event.status === 409 && intent === 'surge_start') return { state: idleReply(state, t('chat.surge.alreadyActiveNow'), { role: 'alert', openInForm: url }), effects: [] };
+      // the server refused the counts: say so and point to the form; sending the same numbers again would be refused again
+      if (event.status === 422 && intent === 'update_counts') return { state: idleReply(state, t('chat.counts.refused'), { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] };
       // 409 on a hold: no bed for this group (full, or a group the shelter does not take), or the shelter is closed.
       // Retrying repeats the refusal, so offer shelters that had beds in the last search.
       if (event.status === 409 && intent === 'place_hold') {

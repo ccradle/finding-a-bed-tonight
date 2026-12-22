@@ -41,6 +41,22 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     bodyKey: 'whatsNew.chat.body',
     requiresChat: true,
   },
+  {
+    id: 'chat-capacity',
+    version: '0.68.0',
+    roles: ['COORDINATOR', 'COC_ADMIN'],
+    titleKey: 'whatsNew.chatCapacity.title',
+    bodyKey: 'whatsNew.chatCapacity.body',
+    requiresChat: true,
+  },
+  {
+    id: 'chat-surge',
+    version: '0.68.0',
+    roles: ['COC_ADMIN'],
+    titleKey: 'whatsNew.chatSurge.title',
+    bodyKey: 'whatsNew.chatSurge.body',
+    requiresChat: true,
+  },
 ];
 
 function versionParts(v: string): number[] {

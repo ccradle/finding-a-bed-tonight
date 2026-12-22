@@ -26,7 +26,7 @@ public class ChatMetrics {
     /** Mirror of the frontend intent catalogue plus {@code none} for misses. */
     public static final List<String> INTENTS = List.of(
             "search_beds", "place_hold", "release_hold", "my_holds", "my_referrals",
-            "update_counts", "unmet_demand", "help", "cancel", "open_form", "none");
+            "update_counts", "unmet_demand", "surge_start", "surge_end", "help", "cancel", "open_form", "none");
 
     /**
      * {@code partial} (chat-natural-questions D8): a search ran and some words were not used.

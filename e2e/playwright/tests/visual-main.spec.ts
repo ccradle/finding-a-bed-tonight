@@ -227,7 +227,7 @@ async function capture(page: Page, screen: Screen, vp: typeof VIEWPORTS[number],
         if (!token) return;
         const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
         const id = payload.sub || payload.userId;
-        if (id) localStorage.setItem(`fabt.whatsNew.dismissed.${id}`, JSON.stringify(['bed-maintenance', 'chat-plain-questions']));
+        if (id) localStorage.setItem(`fabt.whatsNew.dismissed.${id}`, JSON.stringify(['bed-maintenance', 'chat-plain-questions', 'chat-capacity', 'chat-surge']));
       } catch { /* not signed in */ }
     });
   }

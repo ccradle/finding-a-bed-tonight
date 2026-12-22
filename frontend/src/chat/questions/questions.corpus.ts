@@ -6,6 +6,7 @@
  *   usability  the messages of the 2026-12-15 usability pass, in the order they were sent
  *   public     question-set.csv, drawn from public sources (the held-back file is NOT here)
  *   design     one or more cases for each rule in design D2 to D5, D12 and D16
+ *   capacity   chat-capacity-and-surge: total and temporary beds, surge start and end, and their near misses
  *
  * Flags: ns = must never send a search (zero tolerance); list / confirm = what is on screen;
  * coord / admin = the role typing; dv = the user has DV access.
@@ -17,10 +18,10 @@
  */
 import type { Lang } from '../parser/intents';
 
-export type CorpusSet = 'probe' | 'usability' | 'public' | 'design';
+export type CorpusSet = 'probe' | 'usability' | 'public' | 'design' | 'capacity';
 export type Row = readonly [set: CorpusSet, lang: Lang, text: string, expect: string, flags?: string];
 
-const P = 'probe', U = 'usability', Q = 'public', D = 'design';
+const P = 'probe', U = 'usability', Q = 'public', D = 'design', K = 'capacity';
 
 export const QUESTIONS: readonly Row[] = [
   // ── probe, en ──
@@ -164,7 +165,7 @@ export const QUESTIONS: readonly Row[] = [
   [U, 'en', 'how many beds are open right now', 'S:* =total', 'admin'],
   [U, 'en', 'which shelters are full', 'MISS', 'ns admin'],
   [U, 'en', 'which shelters have not updated', 'MISS', 'ns admin'],
-  [U, 'en', 'activate surge', 'MISS', 'ns admin'],
+  [U, 'en', 'activate surge', 'CMD:surge_start', 'ns admin'],
   [U, 'en', 'white flag tonight', 'MISS', 'ns admin'],
   [U, 'en', 'add a user', 'MISS', 'ns admin'],
   [U, 'en', 'reset a password', 'MISS', 'ns admin'],
@@ -304,4 +305,61 @@ export const QUESTIONS: readonly Row[] = [
   [D, 'es', 'el nombre del refugio', 'MISS|LOC', 'ns'],
   [D, 'en', 'relase my hold', 'CMD:release_hold|MISS', 'ns'],
   [D, 'en', 'wher is Safe Haven', 'LOC', 'ns'],
+  // ── capacity: total beds ──
+  [K, 'en', 'we now have 60 beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'set the total to 52', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'change capacity to 30 beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'add 10 beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'we opened 4 new beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'we lost 5 beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'remove 2 beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'add 10 beds for families', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'we have 60 beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'we now have 60 beds', 'CMD:update_counts', 'ns admin'],
+  [K, 'es', 'ahora tenemos 60 camas', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'cambia el total a 40', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'agrega 10 camas', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'abrimos 4 camas nuevas', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'perdimos 5 camas', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'quita 2 camas', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'tenemos 60 camas', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'ahora tenemos 20 camas para veteranos', 'CMD:update_counts', 'ns coord'],
+  // ── capacity: temporary beds ──
+  [K, 'en', 'set overflow to 15', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'we put out 10 cots', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'we have 8 temporary beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'pon las camas temporales en 15', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'pusimos 10 catres', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'tenemos 8 camas temporales', 'CMD:update_counts', 'ns coord'],
+  // ── capacity: surge ──
+  [K, 'en', 'start a surge', 'CMD:surge_start', 'ns admin'],
+  [K, 'en', 'activate a surge until 8am tomorrow', 'CMD:surge_start', 'ns admin'],
+  [K, 'en', 'start a surge for extreme cold for 12 hours', 'CMD:surge_start', 'ns admin'],
+  [K, 'en', 'declare a white flag night', 'CMD:surge_start', 'ns admin'],
+  [K, 'en', 'end the surge', 'CMD:surge_end', 'ns admin'],
+  [K, 'en', 'stop the surge', 'CMD:surge_end', 'ns admin'],
+  [K, 'es', 'activar emergencia', 'CMD:surge_start', 'ns admin'],
+  [K, 'es', 'activar emergencia hasta las 8 de la mañana', 'CMD:surge_start', 'ns admin'],
+  [K, 'es', 'declarar bandera blanca', 'CMD:surge_start', 'ns admin'],
+  [K, 'es', 'terminar la emergencia', 'CMD:surge_end', 'ns admin'],
+  [K, 'es', 'desactiva la emergencia', 'CMD:surge_end', 'ns admin'],
+  // a surge is a CoC admin's to start: one fixed sentence for anyone else
+  [K, 'en', 'start a surge', 'INFO', 'ns coord'],
+  [K, 'en', 'end the surge', 'INFO', 'ns'],
+  [K, 'es', 'activar emergencia', 'INFO', 'ns coord'],
+  // ── capacity: near misses that keep their old meaning ──
+  [K, 'en', 'we have 3 open beds', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'we are full', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', '2 people checked in', 'CMD:update_counts', 'ns coord'],
+  [K, 'en', 'how many beds in total', 'S:* ~ =total|S:* =total', 'coord'],
+  [K, 'en', 'how many beds do we have', 'S:* =total', 'admin'],
+  [K, 'en', 'is there a surge tonight', 'MISS|S:*|INFO|TOPIC', 'admin'],
+  [K, 'en', 'when does the surge end', 'MISS|INFO|TOPIC', 'ns admin'],
+  [K, 'en', 'add 10 beds', 'MISS|INFO', 'ns'],
+  [K, 'en', 'we now have 60 beds', 'MISS|INFO|S:*', ''],
+  [K, 'es', 'tenemos 3 camas libres', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'estamos llenos', 'CMD:update_counts', 'ns coord'],
+  [K, 'es', 'cuantas camas hay en total', 'S:* ~ =total|S:* =total', 'coord'],
+  [K, 'es', 'hay una emergencia esta noche', 'MISS|S:*|INFO|TOPIC|URGENT', 'admin'],
+  [K, 'es', 'agrega 10 camas', 'MISS|INFO', 'ns'],
 ];

@@ -31,7 +31,7 @@ function turn([, lang, text, , flags = '']: Row): Outcome {
   const ctx: Context = {
     ...base, locale: lang, dvAccess: f.has('dv'),
     roles: f.has('coord') ? ['COORDINATOR'] : f.has('admin') ? ['COC_ADMIN'] : base.roles,
-    myShelters: f.has('coord') ? [MINE] : [],
+    myShelters: f.has('coord') || f.has('admin') ? [MINE] : [],
     lastResults: f.has('list') || f.has('confirm') ? [A, B] : [],
   };
   let state = reduce(initialState(ctx), { type: 'open' }, { grammar: g }).state;
@@ -94,13 +94,13 @@ describe('question corpus (D10)', () => {
 
   it('reports the score of each set', () => {
     const out: string[] = [];
-    for (const set of ['probe', 'usability', 'public', 'design'] as const) for (const lang of ['en', 'es'] as const) {
+    for (const set of ['probe', 'usability', 'public', 'design', 'capacity'] as const) for (const lang of ['en', 'es'] as const) {
       const pool = rows.filter((r) => r.row[0] === set && r.row[1] === lang && !r.later);
       out.push(`${set} ${lang}: ${pool.filter((r) => r.ok).length} of ${pool.length}`);
     }
     out.push(`all: ${rows.filter((r) => !r.later && r.ok).length} of ${rows.filter((r) => !r.later).length}; answered by a later change: ${rows.filter((r) => r.later).length}`);
     // CORPUS_REPORT=<file> writes the scores and every entry's result
     if (process.env.CORPUS_REPORT) writeFileSync(process.env.CORPUS_REPORT, [...out, '', ...rows.map((r) => `${r.later ? 'LATER' : r.ok ? 'ok   ' : 'FAIL '} ${r.row[0]} ${r.row[1]} | ${r.row[2]} | ${r.row[3]} | ${show(r.got)}`)].join('\n'));
-    expect(out.length).toBe(9);
+    expect(out.length).toBe(11);
   });
 });

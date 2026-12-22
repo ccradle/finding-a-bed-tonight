@@ -34,7 +34,8 @@ class ChatMetricsTest {
                 assertThat(scrape).contains("fabt_chat_turns_total{intent=\"" + intent + "\",outcome=\"" + outcome + "\"} 0.0");
             }
         }
-        assertThat(ChatMetrics.INTENTS.size() * ChatMetrics.OUTCOMES.size()).isEqualTo(44);
+        assertThat(ChatMetrics.INTENTS.size() * ChatMetrics.OUTCOMES.size()).isEqualTo(52);
+        assertThat(ChatMetrics.INTENTS).contains("surge_start", "surge_end");
         assertThat(ChatMetrics.OUTCOMES).containsExactlyInAnyOrder("matched", "partial", "miss", "fallback");
     }
 
@@ -59,12 +60,21 @@ class ChatMetricsTest {
     }
 
     @Test
+    @DisplayName("the endpoint accepts exactly the registered intents and outcomes (a name in one list only is dropped or rejected)")
+    void endpointPatternsMatchTheRegisteredLabels() {
+        assertThat(java.util.List.of(ChatMetricsController.INTENT_PATTERN.split("\\|"))).containsExactlyInAnyOrderElementsOf(ChatMetrics.INTENTS);
+        assertThat(java.util.List.of(ChatMetricsController.OUTCOME_PATTERN.split("\\|"))).containsExactlyInAnyOrderElementsOf(ChatMetrics.OUTCOMES);
+    }
+
+    @Test
     @DisplayName("TurnReport accepts catalogue values only")
     void turnReportValidation() {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             Validator v = factory.getValidator();
             assertThat(v.validate(new ChatMetricsController.TurnReport("search_beds", "matched"))).isEmpty();
             assertThat(v.validate(new ChatMetricsController.TurnReport("none", "miss"))).isEmpty();
+            assertThat(v.validate(new ChatMetricsController.TurnReport("surge_start", "matched"))).isEmpty();
+            assertThat(v.validate(new ChatMetricsController.TurnReport("surge_end", "matched"))).isEmpty();
             assertThat(v.validate(new ChatMetricsController.TurnReport("find beds for a family", "matched"))).isNotEmpty();
             assertThat(v.validate(new ChatMetricsController.TurnReport("search_beds", "ok"))).isNotEmpty();
             assertThat(v.validate(new ChatMetricsController.TurnReport("", "miss"))).isNotEmpty();

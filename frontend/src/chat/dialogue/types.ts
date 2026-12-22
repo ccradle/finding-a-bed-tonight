@@ -7,6 +7,7 @@ import type { IntentName, Lang, CountChange } from '../parser/intents';
 import type { ParsedIntent, ParsedSlots } from '../parser/parser';
 import type { Period } from '../parser/recognizers';
 import type { CountReport } from '../understand/counts';
+import type { CapacityReport } from '../understand/capacity';
 
 /** A shelter the user can refer to by name or ordinal: last search results or the coordinator's shelters. */
 export interface ShelterOption {
@@ -26,9 +27,19 @@ export interface Slots extends ParsedSlots {
   /** groups offered on the card a hold was started from; narrows the group question */
   groups?: string[];
   /** a coordinator report that named no group (D14); it becomes `counts` once the shelter's counts are loaded */
-  report?: CountReport;
-  /** occupied and held beds per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */
-  expected?: Record<string, { occupied: number; held: number }>;
+  report?: CountReport | CapacityReport;
+  /** the counts per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */
+  expected?: Record<string, { occupied: number; held: number; total?: number; overflow?: number }>;
+  /** surge (chat-capacity-and-surge D5 to D7): the reason as it will be sent, and the end as an ISO instant */
+  reason?: string;
+  /** "Other" was chosen: the next message is the reason, word for word */
+  reasonTyped?: boolean;
+  until?: string;
+  untilNone?: boolean;
+  /** the active surge was looked up for this request */
+  surgeChecked?: boolean;
+  surgeId?: string;
+  since?: string;
   /** question search (chat-natural-questions D5 to D7) */
   alsoPopulations?: string[];
   /** the search came from a typed question: its reply says what was searched (D7) */
@@ -42,7 +53,7 @@ export interface Slots extends ParsedSlots {
   topicNote?: string;
 }
 
-export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period';
+export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period' | 'reason' | 'until';
 
 export type Phase =
   | { kind: 'idle' }
@@ -51,11 +62,16 @@ export type Phase =
   | { kind: 'disambiguatingSlot'; intent: IntentName; slots: Slots; slot: SlotName; options: string[] }
   /** reading the shelter's current counts, so the recap can show the resulting number */
   | { kind: 'loadingCounts'; intent: IntentName; slots: Slots }
+  /** looking up whether a surge is active, before a surge is started or ended */
+  | { kind: 'loadingSurge'; intent: IntentName; slots: Slots }
   | { kind: 'confirming'; intent: IntentName; slots: Slots }
   | { kind: 'executing'; intent: IntentName; slots: Slots }
   | { kind: 'result'; intent: IntentName };
 
 export interface Text { key: string; values?: Record<string, string | number> }
+
+/** The surge that is active for the CoC, as the server lists it. */
+export interface ActiveSurge { id: string; reason: string; activatedAt: string }
 
 export type Chip =
   | { kind: 'intent'; intent: IntentName; text: Text }
@@ -150,13 +166,17 @@ export type Event =
   | { type: 'context'; patch: Partial<Context> }
   | { type: 'executed'; intent: IntentName; summary: Text; results?: unknown; patch?: Partial<Context> }
   /** `moved`: read at Confirm, and the result differs from the card, so nothing was sent */
-  | { type: 'counts'; shelterId: string; snapshots: Record<string, Snapshot>; moved?: boolean }
+  /** `surge`: whether a surge is active, when that could be read; temporary beds are changed only during one */
+  | { type: 'counts'; shelterId: string; snapshots: Record<string, Snapshot>; moved?: boolean; surge?: boolean }
+  | { type: 'surge'; active: ActiveSurge | null; failed?: boolean }
   | { type: 'countsFailed'; shelterId: string }
-  | { type: 'failed'; status?: number; retryAfterSeconds?: number };
+  /** `demo`: the server's own sentence when the demo site blocks a change */
+  | { type: 'failed'; status?: number; retryAfterSeconds?: number; demo?: string };
 
 export type Effect =
   | { type: 'execute'; intent: IntentName; slots: Slots }
   | { type: 'loadCounts'; shelterId: string }
+  | { type: 'loadSurge' }
   | { type: 'openForm'; url: string }
   | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'partial' | 'miss' | 'fallback' };
 

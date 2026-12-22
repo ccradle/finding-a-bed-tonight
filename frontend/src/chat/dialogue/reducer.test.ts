@@ -38,7 +38,7 @@ describe('chips-first composer and role filtering (3.1, 3.5)', () => {
   it('coordinator additionally sees update counts; admin sees unmet demand; dvAccess reveals my referrals', () => {
     expect(chipIntents(last(run({ roles: ['COORDINATOR'] }, []).state).chips)).toContain('update_counts');
     expect(chipIntents(last(run({ roles: ['COC_ADMIN'] }, []).state).chips)).toContain('unmet_demand');
-    expect(chipIntents(last(run({ roles: ['COC_ADMIN'] }, []).state).chips)).toEqual(['search_beds', 'place_hold', 'release_hold', 'my_holds', 'unmet_demand', 'bed_maintenance', 'help']);
+    expect(chipIntents(last(run({ roles: ['COC_ADMIN'] }, []).state).chips)).toEqual(['search_beds', 'place_hold', 'release_hold', 'my_holds', 'update_counts', 'unmet_demand', 'bed_maintenance', 'surge_start', 'surge_end', 'help']);
     expect(chipIntents(last(run({ dvAccess: true }, []).state).chips)).toContain('my_referrals');
     expect(chipIntents(last(run({ roles: ['ROLE_OUTREACH_WORKER'] }, []).state).chips)).toContain('search_beds');
   });

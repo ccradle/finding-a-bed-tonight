@@ -11,7 +11,7 @@ import type { Lang } from './parser/intents';
 import { POPULATION_LABEL_KEYS } from './lexicon/lexicon';
 import { initialState, reduce } from './dialogue/reducer';
 import type { Context, DialogueState, Effect, Event } from './dialogue/types';
-import { fetchMyHolds, fetchMyShelters, fetchSnapshots, runAction } from './actions/actions';
+import { fetchActiveSurge, fetchMyHolds, fetchMyShelters, fetchSnapshots, runAction } from './actions/actions';
 import { reportTurn, toTurnReport } from './telemetry';
 
 /**
@@ -60,8 +60,15 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
         navigate(ef.url);
       } else if (ef.type === 'loadCounts') {
         setBusy(true);
-        void fetchSnapshots(ef.shelterId)
-          .then((snapshots): Event => ({ type: 'counts', shelterId: ef.shelterId, snapshots }), (): Event => ({ type: 'countsFailed', shelterId: ef.shelterId }))
+        // whether a surge is active decides if temporary beds can be changed; unknown when it cannot be read
+        const surge = fetchActiveSurge().then((a) => a !== null, () => undefined);
+        void Promise.all([fetchSnapshots(ef.shelterId), surge])
+          .then(([snapshots, active]): Event => ({ type: 'counts', shelterId: ef.shelterId, snapshots, ...(active === undefined ? {} : { surge: active }) }), (): Event => ({ type: 'countsFailed', shelterId: ef.shelterId }))
+          .then((ev) => { setBusy(false); dispatchRef.current(ev); });
+      } else if (ef.type === 'loadSurge') {
+        setBusy(true);
+        void fetchActiveSurge()
+          .then((active): Event => ({ type: 'surge', active }), (): Event => ({ type: 'surge', active: null, failed: true }))
           .then((ev) => { setBusy(false); dispatchRef.current(ev); });
       } else if (ef.type === 'execute') {
         setBusy(true);

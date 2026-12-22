@@ -114,7 +114,7 @@ describe('a report that names no group', () => {
     const c = chat().say('2 people checked in').counts({ SINGLE_ADULT: snap('SINGLE_ADULT', 10, 7, 2) });
     expect(c.lines[1]).toEqual(['chat.recap.arrived', { n: 2, population: 'SINGLE_ADULT', occupied: 8 }]);
     expect(c.lines[2]).toEqual(['chat.recap.countsNow', { population: 'SINGLE_ADULT', occupied: 8, held: 2, open: 0 }]);
-    expect(c.slots!.expected).toEqual({ SINGLE_ADULT: { occupied: 8, held: 2 } });
+    expect(c.slots!.expected).toEqual({ SINGLE_ADULT: { occupied: 8, held: 2, total: 10, overflow: 0 } });
   });
 
   it('works in Spanish', () => {
