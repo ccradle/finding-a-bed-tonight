@@ -32,6 +32,16 @@ public final class ErrorCodes {
             "tenant.dvPolicy.cannotDisableWhileDvSheltersExist";
 
     /**
+     * {@code PUT /api/v1/tenants/{id}/config} was asked to change a
+     * configuration key that has its own endpoint (with its own role,
+     * validation and audit row). The general endpoint keeps such keys at
+     * their stored value and rejects a request that tries to change one.
+     * The context carries {@code config_key} (the key's name only).
+     */
+    public static final String TENANT_CONFIG_KEY_HAS_DEDICATED_ENDPOINT =
+            "tenant.config.keyHasDedicatedEndpoint";
+
+    /**
      * A shelter create / update / activate request set {@code dv_shelter = true}
      * while the parent tenant's {@code dv_policy_enabled} flag is
      * {@code false} (or absent). The operator must first enable DV shelter
