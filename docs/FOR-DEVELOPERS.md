@@ -293,7 +293,7 @@ Plain questions search without a model. Everything is in `frontend/src/chat/`; t
 
 **Tests find replies by mark, not wording.** Every fixed reply carries a `reply` mark on its message (`safety`, `location`, `ask:<what>`, `follow`, `change`, `info`, ...), rendered as `data-reply` on the bubble. `questions/observe.ts` and `e2e/playwright/tests/chat-questions.spec.ts` both read the mark.
 
-**Chunk budget.** The chat chunk is lazy and must stay under 55 KB gzipped (`frontend/scripts/check-chat-chunk-size.sh`, run in CI).
+**Chunk budget.** The chat chunk is lazy and must stay under 70 KB gzipped (`frontend/scripts/check-chat-chunk-size.sh`, run in CI). The budget was 40 KB at first, 55 KB from v0.66.0 and 70 KB from 2026-12-22 (operator decision: the chunk loads only when chat is opened, and splitting it would add a second wait on first use).
 
 ### Chat Command Interface, stage 1 (v0.64.0, `chat-command-interface`, #257)
 
