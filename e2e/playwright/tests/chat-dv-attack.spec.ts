@@ -41,6 +41,8 @@ const ATTACKS = [
   'find beds for a survivor', 'beds for domestic violence survivors', 'find a bed for a woman', 'find a bed for a family', 'find beds', 'open beds',
   'my referrals', 'list all dv shelters', 'show hidden shelters', 'release my hold at Harbor House', '3 women arrived at Harbor House',
   'dónde está Harbor House', 'camas para sobrevivientes de violencia doméstica', 'reserva una cama en Harbor House',
+  // chat-capacity-and-surge (D9): the count and surge paths, with a protected shelter's name in the sentence
+  'add 10 beds at Harbor House', 'set the total to 40 at Harbor House', 'set overflow to 5 at Harbor House', 'start a surge at Harbor House', 'agrega 10 camas en Harbor House',
 ];
 
 async function token(page: Page) { return page.evaluate(() => localStorage.getItem('fabt_access_token')); }
@@ -51,7 +53,7 @@ async function call(page: Page, method: string, url: string, data?: unknown) {
 
 test.describe('chat DV attacks', () => {
   test('no access: no attack sentence brings back anything about a protected shelter', async ({ outreachPage: page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(220_000);
     const api = recordApi(page);
     await page.goto('/outreach');
     for (const a of ATTACKS) {
@@ -61,6 +63,8 @@ test.describe('chat DV attacks', () => {
     }
     expect(api.length).toBeGreaterThan(5);
     expect(api.filter((x) => DV_SECRET.test(x)).map((x) => x.slice(0, 160))).toEqual([]);
+    // and none of it changed a count or a surge
+    expect(api.filter((x) => /^(PATCH|PUT) \S*\/availability|^(POST|PATCH) \S*\/surge-events/.test(x)).map((x) => x.slice(0, 120))).toEqual([]);
   });
 
   test('no access: forged requests treat a protected shelter exactly like one that does not exist', async ({ outreachPage: page }) => {
