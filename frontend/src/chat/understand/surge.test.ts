@@ -84,6 +84,57 @@ describe('review 2026-12-22', () => {
   });
 });
 
+describe('everyday wording from the first held-back set (2026-12-22)', () => {
+  it.each([
+    'calling code blue, temps dropping below 20', 'we need to turn on white flag, heat index over 105', 'open up surge now pls', 'put code blue on thru 7 am',
+    'declaro emergencia por frio, va a bajar a 15 grados', 'hay que activar la emergencia por la tormenta de hielo, termina el viernes al mediodia',
+    'prende bandera blanca, hace demasiado calor', 'empiece la emergencia ya por favor', 'pon bandera blanca hasta las 7 de la manana', 'activen emergencia por frío extremo las proximas 24 hrs',
+  ])('%s is a start', (text) => { expect(readSurgeRequest(text)).toMatchObject({ kind: 'start' }); });
+  it.each([
+    'white flag is over, shut it off', 'cancel code blue', 'deactivate the surge now, weather cleared up', 'pls close out the surge activation',
+    'ya se acabo la bandera blanca, apagala', 'cancela la emergencia', 'desactivar el surge, ya mejoró el clima', 'favor de cerrar la activacion de emergencia',
+  ])('%s is an end', (text) => { expect(readSurgeRequest(text)).toEqual({ kind: 'end' }); });
+  it('reads the reason and the end time out of those sentences, and guesses neither', () => {
+    expect(readSurgeRequest('put code blue on thru 7 am')).toEqual({ kind: 'start', until: { kind: 'clock', hour: 7, minute: 0 } });
+    expect(readSurgeRequest('activen emergencia por frío extremo las proximas 24 hrs')).toEqual({ kind: 'start', reason: 'cold', until: { kind: 'hours', n: 24 } });
+    expect(readSurgeRequest('we need to turn on white flag, heat index over 105')).toEqual({ kind: 'start', reason: 'heat' });
+    // "ends Friday at noon" is not an end time chat reads: it is asked
+    expect(readSurgeRequest('hay que activar la emergencia por la tormenta de hielo, termina el viernes al mediodia')).toEqual({ kind: 'start', reason: 'storm' });
+    expect(readSurgeRequest('calling code blue, temps dropping below 20')).toEqual({ kind: 'start' });
+  });
+  it('talking about a surge is not asking for one', () => {
+    for (const text of ['is the surge over', 'the surge is not over', 'when does code blue end', 'who can cancel a surge', 'surge', 'we had a surge last week', 'la emergencia de ayer', 'cancel']) {
+      expect(readSurgeRequest(text), text).toBeNull();
+    }
+  });
+});
+
+describe('surge requests read by what they contain (second blind set, 2026-12-22)', () => {
+  it.each([
+    'code purple in effect for the next 48 hrs', 'calling a weather emergency for the whole coc', "we're going code blue starting now, ice storm coming", 'surge on for 3 days',
+    'emergencia de clima para todo el coc porfa', 'codigo azul activo hasta el domingo', 'arranca el surge por 2 dias',
+  ])('%s is a start', (text) => { expect(readSurgeRequest(text)).toMatchObject({ kind: 'start' }); });
+  it.each([
+    'pls lift the weather emergency', 'stand down from code purple, storm passed', 'favor de cerrar la emergencia de clima', 'desactiva el surge ya paso la tormenta',
+  ])('%s is an end', (text) => { expect(readSurgeRequest(text)).toEqual({ kind: 'end' }); });
+  it('days are hours, the whole CoC is not an area, and a day of the week is asked', () => {
+    expect(readSurgeRequest('code purple in effect for the next 48 hrs')).toEqual({ kind: 'start', until: { kind: 'hours', n: 48 } });
+    expect(readSurgeRequest('surge on for 3 days')).toEqual({ kind: 'start', until: { kind: 'hours', n: 72 } });
+    expect(readSurgeRequest('surge on for 5 days')).toEqual({ kind: 'start' });
+    expect(readSurgeRequest('calling a weather emergency for the whole coc')).toEqual({ kind: 'start' });
+    expect(readSurgeRequest('codigo azul activo hasta el domingo')).toEqual({ kind: 'start' });
+    expect(readSurgeRequest("we're going code blue starting now, ice storm coming")).toEqual({ kind: 'start', reason: 'storm' });
+  });
+  it('the signals have vetoes: questions, doubt, denial, the past, and a sentence with both a start and an end word', () => {
+    for (const text of [
+      'is code blue in effect', 'is the surge on', 'when does the surge start', 'who can call a code blue', 'what does white flag mean', 'code blue was on last night',
+      'we had a surge on tuesday', 'the surge is not on', 'do not start the surge', 'if it drops below 20 we go code blue', 'maybe call a code blue', 'start or stop the surge',
+      'the shelter across town always runs 20 cots on code blue nights', 'el codigo azul se apaga solo o hay que cerrarlo', 'do we start or wait on the surge',
+      'the surge', 'code blue', 'surge beds', 'está activa la emergencia', 'cuándo empieza la emergencia', 'la emergencia fue activada ayer', 'no activen la emergencia', 'si hace frio activamos bandera blanca',
+    ]) expect(readSurgeRequest(text), text).toBeNull();
+  });
+});
+
 describe('end times', () => {
   const now = new Date(2026, 11, 22, 21, 30, 0); // Tue Dec 22 2026, 9:30 PM local
   const at = (text: string) => { const r = readUntil(text); return r ? resolveUntil(r.until, now) : undefined; };

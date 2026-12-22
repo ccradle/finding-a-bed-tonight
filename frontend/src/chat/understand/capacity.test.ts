@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { readCapacityReport } from './capacity';
+import en from '../../i18n/en.json';
+import es from '../../i18n/es.json';
+import { buildGrammar } from '../parser/parser';
+import { CATALOGUE } from '../parser/catalogue';
+import { expandTemplate } from '../parser/corpus';
+import { readSurgeRequest } from './surge';
+import { readCapacityReport, tidy } from './capacity';
 import { readCountReport } from './counts';
 
 /** chat-capacity-and-surge D2: a capacity change names what it changes; a bare number of beds is asked back. */
@@ -41,6 +47,90 @@ describe('review 2026-12-22: signs and words that are not counts', () => {
   });
 });
 
+describe('everyday wording from the first held-back set (2026-12-22)', () => {
+  const total = (n: number) => ({ report: { kind: 'total', n } });
+  const more = (n: number) => ({ report: { kind: 'totalDelta', n } });
+  const temp = (n: number) => ({ report: { kind: 'overflow', n } });
+  it.each([
+    ['add 10 beds to our capacity', more(10)], ['lost 5 beds, back room is closed for repairs', more(-5)], ['capacity went down by 3 beds', more(-3)],
+    ['pls update our bed count, total is 32 now', total(32)], ['raise the total by 8', more(8)], ['lower the capacity by 2', more(-2)],
+    ['agrega 10 camas a la capacidad', more(10)], ['perdimos 5 camas, se cerro un cuarto', more(-5)], ['la capacidad bajó 4 camas', more(-4)], ['suma 6 al total', more(6)],
+    ['putting out 12 cots tonight', temp(12)], ['we have 20 mats down in the gym for overflow', temp(20)], ['overflow beds 0, we picked up all the cots', temp(0)],
+    ['temporary beds are at 25 now', temp(25)], ['can u make overflow 8', temp(8)], ['emergency cots set up: 10', temp(10)],
+    ['pon el overflow en 15', temp(15)], ['esta noche ponemos 12 catres', temp(12)], ['tenemos 20 colchonetas en el gimnasio como camas extra', temp(20)],
+    ['camas temporales en 0, ya recogimos los catres', temp(0)], ['las camas temporales ahora son 25', temp(25)], ['me puede poner 8 camas de overflow', temp(8)], ['catres de emergencia puestos: 10', temp(10)],
+    ['40 beds', { report: { kind: 'bare', n: 40 } }], ['we got 22 beds here', { report: { kind: 'bare', n: 22 } }], ['aqui hay 22 camas', { report: { kind: 'bare', n: 22 } }],
+  ])('%s', (text, want) => { expect(readCapacityReport(text)).toEqual(want); });
+  it('the group may sit in the middle of the sentence', () => {
+    expect(readCapacityReport('change total beds for families to 24')).toEqual({ report: { kind: 'total', n: 24 }, group: 'families' });
+    expect(readCapacityReport('cambia el total de camas de familias a 22')).toEqual({ report: { kind: 'total', n: 22 }, group: 'familias' });
+    expect(readCapacityReport('bump our total up to 45 for single men')).toEqual({ report: { kind: 'total', n: 45 }, group: 'single men' });
+  });
+  it('two clauses that state different changes are not read; an explanation beside one change is', () => {
+    expect(readCapacityReport('add 10 beds, set overflow to 5')).toBeNull();
+    expect(readCapacityReport('add 10 beds, add 12 beds')).toBeNull();
+    expect(readCapacityReport('add 10 beds because the new wing opened')).toEqual(more(10));
+  });
+  it('filler words are not a way around the rules: a sign, "no" and a question still stop it', () => {
+    for (const text of ['pls set the total to -5', 'can you add -3 beds now', 'please we now have no beds', 'can we add 10 beds?', 'do we have 60 beds?', 'pls add 1000 beds']) {
+      expect(readCapacityReport(text), text).toBeNull();
+    }
+  });
+  it('a polite request with a question mark is a request; asking whether something is possible is not', () => {
+    expect(readCapacityReport('can you add 10 beds?')).toEqual(more(10));
+    expect(readCapacityReport('can you add 10 more beds to our total capacity? new dorm opened')).toEqual(more(10));
+    expect(readCapacityReport('¿me puedes poner el total en 40?')).toEqual(total(40));
+  });
+  it('reads by what the sentence contains when no shape fits (second blind set, 2026-12-22)', () => {
+    const cases: Array<[string, unknown]> = [
+      ['capacity is 32 now not 40', total(32)], ['take 4 beds off our total, frames broke', more(-4)], ['update bed capacity 52', total(52)],
+      ['added 8 bunks in the back room so bump our total up 8', more(8)], ['la capacidad ya no es 40 es 36', total(36)], ['porfa súmale 12 camas al total del refugio', more(12)],
+      ['actualizar capacidad 64 camas', total(64)], ['nos llegaron 4 camas nuevas, ponlas en el total', more(4)], ['agregamos 6 literas asi que sube el total 6', more(6)],
+      ['20 mats down tonite for white flag', temp(20)], ['temp beds should be 25 pls', temp(25)], ['we can do 10 overflow beds thru the weekend', temp(10)],
+      ['sacamos 15 catres al comedor', temp(15)], ['ya no hay catres, deja las temporales en 0', temp(0)], ['overflow de 12 esta noche', temp(12)], ['vamos a tener 6 colchonetas por el frio', temp(6)],
+      ['beds 14', { report: { kind: 'bare', n: 14 } }], ['its 30 beds now', { report: { kind: 'bare', n: 30 } }], ['camas 27', { report: { kind: 'bare', n: 27 } }], ['son 35 camas', { report: { kind: 'bare', n: 35 } }],
+    ];
+    for (const [text, want] of cases) expect(readCapacityReport(text), text).toEqual(want);
+  });
+  it('the signals have vetoes: questions, doubt, the past, denial, people, searching, two figures', () => {
+    for (const text of [
+      'what is our capacity', 'who can change the total', 'how many cots do we have', 'is the total 40', 'our capacity was 40 last week', 'we used to have 12 cots',
+      'if we add 10 beds to the total will it show', 'maybe raise the total to 50', 'the total is not 40', 'we have no cots', 'no mats tonight', 'a total of 3 families arrived',
+      'total of 12 people in overflow', 'need 2 cots for a family', 'looking for 3 beds total', 'find 2 beds', 'hold 2 beds', 'capacity 40 overflow 10', 'total 40 or 45',
+      'cuál es la capacidad', 'la capacidad era 40 ayer', 'si subimos el total a 50', 'busco 2 camas en total', 'necesito 3 catres para una familia', 'no tenemos catres',
+      'permanent supportive housing for youth under 18', '2 beds for a family of 4', '18 and over only',
+    ]) expect(readCapacityReport(text), text).toBeNull();
+  });
+  it('remarks about plans, other shelters and supplies are left alone (third blind set, 2026-12-22)', () => {
+    for (const text of [
+      'we might put out 10 mats this weekend, will let you know', 'board is still deciding whether to cut capacity to 40', 'the other shelter told me they run 20 overflow mats every surge',
+      '8 cots on backorder, should ship next week', 'pedimos 12 catres nuevos, llegan el jueves', 'faltan 20 cobijas para las colchonetas', 'we ordered 10 new cots', 'need 30 more blankets for the overflow room',
+      '3 cots are broken', 'they donated 15 mats', 'planning to raise capacity to 60 next year', 'el condado quiere subir la capacidad a 60',
+    ]) expect(readCapacityReport(text), text).toBeNull();
+  });
+  it('a sentence that is mostly about something else is left alone (fourth blind set, 2026-12-22)', () => {
+    for (const text of [
+      'fyi the county shelter runs 25 overflow mats every code blue', 'honestly 12 cots in that hallway is too tight, guests keep complaining',
+      'dinner count for tonight is 60 plates even with the overflow crowd', 'la gente se queja de que los 20 catres del pasillo estan muy pegados',
+      'el camion trae 30 colchonetas nuevas el jueves, hay que pagar el flete', 'the inspector counted 14 mats stacked behind the kitchen door',
+      'volunteers folded 30 cots after the church group finished', 'capacity crowd of 80 at the fundraiser',
+    ]) expect(readCapacityReport(text), text).toBeNull();
+  });
+  it('the figure in one clause and what it is in another', () => {
+    expect(readCapacityReport('no more overflow, cots are put away, set it to 0')).toEqual(temp(0));
+    expect(readCapacityReport('ya no hay camas de emergencia, ponlo en 0')).toEqual(temp(0));
+    expect(readCapacityReport("we're at 45 beds total now, pls update")).toEqual(total(45));
+    expect(readCapacityReport('lost 4 beds to the roof leak, take them off our total')).toEqual(more(-4));
+    expect(readCapacityReport('set it to 0')).toBeNull();
+    expect(readCapacityReport('the cots and the total, set it to 0')).toBeNull();
+  });
+  it('"ahora tenemos" keeps its meaning, and tidy leaves the words that matter', () => {
+    expect(readCapacityReport('ahora tenemos 60 camas')).toEqual(total(60));
+    expect(tidy('pls can u set overflow to 8 now thanks')).toBe('set overflow to 8');
+    expect(tidy('start a surge until 8am today', false)).toBe('start a surge until 8am today');
+  });
+});
+
 describe('what is not a capacity change', () => {
   it('a bare number of beds is its own kind, so the dialogue can ask', () => {
     expect(readCapacityReport('we have 60 beds')).toEqual({ report: { kind: 'bare', n: 60 } });
@@ -62,4 +152,18 @@ describe('what is not a capacity change', () => {
       expect(readCountReport(text), text).toBeNull();
     }
   });
+});
+
+describe('the widened readers and the command templates', () => {
+  it('no sample of any template is read as a capacity change or a surge request', () => {
+    const g = buildGrammar({ en, es, counties: ['Wake'] });
+    const wrong: string[] = [];
+    for (const def of CATALOGUE) {
+      for (const s of expandTemplate(g, def, 150, 3)) {
+        if (readCapacityReport(s.sentence)) wrong.push(`capacity <- ${def.intent}: ${s.sentence}`);
+        if (readSurgeRequest(s.sentence)) wrong.push(`surge <- ${def.intent}: ${s.sentence}`);
+      }
+    }
+    expect(wrong.slice(0, 20)).toEqual([]);
+  }, 30_000); // a sweep over every template
 });

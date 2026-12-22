@@ -848,7 +848,10 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       if (isLocationQuestion(raw)) return locationReply(s);
       const template = candidates.find((c) => c.intent === 'search_beds')?.slots;
       const question = (): Question => readQuestion(raw, { counties: ctx.counties, confirmOpen: s.phase.kind === 'confirming' });
-      const topic = findTopic(raw);
+      // a count or capacity change that happens to use a topic word ("added 8 bunks so bump our total up 8") is
+      // a change, for those who may make one
+      const mayCount = intentsForUser(ctx.roles, ctx.dvAccess).includes('update_counts');
+      const topic = mayCount && (readCapacityReport(raw) || readCountReport(raw)) ? null : findTopic(raw);
       if (topic) {
         if (topic.kind === 'plain' && !topic.only) {
           // a bed question beside the topic ("can't climb to a top bunk, what's open"): the part that is not
@@ -896,7 +899,14 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       // and through the same counts read and Confirm as any count change.
       if (intentsForUser(ctx.roles, ctx.dvAccess).includes('update_counts')) {
         const cap = readCapacityReport(raw);
-        const named = cap?.group ? [...deps.grammar.lexicons.population.entries].find(([, forms]) => forms.includes(fold(cap.group!)))?.[0] : undefined;
+        // the group as the forms name it, or as a bed question would read it ("single men", "hombres solos"):
+        // one group, nothing left over
+        const asGroup = (words: string): string | undefined => {
+          const q = readQuestion(`${ctx.locale === 'es' ? 'camas para' : 'beds for'} ${words}`, { counties: ctx.counties, confirmOpen: false });
+          // words that could mean two groups ("women") name neither: the group is asked
+          return q && q.kind === 'search' && q.population && q.unused.length === 0 && q.also.length === 0 ? q.population : undefined;
+        };
+        const named = cap?.group ? [...deps.grammar.lexicons.population.entries].find(([, forms]) => forms.includes(fold(cap.group!)))?.[0] ?? asGroup(cap.group) : undefined;
         // a group chat does not know is not this kind of sentence
         if (cap && (!cap.group || named)) {
           const known = (s.phase.kind === 'fillingSlot' || s.phase.kind === 'confirming') && s.phase.intent === 'update_counts' && s.phase.slots.shelterId

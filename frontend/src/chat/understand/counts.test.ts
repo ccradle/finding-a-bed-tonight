@@ -77,3 +77,10 @@ describe('count arithmetic with held beds', () => {
     expect(resultOf([{ unit: 'VETERAN', delta: 1 }], { SINGLE_ADULT: snap })).toBeNull();
   });
 });
+
+describe('everyday count wording from the blind sets (2026-12-22)', () => {
+  it.each([
+    'mark 34 occupied', 'marca 41 ocupadas', '3 guys left', '2 walked out', 'acaban de entrar 4 personas', '7 open beds right now',
+    '44 occupied as of now', 'se fueron 2 en la mañana', 'all 30 beds are taken', 'las 30 camas estan ocupadas',
+  ])('%s is a count report', (text) => { expect(readCountReport(text), text).not.toBeNull(); });
+});
