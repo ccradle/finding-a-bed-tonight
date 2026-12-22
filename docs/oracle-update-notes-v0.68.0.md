@@ -212,7 +212,28 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-_Not yet executed._
+**Executed 2026-12-22, 21:55–22:03 UTC.** Operator go given in session ("Native review deferred. Go for merge when ready + deploy."); the native Spanish review (task 7.1) and the re-login notice were waived by the operator.
+
+Before the tag:
+- PR #320's first E2E run failed on two tests. (1) The 320 px Spanish chat test: with ten suggestions and the runner's fonts each chip took its own row and the text box and Send were pushed below the screen, a real layout defect. (2) `coc-escalation-policy` T-46b: its three tests reset and write the same policy and ran in parallel. Both fixed in `513816d` (chip list capped and scrollable; the describe runs in order); the PR's second run was 31 passed, 4 skipped.
+- Merged as `48f2551`; main's CI green (CI, E2E with Gatling, Push on main).
+- Rehearsals on the final code: run 5 PASS; run 6 FAIL at `PLAYWRIGHT_SMOKE` because the laptop entered Modern Standby from 20:55:48 to 21:28:26 UTC (Windows system log; the same gap is in the rehearsal's access log) and the smoke run's tokens had expired when it woke; run 7 PASS with the laptop held awake (10 minutes, smoke 20 passed + 2 skipped).
+
+| Step | Result |
+|---|---|
+| From-state (21:55Z) | v0.67.0, build 0.67.0, bundle `index-BLdb_pG2.js`, Flyway 104, 33 rules, 44 chat series, 0 alerts, 0 ERROR lines in 24 h, 0 exported vars, 0 active surges |
+| 5.1 last-good tags | `fabt-backend:v0.67.0-lastgood` `ee47166da6de`, `fabt-frontend:v0.67.0-lastgood` `c0468f097584` |
+| 5.2 window | tag `v0.68.0`; 0 migration files, 0 ops files in the window |
+| 5.3 build | one `finding-a-bed-tonight-0.68.0.jar`; `fabt-backend:v0.68.0` `ce20892004b8`, `fabt-frontend:v0.68.0` `ba1b657f9c56` |
+| 5.3 recreate | 21:57:09Z; backend started 21:57:10Z, UP after about 20 s; `nginx -t` ok. The steps ran as one detached script on the VM, so a dropped connection could not interrupt them; none dropped |
+| 6.1 | public version 0.68; build 0.68.0; bundle `index-DgoQ7h1d.js`; Flyway 104; 33 rules; 52 chat series, 8 for the surge intents; 0 alerts; 0 ERROR lines |
+| 6.2 smoke | 22 of 22, first attempt (`logs/post-deploy-smoke-v0.68.0.log`), test 19 included |
+| After smoke (22:02Z) | 0 alerts, 0 ERROR lines, 0 5xx at the frontend, 0 active surges, backup timer active |
+| 6.3 behaviour checks | Not done by hand; test 19 covers the coordinator and CoC admin paths up to the card |
+
+Notes for the next runbook:
+- The 6.1 query for the two surge intents must be sent with `curl -G --data-urlencode`; as written, curl treats the braces as a glob and the result is empty.
+- Keep the operator laptop awake during rehearsals and the smoke run.
 
 ## Related changes
 
