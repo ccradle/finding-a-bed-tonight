@@ -1103,5 +1103,8 @@
   "whatsNew.chatCapacity.title": "Change bed totals in chat",
   "whatsNew.chatCapacity.body": "Type \"we now have 60 beds\" or \"add 10 beds\" in chat to change a shelter's total beds. During a surge you can set temporary beds the same way. Chat shows the numbers and waits for Confirm.",
   "whatsNew.chatSurge.title": "Start or end a surge in chat",
-  "whatsNew.chatSurge.body": "Type \"start a surge\" in chat, pick a reason and an end time, and confirm. \"End the surge\" ends the active one."
+  "whatsNew.chatSurge.body": "Type \"start a surge\" in chat, pick a reason and an end time, and confirm. \"End the surge\" ends the active one.",
+  "chat.counts.removeTooMany": "You cannot remove {n} beds ({population}): the total is {total}. Nothing was changed.",
+  "chat.counts.refusedNow": "The server did not accept those counts; they may have changed a moment ago. Nothing was changed. {population} now: {total} total, {occupied} occupied, {held} held, {overflow} temporary.",
+  "chat.counts.refusedPartial": "The server did not accept one of those counts, and an earlier one in the same message was saved. Check the counts in the form."
 }

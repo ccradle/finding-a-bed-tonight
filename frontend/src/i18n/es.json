@@ -1103,5 +1103,8 @@
   "whatsNew.chatCapacity.title": "Cambia el total de camas en el chat",
   "whatsNew.chatCapacity.body": "Escribe \"ahora tenemos 60 camas\" o \"agrega 10 camas\" en el chat para cambiar el total de camas de un refugio. Durante una emergencia puedes fijar las camas temporales de la misma forma. El chat muestra los números y espera tu confirmación.",
   "whatsNew.chatSurge.title": "Activa o termina una emergencia en el chat",
-  "whatsNew.chatSurge.body": "Escribe \"activar emergencia\" en el chat, elige una razón y una hora de fin, y confirma. \"Terminar la emergencia\" termina la que está activa."
+  "whatsNew.chatSurge.body": "Escribe \"activar emergencia\" en el chat, elige una razón y una hora de fin, y confirma. \"Terminar la emergencia\" termina la que está activa.",
+  "chat.counts.removeTooMany": "No puedes quitar {n} camas ({population}): el total es {total}. No se cambió nada.",
+  "chat.counts.refusedNow": "El servidor no aceptó esos conteos; puede que hayan cambiado hace un momento. No se cambió nada. {population} ahora: {total} en total, {occupied} ocupadas, {held} reservadas, {overflow} temporales.",
+  "chat.counts.refusedPartial": "El servidor no aceptó uno de esos conteos, y otro anterior del mismo mensaje sí se guardó. Revisa los conteos en el formulario."
 }

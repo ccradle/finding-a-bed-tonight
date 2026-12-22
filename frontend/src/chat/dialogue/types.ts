@@ -36,6 +36,8 @@ export interface Slots extends ParsedSlots {
   reasonTyped?: boolean;
   until?: string;
   untilNone?: boolean;
+  /** the end time typed with the request had already passed; said once at the question */
+  untilPast?: boolean;
   /** the active surge was looked up for this request */
   surgeChecked?: boolean;
   surgeId?: string;
@@ -171,7 +173,7 @@ export type Event =
   | { type: 'surge'; active: ActiveSurge | null; failed?: boolean }
   | { type: 'countsFailed'; shelterId: string }
   /** `demo`: the server's own sentence when the demo site blocks a change */
-  | { type: 'failed'; status?: number; retryAfterSeconds?: number; demo?: string };
+  | { type: 'failed'; status?: number; retryAfterSeconds?: number; demo?: string; /** counts read again after a refused count change */ current?: Record<string, Snapshot>; /** an earlier part of the same change was applied */ partial?: boolean };
 
 export type Effect =
   | { type: 'execute'; intent: IntentName; slots: Slots }

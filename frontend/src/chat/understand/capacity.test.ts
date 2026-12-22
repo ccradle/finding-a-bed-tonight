@@ -29,6 +29,18 @@ describe('temporary beds in words', () => {
   ])('%s', (text, n) => { expect(readCapacityReport(text)).toEqual({ report: { kind: 'overflow', n } }); });
 });
 
+describe('review 2026-12-22: signs and words that are not counts', () => {
+  it.each(['set total to -5', 'set the total to - 5', 'add -5 beds', 'set overflow to -3', 'we now have \u221210 beds', 'set the total to minus 5', 'add negative 5 beds', 'pon el total en -5'])(
+    '%s is never a count', (text) => { expect(readCapacityReport(text)).toBeNull(); });
+  it.each(['we now have no beds', 'we currently have no beds', 'we have no beds', 'we have none beds', 'ahora tenemos ninguna camas', 'we now have a beds', 'set overflow to a', 'tenemos una camas'])(
+    '%s is not a total, a temporary figure or a bare count', (text) => { expect(readCapacityReport(text)).toBeNull(); });
+  it('"a bed" still counts as one for more and fewer, and zero is a figure', () => {
+    expect(readCapacityReport('we lost a bed')).toBeNull(); // "bed", singular, is not a pattern: asked as a miss, never guessed
+    expect(readCapacityReport('set overflow to zero')).toEqual({ report: { kind: 'overflow', n: 0 } });
+    expect(readCapacityReport('set overflow to 0')).toEqual({ report: { kind: 'overflow', n: 0 } });
+  });
+});
+
 describe('what is not a capacity change', () => {
   it('a bare number of beds is its own kind, so the dialogue can ask', () => {
     expect(readCapacityReport('we have 60 beds')).toEqual({ report: { kind: 'bare', n: 60 } });

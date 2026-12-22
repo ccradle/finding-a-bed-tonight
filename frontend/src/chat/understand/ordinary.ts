@@ -32,7 +32,7 @@ export const ORDINARY: ReadonlySet<string> = new Set<string>([
   'finas', 'finos', 'fleeting', 'fleming', 'folding', 'folds', 'folla', 'fotos', 'freeing', 'fueran', 'fueras', 'fuere', 'fuerza', 'fusco', 'gales',
   'gastos', 'gates', 'gather', 'gator', 'gators', 'gave', 'gerson', 'girlfriends', 'golpe', 'golpean', 'golpear', 'golpeas', 'golpee', 'golpeo',
   'golpes', 'gorra', 'gotas', 'gould', 'grabe', 'grace', 'graces', 'grade', 'grades', 'grandfathers', 'grandmothers', 'grandpa', 'grape', 'grapes',
-  'grate', 'grava', 'gravel', 'gravy', 'graze', 'grooms', 'grove', 'groves', 'guardan', 'guardia', 'guardians', 'guardias', 'halle', 'hambre',
+  'grate', 'grava', 'gravel', 'gravy', 'graze', 'grooms', 'grove', 'groves', 'guardan', 'guardia', 'guardians', 'guardias', 'guardo', 'halle', 'hambre',
   'hats', 'heck', 'heir', 'hella', 'here', 'higos', 'hilos', 'hojas', 'holdin', 'holdings', 'holes', 'holling', 'hombro', 'hombros', 'hoods',
   'hooking', 'husbands', 'iittle', 'individuales', 'infante', 'infantes', 'influenced', 'influences', 'ingle', 'ingles', 'interseccion', 'jamas',
   'jingle', 'jingles', 'joden', 'jove', 'jugar', 'kalle', 'kittens', 'korra', 'lace', 'laces', 'lakes', 'lama', 'lamar', 'laughter', 'leeds',

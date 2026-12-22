@@ -56,10 +56,17 @@ function clean(raw: string): string {
   return prepare(raw).replace(/'/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// The number table also reads "no", "none", "a" and "an" as numbers. "we now have no beds" is far more likely
+// "we are full" than "our total is zero", so a total or a temporary figure needs digits or a real number word;
+// "add a bed" and "we lost a bed" stay.
+const NOT_A_COUNT = /^(?:no|none|not|ningun|ninguna|ninguno|nada)$/;
+const ARTICLE = /^(?:a|an|un|una)$/;
+
 function single(text: string): CapacityReport | null {
   for (const [kind, sign, rx] of PATTERNS) {
     const m = text.match(rx);
     if (!m) continue;
+    if (NOT_A_COUNT.test(m[1]) || (kind !== 'totalDelta' && ARTICLE.test(m[1]))) continue;
     const n = tableRecognizer.number(m[1]);
     if (n === null || n === undefined || n < 0 || n > 999) continue;
     if (kind === 'totalDelta') { if (n >= 1) return { kind, n: sign * n }; continue; }
@@ -75,6 +82,8 @@ function single(text: string): CapacityReport | null {
 export function readCapacityReport(raw: string): { report: CapacityReport; group?: string } | null {
   // a question is never a change ("do we have 60 beds?")
   if (/[?¿]/.test(raw)) return null;
+  // a minus sign before the number, or "minus" / "negative": never a count. Cleaning the text would drop the sign.
+  if (/[-\u2212\u2013\u2014]\s*\d/.test(raw) || /\b(?:minus|negative|negativo|negativa)\b/i.test(raw)) return null;
   const text = clean(raw);
   const whole = single(text);
   if (whole) return { report: whole };

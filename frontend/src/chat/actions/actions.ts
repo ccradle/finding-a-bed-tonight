@@ -185,17 +185,29 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
         });
         const cannot = problemIn(slots.counts ?? [], snapshots) !== null;
         // temporary beds are changed only during a surge; it may have ended since the card
-        const surge = (slots.counts ?? []).some((c) => 'overflow' in c) ? await surgeActive() : undefined;
-        if (moved || cannot || surge === false) return { type: 'counts', shelterId, snapshots, moved: true, ...(surge === undefined ? {} : { surge }) };
+        // (a failed read is "not known", and then nothing is sent either)
+        const overflow = (slots.counts ?? []).some((c) => 'overflow' in c);
+        const surge = overflow ? await fetchActiveSurge().then((a) => a !== null, () => undefined) : undefined;
+        if (moved || cannot || (overflow && surge !== true)) return { type: 'counts', shelterId, snapshots, moved: true, ...(surge === undefined ? {} : { surge }) };
         const applied: Array<{ unit: string; occupied: number; total: number; overflow: number; capacity: boolean }> = [];
         for (const change of slots.counts ?? []) {
           const snap = snapshots[change.unit];
           if (!snap) return { type: 'failed', status: 422 };
           const next = applyChange(snap, change);
           // only the field the change names differs; "accepting new guests" goes back as it was read
-          await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
-            populationType: change.unit, bedsTotal: next.bedsTotal, bedsOccupied: next.bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: snap.acceptingNewGuests ?? true, overflowBeds: next.overflowBeds,
-          });
+          try {
+            await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
+              populationType: change.unit, bedsTotal: next.bedsTotal, bedsOccupied: next.bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: snap.acceptingNewGuests ?? true, overflowBeds: next.overflowBeds,
+            });
+          } catch (err) {
+            // refused although the counts were read a moment ago: read them once more so the reply can show them.
+            // Nothing is sent again.
+            if (err instanceof ApiError && err.status === 422) {
+              const current = await fetchSnapshots(shelterId).catch(() => undefined);
+              return { type: 'failed', status: 422, ...(current ? { current } : {}), ...(applied.length > 0 ? { partial: true } : {}) };
+            }
+            throw err;
+          }
           const row = { unit: change.unit, occupied: next.bedsOccupied, total: next.bedsTotal, overflow: next.overflowBeds, capacity: isCapacity(change) };
           const at = applied.findIndex((a) => a.unit === change.unit);
           if (at >= 0) applied[at] = { ...row, capacity: row.capacity || applied[at].capacity }; else applied.push(row);

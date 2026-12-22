@@ -33,6 +33,12 @@ const REASONS: Array<[ReasonKey, RegExp]> = [
   ['heat', /\b(?:heat|hot|heat wave|calor|ola de calor)\b/],
   ['storm', /\b(?:storm|hurricane|snow|ice|flood|flooding|tornado|tormenta|huracan|nieve|hielo|inundacion|inundaciones)\b/],
 ];
+// "the whole county", "all areas": the whole CoC, which is what chat starts
+const WHOLE = /\b(?:whole|entire|all|every|everywhere|todo|toda|todos|todas|entero|entera)\b/;
+// "open surge beds" is about temporary beds, and "declarar emergencia médica" is not a surge at all
+const NOT_A_SURGE = /^(?:beds?|cots?|mats?|capacity|camas?|catres?|colchonetas?|medica|medico|medical|dental|familiar|personal|de salud|911)\b/;
+// what may follow an end time in a sentence; anything else ("friday", "degrees") means the time was not understood
+const AFTER_TIME = /^(?:for|because|due|since|as|with|por|porque|debido|a causa|ya que|con|please|por favor)\b/;
 // a part of the CoC: such a surge is set up in the form, where the area can be drawn
 const AREA = /\b(?:side|area|areas|district|zone|neighborhood|neighbourhood|downtown|county|part of|zona|barrio|distrito|condado|centro|lado|sector)\b/;
 
@@ -48,32 +54,61 @@ const hour24 = (h: number, half?: string): number | null => {
   return (h % 12) + (pm ? 12 : 0);
 };
 
-/** An end time anywhere in the text, and the text without it. */
+/**
+ * An end time anywhere in the text, and the text without it. Design D7: "until <time> [today|tomorrow]" or
+ * "for N hours". A time followed by words that are not a reason ("until 8am friday", "until 5 degrees") is not
+ * read at all, so the admin is asked instead of getting a time they did not mean.
+ */
 export function readUntil(raw: string): { until: Until; rest: string } | null {
   const text = clean(raw);
   const cut = (m: RegExpMatchArray) => (text.slice(0, m.index) + ' ' + text.slice((m.index ?? 0) + m[0].length)).replace(/\s+/g, ' ').trim();
+  const clear = (m: RegExpMatchArray) => { const after = text.slice((m.index ?? 0) + m[0].length).trim(); return !after || AFTER_TIME.test(after) || REASONS.some(([, rx]) => rx.test(after.split(' ').slice(0, 2).join(' '))); };
   const hours = text.match(/(?:^| )(?:for|por|durante) (\d{1,2}|[a-z]+) (?:hours|hour|hrs|horas|hora)(?= |$)/);
   if (hours) {
     const n = tableRecognizer.number(hours[1]);
-    if (n !== null && n !== undefined && n >= 1 && n <= 72) return { until: { kind: 'hours', n }, rest: cut(hours) };
+    if (n !== null && n !== undefined && n >= 1 && n <= 72) return clear(hours) ? { until: { kind: 'hours', n }, rest: cut(hours) } : null;
   }
-  const named = text.match(/(?:^| )(?:until|till|hasta) (?:el |la )?(noon|midnight|mediodia|medianoche)( today| tonight| tomorrow| hoy| manana)?(?= |$)/);
+  const named = text.match(/(?:^| )(?:until|till|hasta) (?:el |la )?(noon|midnight|mediodia|medianoche)( today| tonight| tomorrow| hoy| esta noche| de manana| manana)?(?= |$)/);
   if (named) {
+    if (!clear(named)) return null;
     const midnight = /midnight|medianoche/.test(named[1]);
     const day = named[2] ? (/tomorrow|manana/.test(named[2]) ? 'tomorrow' : 'today') : undefined;
+    // "midnight tomorrow" could be either end of tomorrow: asked, not guessed
+    if (midnight && day === 'tomorrow') return null;
     // "midnight tonight" is the start of tomorrow
     return { until: { kind: 'clock', hour: midnight ? 0 : 12, minute: 0, ...(midnight ? { day: 'tomorrow' as const } : day ? { day } : {}) }, rest: cut(named) };
   }
-  const clock = text.match(/(?:^| )(?:until|till|hasta)(?: las| la)? (\d{1,2})(?: (\d{2}))? ?(am|pm|a m|p m|de la manana|de la tarde|de la noche)?( today| tonight| tomorrow| tomorrow morning| hoy| esta noche| manana)?(?= |$)/);
+  const clock = text.match(/(?:^| )(?:until|till|hasta)(?: las| la)? (\d{1,2})(?: (\d{2}))? ?(am|pm|a m|p m|de la manana|de la tarde|de la noche)?( today| tonight| tomorrow morning| tomorrow| hoy| esta noche| de manana| manana)?(?= |$)/);
   if (clock) {
-    const hour = hour24(Number(clock[1]), clock[3]);
+    if (!clear(clock)) return null;
+    let hour = hour24(Number(clock[1]), clock[3]);
     const minute = clock[2] ? Number(clock[2]) : 0;
     if (hour !== null && minute <= 59) {
-      const day = clock[4] ? (/tomorrow|manana/.test(clock[4]) ? 'tomorrow' : 'today') : undefined;
+      let day: 'today' | 'tomorrow' | undefined = clock[4] ? (/tomorrow|manana/.test(clock[4]) ? 'tomorrow' : 'today') : undefined;
+      if (clock[4] && /tonight|esta noche/.test(clock[4])) {
+        // "11 tonight" is 11 PM; "12 tonight" is midnight; "2am tonight" is the next 2 AM
+        if (!clock[3] && hour >= 1 && hour <= 11) hour += 12;
+        else if (!clock[3] && hour === 12) { hour = 0; day = 'tomorrow'; }
+        else if (hour < 12) day = undefined;
+      }
       return { until: { kind: 'clock', hour, minute, ...(day ? { day } : {}) }, rest: cut(clock) };
     }
   }
   return null;
+}
+
+/**
+ * The answer to "Until when?": an end time as in a sentence, or the same without "until" ("8am tomorrow"),
+ * or a bare length ("6 hours", "in 6 hours"), which at this question can only mean how long the surge runs.
+ */
+export function readUntilAnswer(raw: string): Until | null {
+  const text = clean(raw);
+  const bare = text.match(/^(?:in |en |dentro de |unas |about )?(\d{1,2}|[a-z]+) (?:hours|hour|hrs|horas|hora)$/);
+  if (bare) {
+    const n = tableRecognizer.number(bare[1]);
+    return n !== null && n !== undefined && n >= 1 && n <= 72 ? { kind: 'hours', n } : null;
+  }
+  return (readUntil(raw) ?? readUntil(`until ${raw}`))?.until ?? null;
 }
 
 /** The moment an end time means, counted from `now`; null when it is not in the future. */
@@ -92,11 +127,12 @@ export function readSurgeRequest(raw: string): SurgeRequest | null {
   const m = text.match(START) ?? text.match(START_ES);
   if (!m) return null;
   let rest = m[1] ?? '';
+  if (NOT_A_SURGE.test(rest)) return null;
   const out: Extract<SurgeRequest, { kind: 'start' }> = { kind: 'start' };
   const timed = rest ? readUntil(rest) : null;
   if (timed) { out.until = timed.until; rest = timed.rest; }
   const reason = REASONS.find(([, rx]) => rx.test(rest));
   if (reason) out.reason = reason[0];
-  if (AREA.test(rest)) out.area = true;
+  if (AREA.test(rest) && !WHOLE.test(rest)) out.area = true;
   return out;
 }

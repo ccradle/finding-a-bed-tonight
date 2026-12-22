@@ -92,7 +92,10 @@ describe('total beds by chat', () => {
     expect(c.last.chips!.some((x) => x.kind === 'confirm')).toBe(false);
     // temporary beds cover held beds first: with 3 of them the total may go down to the occupied beds
     expect(chat().say('set the total to 40').counts({ SINGLE_ADULT: snap('SINGLE_ADULT', 50, 40, 3, { overflowBeds: 3 }) }).state.phase.kind).toBe('confirming');
-    expect(chat().say('we lost 60 beds').counts(ONE).key).toBe('chat.counts.totalTooLow');
+    // removing beds that are in use: 50 total, 43 in use, 10 removed leaves 40
+    expect(chat().say('we lost 10 beds').counts(ONE).key).toBe('chat.counts.totalTooLow');
+    // removing more beds than there are has its own sentence
+    expect(chat().say('we lost 60 beds').counts(ONE).key).toBe('chat.counts.removeTooMany');
   });
 
   it('a total that is already the total: no card', () => {
@@ -133,6 +136,31 @@ describe('total beds by chat', () => {
     const c = chat(ctx({ myShelters: [{ id: 'c1', name: 'Harvest House' }, { id: 'c2', name: 'Pine Lodge' }] })).say('add 10 beds');
     expect(c.key).toBe('chat.ask.shelter');
     expect(c.all.some((e) => e.type === 'loadCounts')).toBe(false);
+  });
+});
+
+describe('a count change typed before the shelter list has loaded', () => {
+  it('is asked again once the shelters arrive, with the shelters to pick; a single shelter is used at once', () => {
+    const two = [{ id: 'c1', name: 'Harvest House' }, { id: 'c2', name: 'Pine Lodge' }];
+    const c = chat(ctx({ myShelters: [] })).say('add 10 beds');
+    expect(c.key).toBe('chat.ask.shelter');
+    expect(c.last.chips!.some((x) => x.kind === 'searchFirst')).toBe(false);
+    c.send({ type: 'context', patch: { myShelters: two } });
+    expect(c.key).toBe('chat.ask.shelter');
+    expect(c.last.chips!.filter((x) => x.kind === 'slot').map((x) => (x as Extract<Chip, { kind: 'slot' }>).value)).toEqual(['c1', 'c2']);
+    c.slot('c2');
+    expect(c.effects).toEqual([{ type: 'loadCounts', shelterId: 'c2' }]);
+    expect(c.slots!.report).toEqual({ kind: 'totalDelta', n: 10 });
+
+    const one = chat(ctx({ myShelters: [] })).say('someone just left');
+    one.send({ type: 'context', patch: { myShelters: [two[0]] } });
+    expect(one.effects).toEqual([{ type: 'loadCounts', shelterId: 'c1' }]);
+  });
+  it('a later context update does not disturb a question that already has its shelters', () => {
+    const c = chat(ctx({ myShelters: [{ id: 'c1', name: 'Harvest House' }, { id: 'c2', name: 'Pine Lodge' }] })).say('add 10 beds');
+    const n = c.state.messages.length;
+    c.send({ type: 'context', patch: { myShelters: [{ id: 'c1', name: 'Harvest House' }, { id: 'c2', name: 'Pine Lodge' }] } });
+    expect(c.state.messages.length).toBe(n);
   });
 });
 
@@ -444,6 +472,84 @@ describe('Confirm cannot be skipped', () => {
     }
     const yes = chat().say('we now have 60 beds').counts(ONE).say('yes');
     expect(executes(yes.all)).toHaveLength(1);
+  });
+});
+
+describe('review 2026-12-22', () => {
+  it('a minus sign never becomes a card', () => {
+    for (const text of ['set total to -5', 'add -5 beds', 'set overflow to -3']) {
+      const c = chat().say(text);
+      expect(c.all.some((e) => e.type === 'loadCounts'), text).toBe(false);
+      expect(c.state.phase.kind, text).not.toBe('confirming');
+    }
+  });
+  it('"we now have no beds" is not a total of zero', () => {
+    const c = chat().say('we now have no beds');
+    expect(c.slots?.counts?.some((x) => 'total' in x) ?? false).toBe(false);
+    expect((c.slots?.report as { kind?: string } | undefined)?.kind).not.toBe('total');
+  });
+  it('removing more beds than there are gets its own sentence', () => {
+    const c = chat().say('we lost 50 beds').counts({ SINGLE_ADULT: snap('SINGLE_ADULT', 40, 0, 0) });
+    expect(c.last.text).toEqual({ key: 'chat.counts.removeTooMany', values: { n: 50, population: 'SINGLE_ADULT', total: 40 } });
+  });
+  it('"no" at "Until when?" means no end time, and the reason is kept', () => {
+    const c = chat(admin()).say('start a surge').surge(null).slot('cold').say('no');
+    expect(c.state.phase).toMatchObject({ kind: 'confirming', intent: 'surge_start', slots: { reason: 'Extreme cold', untilNone: true } });
+    // anywhere else "no" still cancels
+    const d = chat(admin()).say('start a surge').surge(null).say('no');
+    expect(d.state.phase.kind).toBe('idle');
+  });
+  it('a length typed at "Until when?" is counted from now', () => {
+    const c = chat(admin()).say('start a surge').surge(null).slot('cold').say('6 hours');
+    expect(c.slots!.until).toBe(new Date(NOW.getTime() + 6 * 3_600_000).toISOString());
+  });
+  it('an end time in the request that has passed is said, not dropped in silence', () => {
+    const c = chat(admin()).say('start a surge for extreme cold until 8am today').surge(null);
+    expect(c.key).toBe('chat.surge.untilPast');
+    expect(c.state.phase).toMatchObject({ kind: 'fillingSlot', slot: 'until' });
+    c.slot('12h');
+    expect(c.state.phase.kind).toBe('confirming');
+    expect(c.slots!.untilPast).toBeUndefined();
+  });
+  it('a time chat did not understand is asked, never guessed', () => {
+    const c = chat(admin()).say('start a surge until 8am friday').surge(null).slot('cold');
+    expect(c.key).toBe('chat.ask.until');
+    expect(c.slots!.until).toBeUndefined();
+  });
+  it('temporary beds: when the surge lookup fails nothing is offered, at the card and at Confirm', async () => {
+    const c = chat().say('set overflow to 15').counts(ONE);
+    expect(c.key).toBe('chat.surge.loadFailed');
+    expect(c.state.phase.kind).toBe('idle');
+    mocked.get.mockImplementation((url: string) => (url === '/api/v1/surge-events' ? Promise.reject(new Error('down')) : Promise.resolve({ shelter: { id: 'c1', name: 'Harvest House' }, availability: [{ ...snap('SINGLE_ADULT', 50, 40, 3), bedsAvailable: 7, acceptingNewGuests: true }] })));
+    const ev = await runAction('update_counts', { shelterId: 'c1', shelterName: 'Harvest House', counts: [{ unit: 'SINGLE_ADULT', overflow: 15 }], expected: { SINGLE_ADULT: { occupied: 40, held: 3, total: 50, overflow: 15 } } }, ctx());
+    expect(ev).toMatchObject({ type: 'counts', moved: true });
+    expect((ev as { surge?: boolean }).surge).toBeUndefined();
+    expect(mocked.patch).not.toHaveBeenCalled();
+  });
+  it('a made-up button for an intent the role lacks is refused like typed text', () => {
+    for (const intent of ['surge_start', 'surge_end'] as const) {
+      const c = chat(ctx({ roles: ['COORDINATOR'] })).send({ type: 'chip', chip: { kind: 'intent', intent, text: { key: `chat.intent.${intent}` } } });
+      expect(c.key).toBe('chat.notPermitted');
+      expect(c.all.some((e) => e.type === 'loadSurge' || e.type === 'execute')).toBe(false);
+    }
+    const o = chat(ctx({ roles: ['OUTREACH_WORKER'], myShelters: [] })).send({ type: 'chip', chip: { kind: 'intent', intent: 'update_counts', text: { key: 'chat.intent.update_counts' } } });
+    expect(o.key).toBe('chat.notPermitted');
+  });
+  it('refused by the server at Confirm: the counts are read once more and shown, and nothing is sent again', async () => {
+    const detail = { shelter: { id: 'c1', name: 'Harvest House' }, availability: [{ ...snap('SINGLE_ADULT', 50, 40, 3), bedsAvailable: 7, acceptingNewGuests: true }] };
+    const after = { shelter: detail.shelter, availability: [{ ...snap('SINGLE_ADULT', 50, 49, 3), bedsAvailable: 0, acceptingNewGuests: true }] };
+    mocked.get.mockResolvedValueOnce(detail).mockResolvedValueOnce(after);
+    mocked.patch.mockRejectedValue(new ApiError({ status: 422, error: 'unprocessable', message: 'beds_occupied + beds_on_hold exceeds capacity' } as never));
+    const ev = await runAction('update_counts', { shelterId: 'c1', shelterName: 'Harvest House', counts: [{ unit: 'SINGLE_ADULT', total: 45 }], expected: { SINGLE_ADULT: { occupied: 40, held: 3, total: 45, overflow: 0 } } }, ctx());
+    expect(ev).toMatchObject({ type: 'failed', status: 422, current: { SINGLE_ADULT: { bedsOccupied: 49 } } });
+    expect((ev as { partial?: boolean }).partial).toBeUndefined();
+    expect(mocked.patch).toHaveBeenCalledTimes(1);
+    const c = chat().say('set the total to 45').counts(ONE);
+    c.confirm();
+    c.send(ev as Event);
+    expect(c.last.text).toEqual({ key: 'chat.counts.refusedNow', values: { population: 'SINGLE_ADULT', total: 50, occupied: 49, held: 3, overflow: 0 } });
+    expect(c.state.phase.kind).toBe('idle');
+    expect(executes(c.all)).toHaveLength(1);
   });
 });
 
