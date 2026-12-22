@@ -84,7 +84,9 @@ export function tidy(text: string, when = true): string {
 }
 
 function clean(raw: string): string {
-  return prepare(raw).replace(/'/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return prepare(raw).replace(/'/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+    // one bed is read like several: "add 1 bed", "we lost a bed", "agrega una cama" ("bed count" and "bed total" are names)
+    .replace(/\bbed\b(?! (?:count|total)\b)/g, 'beds').replace(/\bcama\b/g, 'camas').replace(/\b(cot|mat|catre|colchoneta)\b/g, '$1s');
 }
 
 // The number table also reads "no", "none", "a" and "an" as numbers. "we now have no beds" is far more likely

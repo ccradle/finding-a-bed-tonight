@@ -41,7 +41,8 @@ describe('review 2026-12-22: signs and words that are not counts', () => {
   it.each(['we now have no beds', 'we currently have no beds', 'we have no beds', 'we have none beds', 'ahora tenemos ninguna camas', 'we now have a beds', 'set overflow to a', 'tenemos una camas'])(
     '%s is not a total, a temporary figure or a bare count', (text) => { expect(readCapacityReport(text)).toBeNull(); });
   it('"a bed" still counts as one for more and fewer, and zero is a figure', () => {
-    expect(readCapacityReport('we lost a bed')).toBeNull(); // "bed", singular, is not a pattern: asked as a miss, never guessed
+    expect(readCapacityReport('we lost a bed')).toEqual({ report: { kind: 'totalDelta', n: -1 } });
+    for (const text of ['we have a bed', 'we now have a bed', 'a bed', 'there is a bed open', 'need a bed for a woman', 'hold a bed']) expect(readCapacityReport(text), text).toBeNull();
     expect(readCapacityReport('set overflow to zero')).toEqual({ report: { kind: 'overflow', n: 0 } });
     expect(readCapacityReport('set overflow to 0')).toEqual({ report: { kind: 'overflow', n: 0 } });
   });
@@ -115,6 +116,14 @@ describe('everyday wording from the first held-back set (2026-12-22)', () => {
       'el camion trae 30 colchonetas nuevas el jueves, hay que pagar el flete', 'the inspector counted 14 mats stacked behind the kitchen door',
       'volunteers folded 30 cots after the church group finished', 'capacity crowd of 80 at the fundraiser',
     ]) expect(readCapacityReport(text), text).toBeNull();
+  });
+  it('one bed is read like several', () => {
+    expect(readCapacityReport('add 1 bed')).toEqual(more(1));
+    expect(readCapacityReport('add a bed')).toEqual(more(1));
+    expect(readCapacityReport('we lost a bed')).toEqual(more(-1));
+    expect(readCapacityReport('agrega una cama')).toEqual(more(1));
+    expect(readCapacityReport('quita 1 cama')).toEqual(more(-1));
+    expect(readCapacityReport('set the bed count to 40')).toEqual(total(40));
   });
   it('the figure in one clause and what it is in another', () => {
     expect(readCapacityReport('no more overflow, cots are put away, set it to 0')).toEqual(temp(0));
