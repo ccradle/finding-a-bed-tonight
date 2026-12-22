@@ -7,7 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Brand refresh, app side. Frontend only; no migration, no re-login.
+## [v0.67.0] — 2026-12-21 — Brand refresh, app side; critical banner counts
+
+Brand refresh on the app, plus two fixes found while doing it. Backend and frontend; no migration. One forced re-login at the backend restart.
 
 ### Added
 
