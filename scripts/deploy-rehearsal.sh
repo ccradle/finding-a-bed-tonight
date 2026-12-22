@@ -1084,8 +1084,14 @@ else
     BEARER_CODE="$(edge_get 203.0.113.3 /api/v1/shelters -H "Authorization: Bearer $TOKEN")"
     [[ "$BEARER_CODE" == "200" ]] && ok "  Bearer request from the exhausted address passes (api_anon skips bearer traffic)" \
         || fail "EDGE_BEARER_NOT_ANON" "Bearer request from an anon-exhausted address returned $BEARER_CODE"
-    # the rejection shape (the anonymous bucket for .3 is still exhausted): JSON ApiError + headers
-    REJ_HDRS="$(curl -s -D - -o "$ARTIFACT_DIR/edge-429-body.json" -H 'X-Real-IP: 203.0.113.3' "$NGX/api/v1/shelters" | tr -d '\r')"
+    # the rejection shape: JSON ApiError + headers. The bucket leaks 1 request a second, and the bearer request above
+    # takes long enough that the next anonymous request can pass (a 401 with no body: seen 2026-12-22, run 2 of
+    # v0.68.0). So refill the bucket and keep the first response that is a 429.
+    REJ_HDRS=""
+    for _ in 1 2 3 4 5 6 7 8; do
+        REJ_HDRS="$(curl -s -D - -o "$ARTIFACT_DIR/edge-429-body.json" -H 'X-Real-IP: 203.0.113.3' "$NGX/api/v1/shelters" | tr -d '\r')"
+        echo "$REJ_HDRS" | grep -q '^HTTP/1.1 429' && break
+    done
     if echo "$REJ_HDRS" | grep -q '^HTTP/1.1 429' && echo "$REJ_HDRS" | grep -qi '^Retry-After:' && echo "$REJ_HDRS" | grep -qi '^Content-Security-Policy:' \
         && grep -q '"error":"rate_limited"' "$ARTIFACT_DIR/edge-429-body.json"; then
         ok "  429 contract: JSON rate_limited body, Retry-After, security headers"

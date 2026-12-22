@@ -314,4 +314,56 @@ test.describe('Post-deploy smoke tests', () => {
     // Read-only: the strip is looked at, not dismissed (dismissal is per browser anyway).
     await expect(page.getByTestId('whats-new-entry-chat-plain-questions')).toBeVisible();
   });
+
+  test('19. Chat reaches the Confirm card for a total-beds change and for a surge start, and sends no change (v0.68.0, #316)', async ({ dvCoordinatorPage: coordinator, adminPage: admin }) => {
+    // Read-only by construction: every write these two flows could make is refused in the browser and counted.
+    const writes: string[] = [];
+    for (const page of [coordinator, admin]) {
+      await page.route('**/api/v1/shelters/*/availability', (route) => { writes.push(route.request().url()); return route.abort(); });
+      await page.route(/\/api\/v1\/surge-events/, (route) => {
+        if (route.request().method() === 'GET') return route.fallback();
+        writes.push(`${route.request().method()} ${route.request().url()}`); return route.abort();
+      });
+    }
+    const say = async (page: typeof coordinator, text: string) => {
+      const before = await page.getByTestId('chat-msg-bot').count();
+      await page.getByTestId('chat-input').fill(text);
+      await page.getByTestId('chat-send').click();
+      await expect.poll(() => page.getByTestId('chat-msg-bot').count(), { timeout: 15_000 }).toBeGreaterThan(before);
+      await expect(page.getByTestId('chat-working')).toHaveCount(0, { timeout: 15_000 });
+    };
+
+    // A coordinator: "add 1 bed" → (which shelter, which group, if asked) → a card with before and after.
+    await coordinator.goto(`${BASE}/coordinator`);
+    await coordinator.getByTestId('chat-trigger').click();
+    await expect(coordinator.getByTestId('chat-chip-intent-update_counts')).toBeVisible();
+    await say(coordinator, 'add 1 bed');
+    const card = coordinator.getByTestId('chat-recap');
+    for (let asked = 0; asked < 3 && (await card.count()) === 0; asked++) {
+      const choice = coordinator.locator('[data-testid^="chat-chip-slot-"]');
+      await expect.poll(async () => (await card.count()) + (await choice.count()), { timeout: 15_000 }).toBeGreaterThan(0);
+      if ((await card.count()) === 0) {
+        await choice.first().click();
+        await expect(coordinator.getByTestId('chat-working')).toHaveCount(0, { timeout: 15_000 });
+      }
+    }
+    await expect(card.last(), 'frontend older than v0.68.0?').toContainText(/becomes/);
+    await expect(coordinator.getByTestId('chat-confirm')).toBeVisible();
+    await coordinator.getByTestId('chat-recap-cancel').click();
+
+    // A CoC admin: "start a surge" → reason → end time → a card that says coordinators are notified.
+    // When a surge is already active the chat says so and starts nothing; that is a pass too.
+    await admin.goto(`${BASE}/coordinator`);
+    await admin.getByTestId('chat-trigger').click();
+    await expect(admin.getByTestId('chat-chip-intent-surge_start')).toBeVisible();
+    await say(admin, 'start a surge');
+    const reply = admin.getByTestId('chat-msg-bot').last();
+    if (!/already active/.test(await reply.innerText())) {
+      await admin.getByTestId('chat-chip-slot-reason-cold').click();
+      await admin.getByTestId('chat-chip-slot-until-12h').click();
+      await expect(admin.getByTestId('chat-recap').last()).toContainText('Coordinators will be notified');
+      await admin.getByTestId('chat-recap-cancel').click();
+    }
+    expect(writes).toEqual([]);
+  });
 });

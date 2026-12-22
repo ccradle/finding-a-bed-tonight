@@ -81,6 +81,16 @@ Every signed-in user has a chat panel (the speech-bubble button in the header) t
 
 **Reading "Partly understood".** Plain questions ("are there beds for a family tonight?") search without an AI service: fixed word tables pick out who the bed is for, the county and the needs. When a search ran but some of the words could not be used, the turn is counted as **Partly understood**, not as a miss, and the person sees those words named in the reply. A falling miss ratio together with a rising Partly understood count means the chat is searching more often while leaving words out, which is a vocabulary gap of a different kind: ask staff which words were named back to them. Still no text is recorded, only the command and one of four outcomes (matched, partly understood, missed, missed twice).
 
+**Bed counts and surge by chat (v0.68.0).** CoC admins can now report and change counts in chat as coordinators do (occupied, total, and temporary beds during a surge), at any shelter in the CoC. You can also start and end a surge:
+
+- "Start a surge", "activate white flag", "activar emergencia". The chat asks for the reason (extreme cold, extreme heat, severe storm, or your own words) and when it should end (no end time, 12 hours, 24 hours, 8 AM tomorrow, or a time you type such as "until 6am tomorrow").
+- The card states the effect before anything is sent: the surge covers the whole CoC and coordinators are notified. Nothing starts until you press Confirm.
+- "End the surge" shows the active surge's reason and asks you to confirm.
+- Only one surge runs at a time. If one is active, the chat says so and offers to end it.
+- A surge limited to one area is still set up in the form; the chat opens it for you.
+- Your typed reason is sent to the server as the surge reason and is shown to coordinators. It is not included in chat metrics.
+- On the public demo site, surge changes are disabled and the chat shows that message.
+
 **Safety shelters.** The chat applies the same DV rules as the rest of the application. Flagged shelters are never described in chat replies, addresses are never requested or shown, and the microphone is disabled while any safety-shelter content is on screen.
 
 ## HUD Reporting

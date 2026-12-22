@@ -152,19 +152,21 @@ test.describe('chat command interface', () => {
     await expect(page.getByTestId('chat-chip-intent-place_hold')).toBeEnabled();
   });
 
-  test('CoC admin sees Unmet demand, holds and Bed Maintenance but no count updates', async ({ coordinatorPage: page }) => {
+  test('CoC admin sees Unmet demand, holds, Bed Maintenance, count updates and surge start and end', async ({ coordinatorPage: page }) => {
     // the legacy `coordinatorPage` fixture is the COC_ADMIN seed user (see auth.fixture.ts)
     await page.goto('/coordinator');
     await openChat(page);
     await expect(page.getByTestId('chat-chip-intent-unmet_demand')).toBeVisible();
     for (const i of ['place_hold', 'release_hold', 'my_holds', 'bed_maintenance']) await expect(page.getByTestId(`chat-chip-intent-${i}`)).toBeVisible();
-    await expect(page.getByTestId('chat-chip-intent-update_counts')).toHaveCount(0);
+    // chat-capacity-and-surge (#316): a CoC admin changes counts in chat as on the dashboard, and runs surges
+    for (const i of ['update_counts', 'surge_start', 'surge_end']) await expect(page.getByTestId(`chat-chip-intent-${i}`)).toBeVisible();
   });
 
   test('coordinator sees Update counts and the chat is bilingual', async ({ dvCoordinatorPage: page }) => {
     await page.goto('/coordinator');
     await openChat(page);
     await expect(page.getByTestId('chat-chip-intent-update_counts')).toBeVisible();
+    for (const i of ['surge_start', 'surge_end']) await expect(page.getByTestId(`chat-chip-intent-${i}`)).toHaveCount(0);
     // Spanish understood regardless of UI language (templates are bilingual)
     await say(page, 'muestra mis reservas');
     await expect(page.getByTestId('chat-msg-bot').last()).toContainText(/hold/i);
@@ -264,7 +266,9 @@ test.describe('chat command interface', () => {
     await page.getByTestId('chat-confirm').click();
 
     const reply = page.getByTestId('chat-msg-bot').last();
-    await expect(reply).toContainText(/not allowed for your account/i);
+    // the server's own sentence is shown (chat-capacity-and-surge D8), then that nothing changed
+    await expect(reply).toContainText('This action is disabled on the demo site.');
+    await expect(reply).toContainText('Nothing was changed.');
     await expect(reply).toHaveAttribute('role', 'alert');
     // no Retry chip is offered and the confirm card is settled
     await expect(page.getByTestId('chat-chip-retry')).toHaveCount(0);

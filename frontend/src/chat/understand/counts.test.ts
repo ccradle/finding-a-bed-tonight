@@ -64,7 +64,7 @@ describe('count arithmetic with held beds', () => {
   it('an open figure leaves held beds alone', () => {
     expect(applyCount(snap, { unit: 'SINGLE_ADULT', open: 3 })).toBe(6);
     expect(applyCount(snap, { unit: 'SINGLE_ADULT', open: 0 })).toBe(9);
-    expect(resultOf([{ unit: 'SINGLE_ADULT', open: 0 }], { SINGLE_ADULT: snap })).toEqual({ SINGLE_ADULT: { occupied: 9, held: 1, open: 0, total: 10 } });
+    expect(resultOf([{ unit: 'SINGLE_ADULT', open: 0 }], { SINGLE_ADULT: snap })).toEqual({ SINGLE_ADULT: { occupied: 9, held: 1, open: 0, total: 10, overflow: 0 } });
   });
   it('more open beds than the total less the held ones is impossible', () => {
     expect(openLimit(snap)).toBe(9);
@@ -73,7 +73,14 @@ describe('count arithmetic with held beds', () => {
     expect(impossible(snap, { unit: 'SINGLE_ADULT', delta: 50 })).toBe(false);
   });
   it('changes add up per group, and a group the shelter does not list gives no result', () => {
-    expect(resultOf([{ unit: 'SINGLE_ADULT', delta: -1 }, { unit: 'SINGLE_ADULT', delta: -1 }], { SINGLE_ADULT: snap })!.SINGLE_ADULT).toEqual({ occupied: 4, held: 1, open: 5, total: 10 });
+    expect(resultOf([{ unit: 'SINGLE_ADULT', delta: -1 }, { unit: 'SINGLE_ADULT', delta: -1 }], { SINGLE_ADULT: snap })!.SINGLE_ADULT).toEqual({ occupied: 4, held: 1, open: 5, total: 10, overflow: 0 });
     expect(resultOf([{ unit: 'VETERAN', delta: 1 }], { SINGLE_ADULT: snap })).toBeNull();
   });
+});
+
+describe('everyday count wording from the blind sets (2026-12-22)', () => {
+  it.each([
+    'mark 34 occupied', 'marca 41 ocupadas', '3 guys left', '2 walked out', 'acaban de entrar 4 personas', '7 open beds right now',
+    '44 occupied as of now', 'se fueron 2 en la mañana', 'all 30 beds are taken', 'las 30 camas estan ocupadas',
+  ])('%s is a count report', (text) => { expect(readCountReport(text), text).not.toBeNull(); });
 });

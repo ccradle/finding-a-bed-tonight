@@ -76,6 +76,13 @@ Yes. The speech-bubble button in the header opens a chat panel that does the sam
 
 **You can also report in everyday words.** "We are full", "we have 3 open beds", "someone just left", "2 people checked in", "estamos llenos", "tenemos 2 camas libres". You do not have to name the group: the chat loads your shelter's counts first, uses the only group, or asks which one. The confirmation card shows where the group ends up as three numbers, occupied, held and open, so you can check it before anything is sent.
 
+**Total and temporary beds (v0.68.0).** You can also change how many beds a group has: "we now have 60 beds", "add 10 beds", "we lost 2 beds", "set the total to 45", "ahora tenemos 60 camas". During a surge you can set temporary beds the same way: "set overflow to 15", "we put out 10 cots", "pon las camas temporales en 15".
+
+- The card shows the old and new number and where the group ends up, and nothing is sent until you press Confirm.
+- "We have 60 beds" on its own could mean three things, so the chat asks whether that is the total, the open beds or the occupied beds.
+- A total below the beds in use is refused, with the number it must be at least.
+- Temporary beds can be set only while a surge is active. Starting and ending a surge is done by a CoC admin.
+
 - **Held beds are never changed from chat.** "We are full" with one bed on hold gives one held bed and none open; the hold stays.
 - **A number that cannot be right is refused.** "We have 3 open beds" when only 2 beds are left after holds gets an explanation and no Confirm button.
 - **A number that does not fit is cut down, and the card shows it.** If two people arrive and one bed is free, the card shows the count the shelter can hold. Read the card before you confirm.

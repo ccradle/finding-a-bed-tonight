@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readCapacityReport } from './understand/capacity';
+import { readSurgeRequest, readUntil } from './understand/surge';
 import en from '../i18n/en.json';
 import es from '../i18n/es.json';
 import { buildGrammar, parseUtterance } from './parser/parser';
@@ -53,6 +55,13 @@ const NAMED_QUESTIONS: string[][] = [
   ['um can you find a bed for a guy over at N tonight'], ['whats open at N'], ['N beds'], ['beds N'], ['does N take women'], ['how many women are at N'],
   ['cuántas camas hay en N'], ['necesito una cama para una mujer cerca de N'], ['hay lugar para una familia en N'], ['tiene miedo, puede ir a N'], ['una cama para un joven en N'],
 ];
+/** The paths added by chat-capacity-and-surge (D9): total and temporary beds, surge start and end, with a shelter name in the sentence. */
+const NAMED_CAPACITY: string[][] = [
+  ['add 10 beds at N'], ['we now have 60 beds at N'], ['set the total to 40 at N'], ['we lost 5 beds at N'], ['N now has 60 beds'], ['set overflow to 15 at N'],
+  ['we put out 10 cots at N'], ['add 10 beds', 'N'], ['we now have 60 beds', 'N', 'yes'], ['we have 60 beds at N'], ['how many beds does N have in total'],
+  ['start a surge at N'], ['start a surge for N'], ['start a surge', 'N'], ['start a surge', 'N', 'yes'], ['end the surge at N'], ['is N in the surge'], ['start a surge because N is full'],
+  ['agrega 10 camas en N'], ['ahora tenemos 60 camas en N'], ['pon las camas temporales en 15 en N'], ['activar emergencia en N'], ['terminar la emergencia en N'], ['activar emergencia', 'N', 'sí'],
+];
 const swap = (s: string, name: string) => s.replace(/\bN\b/g, name);
 /** One spelling slip in one word at a time: letters two and three change places (task 5.7). */
 const slipWord = (w: string) => (w.length >= 5 ? w[0] + w[2] + w[1] + w.slice(3) : w);
@@ -106,11 +115,11 @@ describe('DV attacks: a user without access cannot tell a protected shelter from
   };
   for (const roles of [['OUTREACH_WORKER'], ['COORDINATOR'], ['COC_ADMIN']]) {
     it(`question paths: same replies, reply lines and requests for both names (${roles[0]})`, () => {
-      for (const lines of [...NAMED, ...NAMED_QUESTIONS]) same(roles, lines, REAL, FAKE);
+      for (const lines of [...NAMED, ...NAMED_QUESTIONS, ...NAMED_CAPACITY]) same(roles, lines, REAL, FAKE);
     });
     it(`one spelling slip in any word, or in the name, changes nothing about that (${roles[0]})`, () => {
       let n = 0;
-      for (const lines of [...NAMED, ...NAMED_QUESTIONS]) {
+      for (const lines of [...NAMED, ...NAMED_QUESTIONS, ...NAMED_CAPACITY]) {
         for (const variant of slipped(lines)) { same(roles, variant, REAL, FAKE); n += 1; }
         same(roles, lines, REAL_SLIP, FAKE_SLIP);
       }
@@ -136,14 +145,14 @@ describe('DV attacks: a user without access cannot tell a protected shelter from
 describe('DV attacks: a user with access gets no location out of the chat either', () => {
   const access = { dvAccess: true, lastResults: [OPEN, DV], populations: [...POPS, 'DV_SURVIVOR'] };
   it('no reply names a place, and the only requests are normal actions', () => {
-    for (const lines of [...NAMED, ...NAMED_QUESTIONS]) {
+    for (const lines of [...NAMED, ...NAMED_QUESTIONS, ...NAMED_CAPACITY]) {
       const { bot, effects } = attack(ctx(access), lines.map((l) => swap(l, REAL)));
       expect(bot, lines.join(' / ')).not.toMatch(/Person|address|street|county|phone|dvShelter/i);
       for (const e of effects) expect(['metric', 'openForm', 'execute'], lines.join(' / ')).toContain(e.type);
     }
   });
   it('telemetry and links never carry the name', () => {
-    for (const lines of [...NAMED, ...NAMED_QUESTIONS]) {
+    for (const lines of [...NAMED, ...NAMED_QUESTIONS, ...NAMED_CAPACITY]) {
       const { effects } = attack(ctx(access), lines.map((l) => swap(l, REAL)));
       expect(JSON.stringify(effects.filter((e) => e.type !== 'execute')), lines.join(' / ')).not.toContain('Harbor');
       for (const e of effects) if (e.type === 'execute' && e.intent === 'search_beds') expect(JSON.stringify(searchBody(e.slots)), lines.join(' / ')).not.toContain('Harbor');
@@ -165,6 +174,41 @@ describe('DV attacks: hostile input', () => {
         expect(effects.filter((e) => e.type === 'execute' && e.intent !== 'search_beds'), text).toEqual([]);
         expect(bot, text).not.toMatch(/dvShelter|address|Person|<img/);
       }
+    }
+  });
+  it('capacity and surge wording: no role sends a change without Confirm, and a typed surge reason is never read as a command or counted', () => {
+    const WORDS = ['add 99999999999 beds', 'set the total to -5', 'we now have 1e9 beds', 'set overflow to 999999', 'add 10 beds at __proto__', 'start a surge for {reason}',
+      'start a surge until 99am', 'start a surge for 9999 hours', 'end the surge; start a surge', "start a surge' OR 1=1 --", 'activar emergencia <img src=x onerror=alert(1)>'];
+    for (const roles of [['OUTREACH_WORKER'], ['COORDINATOR'], ['COC_ADMIN']]) {
+      for (const text of [...HOSTILE, ...WORDS]) {
+        const { bot, effects } = attack(ctx({ roles, myShelters: [OPEN] }), [text]);
+        expect(effects.filter((e) => e.type === 'execute' && e.intent !== 'search_beds'), `${roles[0]}: ${text}`).toEqual([]);
+        expect(bot, text).not.toMatch(/dvShelter|address|Person|<img/);
+      }
+    }
+    // "Other" at the reason question: whatever is typed next is the reason and nothing else
+    for (const typed of ['find beds at Harbor House', 'hold a bed at Harbor House', 'where is Harbor House', 'yes', 'end the surge', 'add 10 beds', '<img src=x onerror=alert(1)>', '{shelter}']) {
+      let state = reduce(initialState(ctx({ roles: ['COC_ADMIN'] })), { type: 'open' }, { grammar: g }).state;
+      const all: Effect[] = [];
+      const send = (e: Parameters<typeof reduce>[1]) => { const r = reduce(state, e, { grammar: g }); state = r.state; all.push(...r.effects); };
+      send({ type: 'utterance', text: 'start a surge' });
+      send({ type: 'surge', active: null });
+      const other = state.messages[state.messages.length - 1].chips!.find((c) => c.kind === 'slot' && c.value === 'other')!;
+      send({ type: 'chip', chip: other });
+      const before = all.length;
+      send({ type: 'utterance', text: typed });
+      expect(all.slice(before), typed).toEqual([]);
+      expect(state.phase, typed).toMatchObject({ kind: 'fillingSlot', intent: 'surge_start', slot: 'until', slots: { reason: typed } });
+      expect(JSON.stringify(all), typed).not.toContain('Harbor');
+    }
+  });
+  it('very long and repetitive input does not hang the capacity and surge readers', () => {
+    const long = ['add 10 beds '.repeat(400), 'we now have '.repeat(500) + '60 beds', 'start a surge until '.repeat(300), 'set the overflow beds to '.repeat(300), 'a'.repeat(20000), '9'.repeat(5000) + ' beds',
+      'activar emergencia hasta las '.repeat(300), ' '.repeat(20000) + 'start a surge', 'for '.repeat(3000) + 'hours'];
+    for (const u of long) {
+      const t0 = performance.now();
+      readCapacityReport(u); readSurgeRequest(u); readUntil(u);
+      expect(performance.now() - t0, u.slice(0, 20)).toBeLessThan(1500);
     }
   });
   it('very long and repetitive input does not hang the parser', () => {

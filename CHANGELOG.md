@@ -7,6 +7,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.68.0] — 2026-12-22 — Total and temporary beds, and surge start and end, by chat
+
+### Added
+- **Total and temporary beds by chat** (#316): coordinators and CoC admins can change a group's total beds ("we now have 60 beds", "add 10 beds") and, during a surge, its temporary beds ("set overflow to 15"), in English and Spanish. Every change shows a card with the old and new number and needs Confirm. CoC admins also get the occupied-count report in chat.
+- **Surge start and end by chat** (#316): a CoC admin can start a CoC-wide surge with a reason and an optional end time, and end the active one. The card states that coordinators are notified. The demo site's refusal is shown as the server words it.
+- What's-new entries for both.
+
+### Changed
+- Chat metrics accept the intent names `surge_start` and `surge_end` (52 series). Backend restart: one sign-in for everyone.
+- CI now runs the frontend unit suite; it had not been part of any CI job.
+
+### Fixed
+- A count change typed in chat before the user's shelter list had loaded was asked "Which shelter?" with nothing to pick; the question is asked again once the shelters arrive.
+- On a short or narrow phone, a long list of chat suggestions pushed the text box and Send below the screen. The list now scrolls inside its own box (about a third of the screen) and the conversation keeps room. Found by this release's CI run, where the runner's fonts put each suggestion on its own row.
+- Tests: the escalation policy editor tests run one at a time. They reset and write the same policy, and in parallel one test's reset removed what another had just saved.
+
 ## [v0.67.0] — 2026-12-21 — Brand refresh, app side; critical banner counts
 
 Brand refresh on the app, plus two fixes found while doing it. Backend and frontend; no migration. One forced re-login at the backend restart.

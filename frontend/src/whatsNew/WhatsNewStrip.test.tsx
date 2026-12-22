@@ -46,7 +46,7 @@ describe("what's-new strip (OpenSpec brand-refresh, whats-new-notice)", () => {
 
   it('renders nothing for a role with no entries, and nothing once dismissed', () => {
     expect(render(['PLATFORM_OPERATOR'])).toBe('');
-    expect(render(['COC_ADMIN'], { dismissed: ['bed-maintenance'] })).toBe('');
+    expect(render(['COC_ADMIN'], { dismissed: ['bed-maintenance', 'chat-capacity', 'chat-surge'] })).toBe('');
   });
 
   it('the "What\'s new" link shows dismissed entries again, and says so when there are none', () => {

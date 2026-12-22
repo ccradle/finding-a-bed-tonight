@@ -8,8 +8,8 @@
 import { api, ApiError } from '../../services/api';
 import type { IntentName } from '../parser/intents';
 import { knownDv } from '../dialogue/context';
-import { applyCount, problemIn, resultOf } from '../dialogue/counts';
-import type { Context, Event, HoldOption, ShelterOption, Slots, Snapshot } from '../dialogue/types';
+import { applyChange, applyCount, isCapacity, problemIn, resultOf } from '../dialogue/counts';
+import type { ActiveSurge, Context, Event, HoldOption, ShelterOption, Slots, Snapshot } from '../dialogue/types';
 
 // ---- wire shapes (mirrors of the page-level interfaces; nullable where the API is) ----
 export interface BedSearchResult {
@@ -64,6 +64,12 @@ async function surgeActive(): Promise<boolean> {
     return true;
   }
 }
+/** The surge that is active for the CoC, or null. Unlike `surgeActive`, a failed read is an error here. */
+export async function fetchActiveSurge(): Promise<ActiveSurge | null> {
+  const rows = await api.get<Array<{ id: string; status: string; reason: string; activatedAt: string }>>('/api/v1/surge-events');
+  const hit = (rows ?? []).find((s) => s.status === 'ACTIVE');
+  return hit ? { id: hit.id, reason: hit.reason, activatedAt: hit.activatedAt } : null;
+}
 const toHold = (r: Reservation): HoldOption => ({ id: r.id, shelterId: r.shelterId, shelterName: r.shelterName ?? r.shelterId.slice(0, 8), populationType: r.populationType, expiresAt: r.expiresAt ?? '' });
 
 /** Same body shape as OutreachSearch.fetchBeds: only set fields are sent. */
@@ -114,6 +120,8 @@ export { applyCount };
 function fail(err: unknown): Failed {
   if (err instanceof ApiError) {
     const retry = err.context && typeof err.context.retryAfterSeconds === 'number' ? err.context.retryAfterSeconds : undefined;
+    // the demo site's refusal carries its own sentence; chat shows it as it is (chat-capacity-and-surge D8)
+    if (err.error === 'demo_restricted') return { type: 'failed', status: err.status, demo: err.message };
     return { type: 'failed', status: err.status, retryAfterSeconds: retry };
   }
   return { type: 'failed' };
@@ -166,22 +174,55 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
         const fresh = resultOf(slots.counts ?? [], snapshots);
         if (!fresh) return { type: 'failed', status: 422 };
         // held beds are part of the card too: a hold placed or released since then makes the card stale
-        const moved = slots.expected && Object.entries(fresh).some(([unit, r]) => slots.expected![unit]?.occupied !== r.occupied || slots.expected![unit]?.held !== r.held);
+        // A group whose card changed only total or temporary beds: what was confirmed is that figure, so
+        // occupied and held beds go as just read (chat-capacity-and-surge). Any other card shows occupied and
+        // held beds, and is stale when they moved.
+        const capacityOnly = (unit: string) => (slots.counts ?? []).filter((c) => c.unit === unit).every(isCapacity);
+        const moved = slots.expected && Object.entries(fresh).some(([unit, r]) => {
+          const e = slots.expected![unit];
+          if (capacityOnly(unit) && e?.total !== undefined) return e.total !== r.total || e.overflow !== r.overflow;
+          return e?.occupied !== r.occupied || e?.held !== r.held;
+        });
         const cannot = problemIn(slots.counts ?? [], snapshots) !== null;
-        if (moved || cannot) return { type: 'counts', shelterId, snapshots, moved: true };
-        const applied: Array<{ unit: string; occupied: number }> = [];
+        // temporary beds are changed only during a surge; it may have ended since the card
+        // (a failed read is "not known", and then nothing is sent either)
+        const overflow = (slots.counts ?? []).some((c) => 'overflow' in c);
+        const surge = overflow ? await fetchActiveSurge().then((a) => a !== null, () => undefined) : undefined;
+        if (moved || cannot || (overflow && surge !== true)) return { type: 'counts', shelterId, snapshots, moved: true, ...(surge === undefined ? {} : { surge }) };
+        const applied: Array<{ unit: string; occupied: number; total: number; overflow: number; capacity: boolean }> = [];
         for (const change of slots.counts ?? []) {
           const snap = snapshots[change.unit];
           if (!snap) return { type: 'failed', status: 422 };
-          const bedsOccupied = applyCount(snap, change);
-          // "accepting new guests" goes back as it was read; chat does not change it
-          await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
-            populationType: change.unit, bedsTotal: snap.bedsTotal, bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: snap.acceptingNewGuests ?? true, overflowBeds: snap.overflowBeds,
-          });
-          applied.push({ unit: change.unit, occupied: bedsOccupied });
-          snapshots[change.unit] = { ...snap, bedsOccupied };
+          const next = applyChange(snap, change);
+          // only the field the change names differs; "accepting new guests" goes back as it was read
+          try {
+            await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
+              populationType: change.unit, bedsTotal: next.bedsTotal, bedsOccupied: next.bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: snap.acceptingNewGuests ?? true, overflowBeds: next.overflowBeds,
+            });
+          } catch (err) {
+            // refused although the counts were read a moment ago: read them once more so the reply can show them.
+            // Nothing is sent again.
+            if (err instanceof ApiError && err.status === 422) {
+              const current = await fetchSnapshots(shelterId).catch(() => undefined);
+              return { type: 'failed', status: 422, ...(current ? { current } : {}), ...(applied.length > 0 ? { partial: true } : {}) };
+            }
+            throw err;
+          }
+          const row = { unit: change.unit, occupied: next.bedsOccupied, total: next.bedsTotal, overflow: next.overflowBeds, capacity: isCapacity(change) };
+          const at = applied.findIndex((a) => a.unit === change.unit);
+          if (at >= 0) applied[at] = { ...row, capacity: row.capacity || applied[at].capacity }; else applied.push(row);
+          snapshots[change.unit] = next;
         }
         return { type: 'executed', intent, summary: { key: 'chat.result.updated', values: { shelter: slots.shelterName ?? '', n: applied.length } }, results: applied, patch: { snapshots } };
+      }
+      case 'surge_start': {
+        // the same request as the admin panel's form; a surge for the whole CoC, with no area
+        await api.post('/api/v1/surge-events', { reason: slots.reason, ...(slots.until ? { scheduledEnd: slots.until } : {}) });
+        return { type: 'executed', intent, summary: { key: 'chat.result.surgeStarted' } };
+      }
+      case 'surge_end': {
+        await api.patch(`/api/v1/surge-events/${slots.surgeId}/deactivate`, {});
+        return { type: 'executed', intent, summary: { key: 'chat.result.surgeEnded' } };
       }
       case 'unmet_demand': {
         const p = slots.period!;

@@ -1,6 +1,6 @@
 import type { Chip } from '../dialogue/types';
 
-export const STATE_CHANGING = new Set<string>(['place_hold', 'release_hold', 'update_counts']);
+export const STATE_CHANGING = new Set<string>(['place_hold', 'release_hold', 'update_counts', 'surge_start', 'surge_end']);
 
 export function isStateChanging(chip: Chip, currentIntent?: string): boolean {
   if (chip.kind === 'intent') return STATE_CHANGING.has(chip.intent);

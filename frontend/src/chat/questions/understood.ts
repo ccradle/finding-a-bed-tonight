@@ -1,6 +1,7 @@
 /**
  * Test helper: what the dialogue does with a sentence the UI shows as an example. A command is read by a
- * template; a question is read by the question matcher, so it is sent through the dialogue itself.
+ * template; a question is read by the question matcher, so it is sent through the dialogue itself. A surge
+ * request is read by its own patterns and offered to CoC admins only, so it is sent through an admin's dialogue.
  */
 import { parseUtterance, type Grammar } from '../parser/parser';
 import { initialState, reduce } from '../dialogue/reducer';
@@ -14,6 +15,11 @@ export function intentOf(grammar: Grammar, sentence: string, lang: 'en' | 'es'):
     roles: ['OUTREACH_WORKER'], dvAccess: false, locale: lang, online: true, lastResults: [], myHolds: [], myShelters: [], snapshots: {},
     counties: [], populations: ['SINGLE_ADULT', 'FAMILY_WITH_CHILDREN', 'WOMEN_ONLY', 'VETERAN'],
   } as unknown as Context;
+  const admin = { ...ctx, roles: ['COC_ADMIN'] } as unknown as Context;
+  const asAdmin = reduce(reduce(initialState(admin), { type: 'open' }, { grammar }).state, { type: 'utterance', text: sentence }, { grammar });
+  // a surge request counts only when it reached the lookup that every surge start and end begins with
+  const surge = asAdmin.effects.find((e) => e.type === 'metric' && (e.intent === 'surge_start' || e.intent === 'surge_end'));
+  if (surge && surge.type === 'metric' && asAdmin.effects.some((e) => e.type === 'loadSurge')) return surge.intent;
   const opened = reduce(initialState(ctx), { type: 'open' }, { grammar }).state;
   const r = reduce(opened, { type: 'utterance', text: sentence }, { grammar });
   const o = observe(r.state, r.effects);

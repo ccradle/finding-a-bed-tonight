@@ -20,6 +20,11 @@ import { cleanupTestData } from '../helpers/test-cleanup';
  */
 test.describe('coc-admin-escalation: escalation policy editor', () => {
 
+  // One worker, in order. Every test here resets and then writes the same tenant's policy, and the
+  // suite runs the tests of a file in parallel. On CI (three workers) another test's reset landed
+  // 28 ms after T-46b's save and removed the threshold T-46b then looked for (run 51148309710).
+  test.describe.configure({ mode: 'default' });
+
   // Reset the tenant's dv-referral policy to the platform default baseline
   // before every test. The escalation_policy table is append-only, so each
   // PATCH creates a new version — prior test runs (or prior test cases in
