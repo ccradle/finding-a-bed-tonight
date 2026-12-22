@@ -294,6 +294,157 @@ public class TenantService {
         }
     }
 
+    /**
+     * Configuration keys that have their own endpoint, each with its own
+     * role, validation and audit row. The general config write
+     * ({@link #replaceGeneralConfig}) never changes them.
+     *
+     * <ul>
+     *   <li>{@code dv_address_visibility}: platform operator only
+     *       ({@code PUT /api/v1/tenants/{id}/dv-address-policy}).</li>
+     *   <li>{@code dv_policy_enabled}: {@code DvPolicyController}, which
+     *       refuses to disable while DV shelters exist.</li>
+     *   <li>{@code contact.email}: {@code ContactEmailController}, which
+     *       applies the DV-policy guard.</li>
+     *   <li>{@code hold_duration_minutes}: range-checked admin endpoint.</li>
+     *   <li>{@code observability.temperature_threshold_f}:
+     *       {@code TemperatureThresholdController}, range-checked.</li>
+     * </ul>
+     */
+    public static final java.util.List<java.util.List<String>> KEYS_WITH_DEDICATED_ENDPOINT = java.util.List.of(
+            java.util.List.of("dv_address_visibility"),
+            java.util.List.of("dv_policy_enabled"),
+            java.util.List.of("contact", "email"),
+            java.util.List.of("hold_duration_minutes"),
+            java.util.List.of("observability", "temperature_threshold_f"));
+
+    /** Names of the top-level keys a general config write added, removed and changed. No values. */
+    public record ConfigChange(java.util.List<String> added, java.util.List<String> removed, java.util.List<String> changed) {}
+
+    /** Thrown when a general config write tries to change a key listed in {@link #KEYS_WITH_DEDICATED_ENDPOINT}. */
+    public static final class GuardedConfigKeyException extends RuntimeException {
+        private final String key;
+        public GuardedConfigKeyException(String key) {
+            super("Configuration key has its own endpoint: " + key);
+            this.key = key;
+        }
+        public String key() { return key; }
+    }
+
+    /**
+     * The general config write behind {@code PUT /api/v1/tenants/{id}/config}.
+     * Replaces the stored document with {@code requested}, except that every
+     * key in {@link #KEYS_WITH_DEDICATED_ENDPOINT} keeps its stored value:
+     * leaving one out does not remove it, sending it back unchanged is fine
+     * (the documented read, merge, write flow does that), and sending a
+     * different value is refused with {@link GuardedConfigKeyException}
+     * before anything is written.
+     *
+     * <p>Before 2026-12 this path replaced the whole document, so a CoC
+     * admin could set or remove keys that are otherwise reserved for the
+     * platform operator or guarded by an invariant, with no audit row.
+     */
+    @Transactional
+    public ConfigChange replaceGeneralConfig(UUID id, Map<String, Object> requested) {
+        Tenant tenant = tenantRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Tenant not found: " + id));
+        try {
+            Map<String, Object> stored = new java.util.LinkedHashMap<>();
+            if (tenant.getConfig() != null && tenant.getConfig().value() != null && !tenant.getConfig().value().isBlank()) {
+                stored.putAll(objectMapper.readValue(tenant.getConfig().value(), new TypeReference<Map<String, Object>>() {}));
+            }
+            // A deep copy through JSON: the request's nested maps may be immutable.
+            Map<String, Object> next = requested == null ? new java.util.LinkedHashMap<>()
+                    : objectMapper.readValue(objectMapper.writeValueAsString(requested), new TypeReference<java.util.LinkedHashMap<String, Object>>() {});
+
+            for (java.util.List<String> path : KEYS_WITH_DEDICATED_ENDPOINT) {
+                java.util.Optional<Object> kept = readPath(stored, path);
+                java.util.Optional<Object> sent = readPath(next, path);
+                if (sent.isPresent() && !sameValue(kept.orElse(null), sent.get())) {
+                    throw new GuardedConfigKeyException(String.join(".", path));
+                }
+                if (kept.isPresent()) {
+                    writePath(next, path, kept.get());
+                } else {
+                    removePath(next, path);
+                }
+            }
+
+            java.util.List<String> added = new java.util.ArrayList<>();
+            java.util.List<String> removed = new java.util.ArrayList<>();
+            java.util.List<String> changed = new java.util.ArrayList<>();
+            for (String k : next.keySet()) {
+                if (!stored.containsKey(k)) added.add(k);
+                else if (!sameValue(stored.get(k), next.get(k))) changed.add(k);
+            }
+            for (String k : stored.keySet()) {
+                if (!next.containsKey(k)) removed.add(k);
+            }
+            java.util.Collections.sort(added); java.util.Collections.sort(removed); java.util.Collections.sort(changed);
+
+            tenant.setConfig(JsonString.of(objectMapper.writeValueAsString(next)));
+            tenant.setUpdatedAt(Instant.now());
+            tenantRepository.save(tenant);
+            return new ConfigChange(java.util.List.copyOf(added), java.util.List.copyOf(removed), java.util.List.copyOf(changed));
+        } catch (JacksonException e) {
+            throw new IllegalArgumentException("Invalid config format", e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.Optional<Object> readPath(Map<String, Object> root, java.util.List<String> path) {
+        Object at = root;
+        for (String part : path) {
+            if (!(at instanceof Map<?, ?> m) || !m.containsKey(part)) return java.util.Optional.empty();
+            at = ((Map<String, Object>) m).get(part);
+        }
+        // A key stored as JSON null counts as absent: Optional cannot hold it and no reader treats it as set.
+        return java.util.Optional.ofNullable(at);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void writePath(Map<String, Object> root, java.util.List<String> path, Object value) {
+        Map<String, Object> at = root;
+        for (int i = 0; i < path.size() - 1; i++) {
+            Object child = at.get(path.get(i));
+            if (!(child instanceof Map<?, ?>)) {
+                child = new java.util.LinkedHashMap<String, Object>();
+                at.put(path.get(i), child);
+            }
+            at = (Map<String, Object>) child;
+        }
+        at.put(path.get(path.size() - 1), value);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void removePath(Map<String, Object> root, java.util.List<String> path) {
+        Map<String, Object> at = root;
+        for (int i = 0; i < path.size() - 1; i++) {
+            Object child = at.get(path.get(i));
+            if (!(child instanceof Map<?, ?>)) return;
+            at = (Map<String, Object>) child;
+        }
+        at.remove(path.get(path.size() - 1));
+    }
+
+    /** Equality that treats 30 and 30.0 as the same number, as JSON does. */
+    private static boolean sameValue(Object a, Object b) {
+        if (a instanceof Number x && b instanceof Number y) {
+            return new java.math.BigDecimal(x.toString()).compareTo(new java.math.BigDecimal(y.toString())) == 0;
+        }
+        if (a instanceof Map<?, ?> x && b instanceof Map<?, ?> y) {
+            if (!x.keySet().equals(y.keySet())) return false;
+            for (Object k : x.keySet()) if (!sameValue(x.get(k), y.get(k))) return false;
+            return true;
+        }
+        if (a instanceof java.util.List<?> x && b instanceof java.util.List<?> y) {
+            if (x.size() != y.size()) return false;
+            for (int i = 0; i < x.size(); i++) if (!sameValue(x.get(i), y.get(i))) return false;
+            return true;
+        }
+        return java.util.Objects.equals(a, b);
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> getConfig(UUID id) {
         Tenant tenant = tenantRepository.findById(id)

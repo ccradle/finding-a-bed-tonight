@@ -1225,7 +1225,7 @@ chained together (G-4.3 D5).
 | `GET` | `/api/v1/tenants/{id}` | PLATFORM_OPERATOR + MFA | Get tenant by ID (read) |
 | `PUT` | `/api/v1/tenants/{id}` | PLATFORM_OPERATOR + MFA + justification | Update tenant name |
 | `GET` | `/api/v1/tenants/{id}/config` | COC_ADMIN+ | Get tenant configuration |
-| `PUT` | `/api/v1/tenants/{id}/config` | COC_ADMIN+ | Update tenant configuration (incl. hold_duration_minutes) |
+| `PUT` | `/api/v1/tenants/{id}/config` | COC_ADMIN+ | Replace the general tenant configuration. Keys with their own endpoint (`dv_address_visibility`, `dv_policy_enabled`, `contact.email`, `hold_duration_minutes`, `observability.temperature_threshold_f`) keep their stored value; a request that changes one gets 400 `tenant.config.keyHasDedicatedEndpoint`. Writes an audit row with key names only |
 | `GET` | `/api/v1/tenants/{id}/observability` | PLATFORM_OPERATOR + MFA | Get observability settings (prometheus, tracing, thresholds) |
 | `PUT` | `/api/v1/tenants/{id}/observability` | PLATFORM_OPERATOR + MFA + justification | Update observability settings at runtime |
 | `PATCH` | `/api/v1/tenants/{id}/dv-address-policy` | PLATFORM_OPERATOR + MFA + justification | Change tenant DV address visibility policy (high-sensitivity tenant config) |
