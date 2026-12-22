@@ -39,10 +39,20 @@ public class AvailabilityUpdateSimulation extends FabtSimulation {
 
     private static final Random RANDOM = new Random();
 
+    /**
+     * Highest occupied count the simulation sends, out of 50 beds. The server counts held beds
+     * itself (the request's bedsOnHold is ignored) and refuses occupied + held above the total
+     * with 422 (INV-5). The seed holds up to 3 beds at one of these shelters (Downtown Warming),
+     * so a user that drew that shelter with 48 or 49 occupied failed every one of its requests
+     * and took the run over the 1% failure limit: about one main build in 25. Leaving 10 beds
+     * free keeps every request one the server accepts.
+     */
+    private static final int MAX_OCCUPIED = 40;
+
     Iterator<Map<String, Object>> shelterFeeder = Stream.generate(
             (Supplier<Map<String, Object>>) () -> {
                 int idx = RANDOM.nextInt(SHELTERS.length);
-                int occupied = RANDOM.nextInt(50);
+                int occupied = RANDOM.nextInt(MAX_OCCUPIED + 1);
                 return Map.of(
                         "shelterId", SHELTERS[idx][0],
                         "body", String.format(
@@ -72,7 +82,7 @@ public class AvailabilityUpdateSimulation extends FabtSimulation {
                             http("PATCH availability (same-shelter)")
                                     .patch("/api/v1/shelters/d0000000-0000-0000-0000-000000000004/availability")
                                     .header("Authorization", "Bearer " + COCADMIN_TOKEN)
-                                    .body(StringBody("{\"populationType\":\"SINGLE_ADULT\",\"bedsTotal\":50,\"bedsOccupied\":" + RANDOM.nextInt(50) + ",\"bedsOnHold\":0,\"acceptingNewGuests\":true}"))
+                                    .body(StringBody("{\"populationType\":\"SINGLE_ADULT\",\"bedsTotal\":50,\"bedsOccupied\":" + RANDOM.nextInt(MAX_OCCUPIED + 1) + ",\"bedsOnHold\":0,\"acceptingNewGuests\":true}"))
                                     .check(status().is(200))
                     ).pause(Duration.ofSeconds(2))
             );
