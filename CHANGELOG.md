@@ -7,7 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Coordinator dashboard: "Counts are still right" confirms unchanged counts in one tap. It reads the counts again first and sends nothing if they changed; it is disabled while there are unsaved edits and is never queued offline.
+- Bed search results carry `curfewTime`, `maxStayDays`, `intakeHours` and `documentationRequired` inside `constraints` when stored. They are never sent for a DV shelter.
+
+### Fixed
+- Coordinator dashboard: saving a count no longer switches "accepting new guests" back on; the stored value is sent back unchanged.
+
 ### Changed
+- Bed search results: `constraints` is absent when a shelter has no stored rules. It used to be sent with every rule set to false, which read as "no ID needed".
 - `PUT /api/v1/tenants/{id}/config` no longer changes configuration keys that have their own endpoint (`dv_address_visibility`, `dv_policy_enabled`, `contact.email`, `hold_duration_minutes`, `observability.temperature_threshold_f`). They keep their stored value whether or not the request includes them; a request that sends a different value gets 400 with `tenant.config.keyHasDedicatedEndpoint` and writes nothing. Other keys are replaced as before.
 - The same endpoint now writes a `TENANT_CONFIG_UPDATED` audit row for every call, with the names of the keys added, removed and changed and no values.
 

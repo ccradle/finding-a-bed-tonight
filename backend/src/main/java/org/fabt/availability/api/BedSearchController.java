@@ -45,8 +45,14 @@ public class BedSearchController {
                     "beds_available > 0 appear first, (2) shelters with fewer barriers rank higher, " +
                     "(3) among equal barrier levels, more beds_available ranks higher. Each result " +
                     "includes beds_available (derived: beds_total - beds_occupied - beds_on_hold), " +
-                    "data_age_seconds (seconds since last availability snapshot), and data_freshness " +
-                    "(FRESH < 2h, AGING 2-8h, STALE > 8h, UNKNOWN if no snapshot). DV shelters are " +
+                    "data_age_seconds (seconds since a person last reported the count, taken from the " +
+                    "oldest report among the groups returned), and data_freshness " +
+                    "(FRESH < 2h, AGING 2-8h, STALE > 8h, UNKNOWN if any group was never reported). " +
+                    "constraints is absent when the shelter has no stored rules, which does not mean " +
+                    "that nothing is required. When present it also carries curfewTime (HH:mm), " +
+                    "maxStayDays, intakeHours and documentationRequired if stored; these four are " +
+                    "never sent for a DV shelter, and nothing marks that they were left out. " +
+                    "DV shelters are " +
                     "excluded via row-level security for users without dvAccess. " +
                     "Requires any authenticated role."
     )

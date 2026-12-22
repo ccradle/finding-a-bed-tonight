@@ -89,6 +89,42 @@ public class AcceptsFeloniesEvaluator {
      *       parse fails, the leaf is non-boolean, or constraints is null</li>
      * </ul>
      */
+    /** Intake hours and papers as the shelter wrote them; either may be null. */
+    public record ListedFacts(String intakeHours, java.util.List<String> documentationRequired) {
+        static final ListedFacts NONE = new ListedFacts(null, null);
+    }
+
+    /**
+     * Reads {@code intake_hours} and {@code documentation_required} from the
+     * eligibility criteria. Blank text and empty lists are returned as null,
+     * as is anything that is not text. A parse failure counts on the same
+     * metric as {@link #readAcceptsFelonies} and returns nothing.
+     */
+    public ListedFacts readListedFacts(ShelterConstraints constraints) {
+        if (constraints == null || constraints.getEligibilityCriteria() == null
+                || constraints.getEligibilityCriteria().value() == null) return ListedFacts.NONE;
+        try {
+            JsonNode root = objectMapper.readTree(constraints.getEligibilityCriteria().value());
+            if (root == null || !root.isObject()) return ListedFacts.NONE;
+            JsonNode hours = root.get("intake_hours");
+            String intakeHours = hours != null && hours.isString() && !hours.asString().isBlank()
+                    ? hours.asString().strip() : null;
+            java.util.List<String> papers = new java.util.ArrayList<>();
+            JsonNode docs = root.get("documentation_required");
+            if (docs != null && docs.isArray()) {
+                for (JsonNode d : docs) {
+                    if (d.isString() && !d.asString().isBlank()) papers.add(d.asString().strip());
+                }
+            }
+            return new ListedFacts(intakeHours, papers.isEmpty() ? null : java.util.List.copyOf(papers));
+        } catch (tools.jackson.core.JacksonException e) {
+            metrics.eligibilityCriteriaParseFailureCounter().increment();
+            log.debug("Failed to parse eligibility_criteria (parse-failure counter incremented): {}",
+                    e.getMessage());
+            return ListedFacts.NONE;
+        }
+    }
+
     Boolean readAcceptsFelonies(ShelterConstraints constraints) {
         if (constraints == null || constraints.getEligibilityCriteria() == null) return null;
         try {
