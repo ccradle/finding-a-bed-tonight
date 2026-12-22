@@ -249,7 +249,14 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
                   : intl.formatMessage({ id: 'chat.mic.cloudNotice' })}
             </div>
           ) : null}
-          <Chips chips={composerChips} onPick={pickChip} disabledWhen={chipDisabled} label={intl.formatMessage({ id: 'chat.composer.label' })} />
+          {/* The chip list scrolls inside its own capped box. Without the cap, a long list (a CoC admin
+              has ten) on a short or narrow screen pushed the text box and Send below the screen and
+              squeezed the conversation to nothing. The padding keeps focus rings from being clipped. */}
+          {composerChips.length > 0 ? (
+            <div data-testid="chat-composer-chips" style={{ maxHeight: '34dvh', overflowY: 'auto', padding: 3, margin: -3 }}>
+              <Chips chips={composerChips} onPick={pickChip} disabledWhen={chipDisabled} label={intl.formatMessage({ id: 'chat.composer.label' })} />
+            </div>
+          ) : null}
           <form onSubmit={submit} style={{ display: 'flex', gap: 8 }}>
             {speech.supported ? (
               <button

@@ -20,6 +20,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - A count change typed in chat before the user's shelter list had loaded was asked "Which shelter?" with nothing to pick; the question is asked again once the shelters arrive.
+- On a short or narrow phone, a long list of chat suggestions pushed the text box and Send below the screen. The list now scrolls inside its own box (about a third of the screen) and the conversation keeps room. Found by this release's CI run, where the runner's fonts put each suggestion on its own row.
+- Tests: the escalation policy editor tests run one at a time. They reset and write the same policy, and in parallel one test's reset removed what another had just saved.
 
 ## [v0.67.0] — 2026-12-21 — Brand refresh, app side; critical banner counts
 

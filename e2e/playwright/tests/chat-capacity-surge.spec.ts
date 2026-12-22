@@ -289,6 +289,26 @@ test.describe('chat: surge', () => {
         expect(box.x >= 0 && box.x + box.width <= 320, `${label}: ${await b.innerText()}`).toBe(true);
       }
     };
+    // The opening list is the longest one (ten chips for this user). The text box and Send stay on
+    // screen and the conversation keeps room, whatever the font does to the chip rows. On the CI
+    // runner's fonts each chip took a row of its own and Send was pushed below the screen.
+    const reachable = async (label: string) => {
+      const h = page.viewportSize()!.height;
+      // Polled: the sheet slides in, and a box read mid-slide is lower than where it comes to rest.
+      await expect.poll(async () => {
+        const send = (await page.getByTestId('chat-send').boundingBox())!;
+        const input = (await page.getByTestId('chat-input').boundingBox())!;
+        return Math.max(send.y + send.height, input.y + input.height);
+      }, { message: `${label}: text box and Send on screen`, timeout: 5_000 }).toBeLessThanOrEqual(h);
+      const chips = (await page.getByTestId('chat-composer-chips').boundingBox())!;
+      expect(chips.height, `${label}: chip list is capped`).toBeLessThanOrEqual(h * 0.34 + 8);
+      const log = (await page.getByTestId('chat-log').boundingBox())!;
+      expect(log.height, `${label}: conversation keeps room`).toBeGreaterThanOrEqual(80);
+    };
+    await reachable('640 alto');
+    await page.setViewportSize({ width: 320, height: 480 });
+    await reachable('480 alto');
+    await page.setViewportSize({ width: 320, height: 640 });
     await say(page, 'activar emergencia');
     await expect(lastReply(page)).toContainText('¿Cuál es la razón?');
     await fits('razón');
