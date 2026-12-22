@@ -94,6 +94,8 @@
   "admin.shelters.col.status": "Status",
   "admin.shelters.col.bedsAvailable": "Beds Available",
   "admin.shelters.col.updated": "Updated",
+  "admin.shelters.oldCounts.none": "No active shelter has an old or unknown count.",
+  "admin.shelters.oldCounts": "Old or unknown counts ({count})",
   "import.hsds": "Import HSDS Data",
   "import.hsds.dragDrop": "Drag and drop an HSDS file here, or click to browse",
   "import.hsds.accepts": "Accepts .json or .zip files",

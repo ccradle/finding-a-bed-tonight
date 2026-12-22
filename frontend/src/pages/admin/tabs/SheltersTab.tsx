@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { api, ApiError } from '../../../services/api';
 import { DataAge } from '../../../components/DataAge';
+import { withOldCounts } from '../../../utils/countAge';
 import { color } from '../../../theme/colors';
 import { text, weight } from '../../../theme/typography';
 import { ErrorBox, NoData, Spinner } from '../components';
@@ -22,6 +23,8 @@ function SheltersTab() {
   const intl = useIntl();
   const [shelters, setShelters] = useState<ShelterListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // "Old or unknown counts" filter (shelter-facts-in-answers D10): runs on the loaded list.
+  const [oldCountsOnly, setOldCountsOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Deactivation dialog state
@@ -114,12 +117,29 @@ function SheltersTab() {
   if (loading) return <Spinner />;
 
   const deactivatingShelter = shelters.find(s => s.shelter.id === deactivatingId);
+  const oldCountShelters = withOldCounts(shelters);
+  const visibleShelters = oldCountsOnly ? oldCountShelters : shelters;
 
   return (
     <div>
       {error && <ErrorBox message={error} onRetry={fetchShelters} testId="admin-shelters-error" />}
 
-      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end' }}>
+      <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          data-testid="shelters-old-counts-filter"
+          aria-pressed={oldCountsOnly}
+          onClick={() => setOldCountsOnly((on) => !on)}
+          style={{
+            padding: '8px 14px', minHeight: 44, borderRadius: 8, cursor: 'pointer',
+            fontSize: text.sm, fontWeight: weight.semibold,
+            border: `1px solid ${oldCountsOnly ? color.primary : color.borderMedium}`,
+            backgroundColor: oldCountsOnly ? color.primary : color.bg,
+            color: oldCountsOnly ? color.textInverse : color.text,
+          }}
+        >
+          <FormattedMessage id="admin.shelters.oldCounts" values={{ count: oldCountShelters.length }} />
+        </button>
         <a href="/coordinator/shelters/new" style={{
           ...primaryBtnStyle, textDecoration: 'none',
           display: 'inline-flex', alignItems: 'center',
@@ -143,7 +163,7 @@ function SheltersTab() {
               </tr>
             </thead>
             <tbody>
-              {shelters.map((item, i) => {
+              {visibleShelters.map((item, i) => {
                 const isInactive = !item.shelter.active;
                 return (
                   <tr key={item.shelter.id} style={isInactive ? { backgroundColor: color.bgTertiary } : undefined}>
@@ -225,6 +245,12 @@ function SheltersTab() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {oldCountsOnly && oldCountShelters.length === 0 && shelters.length > 0 && (
+        <p data-testid="shelters-old-counts-none" role="status" style={{ margin: '12px 0', fontSize: text.sm, color: color.textSecondary }}>
+          <FormattedMessage id="admin.shelters.oldCounts.none" />
+        </p>
       )}
 
       {/* ---- Deactivation Confirmation Dialog ---- */}

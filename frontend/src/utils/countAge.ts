@@ -27,3 +27,22 @@ export function ageLabel(ageSeconds: number | null | undefined): { id: string; v
   if (ageSeconds > DAYS_AFTER_SECONDS) return { id: 'data.age.daysAgo', values: { days: Math.floor(ageSeconds / 86400) } };
   return { id: 'data.age.hoursAgo', values: { hours: Math.floor(ageSeconds / 3600) } };
 }
+
+/**
+ * Active shelters whose count is old or of unknown age, unknown first and then
+ * oldest (shelter-facts-in-answers D10). It works on the list the caller was
+ * given, so a shelter the administrator cannot see is never counted.
+ */
+export function withOldCounts<T extends { shelter: { active: boolean }; availabilitySummary: { dataAgeSeconds: number | null } | null }>(items: T[]): T[] {
+  const age = (item: T) => item.availabilitySummary?.dataAgeSeconds ?? null;
+  return items
+    .filter((item) => item.shelter.active && isOldCount(age(item)))
+    .sort((a, b) => {
+      const x = age(a);
+      const y = age(b);
+      if (x == null && y == null) return 0;
+      if (x == null) return -1;
+      if (y == null) return 1;
+      return y - x;
+    });
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageLabel, isOldCount, oldCountAdvice } from './countAge';
+import { ageLabel, isOldCount, oldCountAdvice, withOldCounts } from './countAge';
 
 const H = 3600;
 
@@ -33,5 +33,20 @@ describe('ageLabel', () => {
     expect(ageLabel(48 * H)).toEqual({ id: 'data.age.hoursAgo', values: { hours: 48 } });
     expect(ageLabel(3 * 24 * H)).toEqual({ id: 'data.age.daysAgo', values: { days: 3 } });
     expect(ageLabel(null)).toEqual({ id: 'data.age.unknown' });
+  });
+});
+
+describe('withOldCounts', () => {
+  const item = (name: string, active: boolean, age: number | null | 'none') => ({
+    name, shelter: { active }, availabilitySummary: age === 'none' ? null : { dataAgeSeconds: age },
+  });
+  it('lists active shelters with old or unknown counts, unknown first and then oldest', () => {
+    const list = [
+      item('fresh', true, 10 * 60), item('old-20h', true, 20 * H), item('never', true, null),
+      item('inactive-old', false, 90 * H), item('old-3d', true, 72 * H), item('no-summary', true, 'none'),
+    ];
+    expect(withOldCounts(list).map((i) => i.name)).toEqual(['never', 'no-summary', 'old-3d', 'old-20h']);
+    // The caller's list is not reordered.
+    expect(list[0].name).toBe('fresh');
   });
 });

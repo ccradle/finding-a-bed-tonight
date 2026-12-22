@@ -94,6 +94,8 @@
   "admin.shelters.col.status": "Estado",
   "admin.shelters.col.bedsAvailable": "Camas Disponibles",
   "admin.shelters.col.updated": "Actualizado",
+  "admin.shelters.oldCounts.none": "Ningún refugio activo tiene un conteo antiguo o desconocido.",
+  "admin.shelters.oldCounts": "Conteos antiguos o desconocidos ({count})",
   "import.hsds": "Importar Datos HSDS",
   "import.hsds.dragDrop": "Arrastre y suelte un archivo HSDS aquí, o haga clic para buscar",
   "import.hsds.accepts": "Acepta archivos .json o .zip",
