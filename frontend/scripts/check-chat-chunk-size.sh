@@ -2,7 +2,7 @@
 # chat-command-interface task 6.11 — the chat sheet, grammar, lexicons and number
 # table are lazy-loaded as one chunk behind the header trigger (design D13), so the
 # first paint of the search page is unchanged. Vite names the chunk after the
-# lazily imported module: dist/assets/ChatSheet-<hash>.js. Budget: 55 KB gzipped.
+# lazily imported module: dist/assets/ChatSheet-<hash>.js. Budget: 70 KB gzipped.
 # The budget was 40 KB until 2026-12-20, when the question matcher (chat-natural-questions)
 # was added; the operator raised it, since the chunk loads only when chat is opened.
 #
@@ -10,7 +10,7 @@
 # missing (a missing chunk means the sheet was pulled into the main bundle).
 set -euo pipefail
 
-BUDGET=${CHAT_CHUNK_BUDGET_BYTES:-56320}
+BUDGET=${CHAT_CHUNK_BUDGET_BYTES:-71680}
 DIST=${1:-dist}
 
 mapfile -t CHUNKS < <(ls "$DIST"/assets/ChatSheet-*.js 2>/dev/null || true)

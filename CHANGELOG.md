@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- `PUT /api/v1/tenants/{id}/config` no longer changes configuration keys that have their own endpoint (`dv_address_visibility`, `dv_policy_enabled`, `contact.email`, `hold_duration_minutes`, `observability.temperature_threshold_f`). They keep their stored value whether or not the request includes them; a request that sends a different value gets 400 with `tenant.config.keyHasDedicatedEndpoint` and writes nothing. Other keys are replaced as before.
+- The same endpoint now writes a `TENANT_CONFIG_UPDATED` audit row for every call, with the names of the keys added, removed and changed and no values.
+
 ## [v0.68.0] — 2026-12-22 — Total and temporary beds, and surge start and end, by chat
 
 ### Added
