@@ -202,7 +202,25 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-_To be filled in at deploy time._
+**2026-12-22 — v0.67.0 — executed from the operator laptop (scripted SSH), 13:19Z–13:22Z; smoke done by 13:27Z.**
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Main CI for the release merge | 12:47–13:15 | `79df844`: CI and Push green; E2E Tests **failed** in `Performance (Gatling)` (24 of 240 availability updates answered 422). Diagnosed as the simulation's own data (see Observed); rerun of the job on the same commit passed. The operator approved tagging on a green rerun |
+| Tag and release | 13:19 | Tag `v0.67.0` on `79df844`; release published |
+| From-state | 13:19:51 | v0.66.0 / build 0.66.0 / HWM 104 / 33 rules / 0 alerts / 0 exported vars / backup timer active, last backup 10 h old; bundle `index-BoYdkQEW.js`; 0 ERROR lines in 24 h |
+| §5.1 last-good | 13:20:12 | `fabt-backend:v0.66.0-lastgood` `28c575bdd487`, `fabt-frontend:v0.66.0-lastgood` `9fbe43041781` |
+| §5.2 checkout, window | 13:20:13 | Exact match; no migration, no ops file in the window |
+| §5.3 build | 13:20:13–13:21 | One JAR, `0.67.0`; backend `ee47166da6de`, frontend `c0468f097584`. **The SSH session was reset during the frontend build** (see Observed); the build finished on the VM; production was still 0.66.0 and healthy |
+| §5.3 recreate | 13:22:01–13:22:21 | Second session, after checking state. Healthy after about 20 s; one forced re-login; nginx config test ok |
+| §6.1 | 13:22 | `{"version":"0.67"}`; build 0.67.0; bundle `index-BLdb_pG2.js`; HWM 104; all six new static files and the manifest answer 200 with the right content types; 33 rules; three demo-refresh settings still in the container; 0 alerts; 0 errors |
+| §6.2 smoke | 13:27 | 21/21 first attempt, test 18 included (`logs/post-deploy-smoke-v0.67.0.log`) |
+| §6.3 | — | Not run by hand on production; test 18 covers the mark, the strip and the count fields as the demo outreach worker |
+
+**Observed.**
+- The Gatling failure was not in the released code. Each simulated user draws one shelter and one occupied count and repeats it; the server counts held beds itself and refuses occupied + held above the total; the seed holds 3 beds at one of the shelters, so a user that drew it with 48 or 49 occupied failed all 24 of its requests. About one build in 25. Fixed in PR #314 (occupied capped at 40).
+- The SSH connection was reset by the remote side 8 s into the frontend image build. Docker finished the build on its own. Nothing had been recreated, so the run was resumed from the recreate step after reading the VM's state. Cause of the reset not established. A deploy script that survives a dropped session (run under `nohup` or `tmux`, poll for the result) would remove the question.
+
 
 ## Related changes
 
