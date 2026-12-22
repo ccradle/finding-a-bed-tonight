@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { DataAge } from './DataAge';
+import { OldCountAdvice } from './OldCountAdvice';
+import { isOldCount } from '../utils/countAge';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { useAuth } from '../auth/useAuth';
 import { color } from '../theme/colors';
@@ -34,6 +37,12 @@ export interface HoldDialogProps {
   /** Async submit handler — receives the optional attribution. Throws on backend rejection so the dialog can display server detail. */
   onSubmit: (attribution: HoldAttribution) => Promise<void>;
   onCancel: () => void;
+  /**
+   * Age of the count behind this hold, in seconds; null when the time of the last report is
+   * not known. Leave it out when the caller has no result to read it from: nothing is shown.
+   * An old count shows its age and advice, and never blocks the hold (shelter-facts D5).
+   */
+  countAgeSeconds?: number | null;
 }
 
 export interface HoldAttribution {
@@ -55,6 +64,7 @@ function HoldDialogBody({
   populationTypeLabel,
   onSubmit,
   onCancel,
+  countAgeSeconds,
 }: HoldDialogProps) {
   const intl = useIntl();
   const { user } = useAuth();
@@ -209,6 +219,12 @@ function HoldDialogBody({
         <p style={{ margin: '0 0 16px', fontSize: text.sm, color: color.textTertiary }}>
           {shelterName} — {populationTypeLabel}
         </p>
+        {countAgeSeconds !== undefined && isOldCount(countAgeSeconds) && (
+          <div data-testid="hold-dialog-old-count" style={{ margin: '0 0 16px' }}>
+            <DataAge dataAgeSeconds={countAgeSeconds} />
+            <OldCountAdvice ageSeconds={countAgeSeconds} data-testid="hold-dialog-old-count-advice" />
+          </div>
+        )}
 
         {/* Round 5 §16.C.4 — entire attribution block is gated on
             features.reentryMode. The §16.B API serialization gate is

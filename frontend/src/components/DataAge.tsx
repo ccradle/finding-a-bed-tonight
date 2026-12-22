@@ -1,6 +1,7 @@
 import { useIntl } from 'react-intl';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
+import { ageLabel } from '../utils/countAge';
 
 interface DataAgeProps {
   dataAgeSeconds: number | null;
@@ -30,21 +31,12 @@ function getTooltipId(seconds: number | null): string {
   return 'data.age.tooltip.stale';
 }
 
-function getAgeLabelId(seconds: number | null): { id: string; values?: Record<string, number> } {
-  if (seconds == null) return { id: 'data.age.unknown' };
-  if (seconds < 60) return { id: 'data.age.justNow' };
-  if (seconds < 3600) {
-    return { id: 'data.age.minutesAgo', values: { minutes: Math.floor(seconds / 60) } };
-  }
-  return { id: 'data.age.hoursAgo', values: { hours: Math.floor(seconds / 3600) } };
-}
-
 export function DataAge({ dataAgeSeconds }: DataAgeProps) {
   const intl = useIntl();
   const statusColor = getStatusColor(dataAgeSeconds);
   const statusLabelId = getStatusLabelId(dataAgeSeconds);
   const statusLabel = intl.formatMessage({ id: statusLabelId });
-  const ageInfo = getAgeLabelId(dataAgeSeconds);
+  const ageInfo = ageLabel(dataAgeSeconds);
   const ageText = intl.formatMessage({ id: ageInfo.id }, ageInfo.values);
   const tooltip = intl.formatMessage({ id: getTooltipId(dataAgeSeconds) });
   const known = dataAgeSeconds != null;
