@@ -60,10 +60,18 @@ public class AnalyticsService {
     }
 
     /**
+     * Row-level security leaves DV shelters out of what an admin without DV access reads, so the
+     * two kinds of admin have separate cache entries. Shared, one admin's DV totals reached the other.
+     */
+    private static String callerSuffix() {
+        return TenantContext.getDvAccess() ? ":dv-access" : "";
+    }
+
+    /**
      * Utilization rates over time from daily_utilization_summary (not raw snapshots).
      */
     public Map<String, Object> getUtilization(UUID tenantId, LocalDate from, LocalDate to, String granularity) {
-        String cacheKey = from + ":" + to + ":" + granularity;
+        String cacheKey = from + ":" + to + ":" + granularity + callerSuffix();
         @SuppressWarnings("unchecked")
         Optional<Map<String, Object>> cached = cacheService.get(
                 CacheNames.ANALYTICS_UTILIZATION, cacheKey, (Class<Map<String, Object>>) (Class<?>) Map.class);
@@ -91,7 +99,7 @@ public class AnalyticsService {
      * Demand signals: reservation conversion/expiry rates and zero-result search counts.
      */
     public Map<String, Object> getDemand(UUID tenantId, LocalDate from, LocalDate to) {
-        String cacheKey = from + ":" + to;
+        String cacheKey = from + ":" + to + callerSuffix();
         @SuppressWarnings("unchecked")
         Optional<Map<String, Object>> cached = cacheService.get(
                 CacheNames.ANALYTICS_DEMAND, cacheKey, (Class<Map<String, Object>>) (Class<?>) Map.class);
@@ -122,7 +130,7 @@ public class AnalyticsService {
      * Total system capacity over time, beds added/removed.
      */
     public Map<String, Object> getCapacity(UUID tenantId, LocalDate from, LocalDate to) {
-        String cacheKey = from + ":" + to;
+        String cacheKey = from + ":" + to + callerSuffix();
         @SuppressWarnings("unchecked")
         Optional<Map<String, Object>> cached = cacheService.get(
                 CacheNames.ANALYTICS_CAPACITY, cacheKey, (Class<Map<String, Object>>) (Class<?>) Map.class);

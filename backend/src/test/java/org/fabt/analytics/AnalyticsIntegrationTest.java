@@ -119,6 +119,53 @@ class AnalyticsIntegrationTest extends BaseIntegrationTest {
         assertTrue(response.getBody().containsKey("dailyCapacity"));
     }
 
+    // --- DV figures never reach an admin without dvAccess, whoever asked first ---
+    @Test
+    @SuppressWarnings("unchecked")
+    void capacityAndUtilization_forAdminWithoutDvAccess_leaveOutDvShelters_whoeverAskedFirst() {
+        authHelper.setupTestTenant("analytics-dv-" + UUID.randomUUID().toString().substring(0, 8));
+        UUID tenant = authHelper.getTestTenantId();
+        HttpHeaders withDv = authHelper.headersForUser(authHelper.setupUserWithDvAccess(
+                "dv-" + UUID.randomUUID() + "@test.fabt.org", "Admin With", new String[]{"COC_ADMIN"}));
+        authHelper.setupCocAdminUser();
+        HttpHeaders withoutDv = authHelper.cocAdminHeaders();
+
+        UUID open = UUID.randomUUID();
+        UUID dv = UUID.randomUUID();
+        TenantContext.runWithContext(tenant, true, () -> {
+            for (UUID id : List.of(open, dv)) {
+                jdbcTemplate.update("INSERT INTO shelter (id, tenant_id, name, dv_shelter, shelter_type, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, NOW(), NOW())", id, tenant, "S-" + id, id.equals(dv), id.equals(dv) ? "DV" : "EMERGENCY");
+                jdbcTemplate.update("INSERT INTO bed_availability (id, shelter_id, tenant_id, population_type, beds_total, beds_occupied, "
+                        + "beds_on_hold, accepting_new_guests, snapshot_ts, updated_by) VALUES (?, ?, ?, ?, ?, 0, 0, true, NOW(), 'test')",
+                        UUID.randomUUID(), id, tenant, id.equals(dv) ? "DV_SURVIVOR" : "SINGLE_ADULT", id.equals(dv) ? 7 : 20);
+                jdbcTemplate.update("INSERT INTO daily_utilization_summary (tenant_id, shelter_id, population_type, summary_date, "
+                        + "avg_utilization, max_occupied, min_available, snapshot_count) VALUES (?, ?, ?, CURRENT_DATE, 0.5, 1, 1, 1)",
+                        tenant, id, id.equals(dv) ? "DV_SURVIVOR" : "SINGLE_ADULT");
+            }
+        });
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        String range = "?from=" + today.minusDays(2) + "&to=" + today.plusDays(1);
+
+        // the admin with dvAccess asks first, so their figures are the ones saved
+        for (HttpHeaders who : List.of(withDv, withoutDv)) {
+            long expectedBeds = who == withDv ? 27 : 20;
+            List<String> expectedShelters = who == withDv ? List.of(open.toString(), dv.toString()) : List.of(open.toString());
+            var capacity = (List<Map<String, Object>>) analytics("/capacity" + range, who).get("dailyCapacity");
+            assertEquals(expectedBeds, ((Number) capacity.get(0).get("total_beds")).longValue());
+            var details = (List<Map<String, Object>>) analytics("/utilization" + range + "&granularity=daily", who).get("details");
+            assertEquals(new java.util.HashSet<>(expectedShelters),
+                    details.stream().map(d -> String.valueOf(d.get("shelterId"))).collect(java.util.stream.Collectors.toSet()));
+        }
+    }
+
+    private Map<String, Object> analytics(String path, HttpHeaders headers) {
+        ResponseEntity<Map<String, Object>> response = restTemplate.exchange("/api/v1/analytics" + path, HttpMethod.GET,
+                new HttpEntity<>(headers), new ParameterizedTypeReference<>() {});
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        return response.getBody();
+    }
+
     // --- 16.7 Geographic endpoint excludes DV shelters ---
     @Test
     void geographicEndpoint_excludesDvShelters() {
