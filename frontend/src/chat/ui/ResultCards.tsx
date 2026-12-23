@@ -29,8 +29,9 @@ export interface ScreeningState { requestScreening: { shelterId: string; shelter
  * The way to the screening request. It opens the form for that shelter; with several groups open, one button
  * each. With no bed open, or no counts, there is no request to make, so it says which and shows no button.
  */
-function ScreeningButtons({ shelterId, target, onNavigate }: { shelterId: string; target?: ScreeningTarget; onNavigate: (url: string, state?: ScreeningState) => void }) {
+function ScreeningButtons({ shelterId, target, onNavigate, onChip }: { shelterId: string; target?: ScreeningTarget; onNavigate: (url: string, state?: ScreeningState) => void; onChip?: (chip: Chip) => void }) {
   const intl = useIntl();
+  const here = intl.formatMessage({ id: 'chat.card.answerHere' });
   const label = intl.formatMessage({ id: 'chat.card.requestScreening' });
   if (target?.groups.length === 0) return <p data-testid="chat-result-screening-none" style={{ margin: '8px 0 0', fontSize: text.sm, color: color.textSecondary }}>{intl.formatMessage({ id: target.counted ? 'chat.card.screeningNoBeds' : 'chat.card.screeningNoCounts' })}</p>;
   return (
@@ -41,6 +42,15 @@ function ScreeningButtons({ shelterId, target, onNavigate }: { shelterId: string
             {target.groups.length > 1 ? `${label}: ${intl.formatMessage({ id: `chat.population.${g}` })}` : label}
           </button>
         ))
+        : null}
+      {target && onChip
+        ? target.groups.map((g) => (
+          <button key={`here-${g}`} type="button" style={secondaryBtn} data-testid="chat-result-screening-here" onClick={() => onChip({ kind: 'referralHere', shelterId, shelterName: target.name, population: g, text: { key: 'chat.card.answerHere' } })}>
+            {target.groups.length > 1 ? `${here}: ${intl.formatMessage({ id: `chat.population.${g}` })}` : here}
+          </button>
+        ))
+        : null}
+      {target ? null
         : <button type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach')}>{label}</button>}
     </div>
   );
@@ -177,7 +187,9 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
     );
   }
 
-  if (kind === 'holds' && Array.isArray(r)) {
+  // holds at the user's own shelter: the same rows, with "Client arrived" in place of Release
+  const staffHolds = key === 'chat.result.shelterHolds';
+  if ((kind === 'holds' || staffHolds) && Array.isArray(r)) {
     const rows = r as HoldOption[];
     if (rows.length === 0) return null;
     return (
@@ -190,9 +202,15 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
               {h.expiresAt ? <span>{intl.formatMessage({ id: 'chat.card.expires' }, { time: intl.formatTime(new Date(h.expiresAt), { hour: 'numeric', minute: '2-digit' }) })}</span> : null}
             </div>
             <div style={{ marginTop: 8 }}>
-              <button type="button" style={secondaryBtn} data-testid="chat-result-release" onClick={() => onChip({ kind: 'release', reservationId: h.id, text: { key: 'chat.card.release' } })}>
-                {intl.formatMessage({ id: 'chat.card.release' })}
-              </button>
+              {staffHolds ? (
+                <button type="button" style={secondaryBtn} data-testid="chat-result-arrived" onClick={() => onChip({ kind: 'arrive', hold: h, text: { key: 'chat.card.arrived' } })}>
+                  {intl.formatMessage({ id: 'chat.card.arrived' })}
+                </button>
+              ) : (
+                <button type="button" style={secondaryBtn} data-testid="chat-result-release" onClick={() => onChip({ kind: 'release', reservationId: h.id, text: { key: 'chat.card.release' } })}>
+                  {intl.formatMessage({ id: 'chat.card.release' })}
+                </button>
+              )}
             </div>
           </li>
         ))}
@@ -299,7 +317,7 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
 
   if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv') {
     const { referralShelterId } = r as { referralShelterId: string };
-    return <ScreeningButtons shelterId={referralShelterId} target={screeningTarget(referralShelterId)} onNavigate={onNavigate} />;
+    return <ScreeningButtons shelterId={referralShelterId} target={screeningTarget(referralShelterId)} onNavigate={onNavigate} onChip={onChip} />;
   }
 
   return null;

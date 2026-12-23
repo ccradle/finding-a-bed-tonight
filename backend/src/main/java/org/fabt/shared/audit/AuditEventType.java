@@ -91,6 +91,19 @@ public enum AuditEventType {
      */
     BED_HOLD_FORCE_RELEASED,
 
+    /**
+     * Someone other than the hold's creator confirmed the arrival for a HELD
+     * reservation: a coordinator assigned to its shelter
+     * (chat-task-coverage, design D8). One row per confirmed hold. A creator
+     * confirming their own hold writes no row, as before.
+     *
+     * <p>Payload: {@code reservation_id, shelter_id, population_type,
+     * created_by_user_id, confirmed_as (COORDINATOR)}.</p>
+     *
+     * <p>Actor: the confirming user. Target: the hold's creator.</p>
+     */
+    BED_HOLD_CONFIRMED_BY_STAFF,
+
     // ─── coc-admin-escalation: CoC admin actions on DV referrals ───
 
     /**

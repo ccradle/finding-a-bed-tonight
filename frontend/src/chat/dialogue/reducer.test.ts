@@ -146,7 +146,7 @@ describe('contextual help (3.6)', () => {
   it('coordinator help lists permitted intents with one example each and omits unmet demand', () => {
     const { state } = run({ roles: ['COORDINATOR'] }, [say('help')]);
     const items = last(state).help!;
-    expect(items.map((i) => i.intent)).toEqual(['search_beds', 'place_hold', 'release_hold', 'my_holds', 'update_counts', 'my_counts', 'confirm_hold', 'help']);
+    expect(items.map((i) => i.intent)).toEqual(['search_beds', 'place_hold', 'release_hold', 'my_holds', 'update_counts', 'my_counts', 'confirm_hold', 'shelter_holds', 'help']);
     expect(items[0].example.key).toBe('chat.example.search_beds');
   });
   it('help while a slot is open restates the question and its chips', () => {

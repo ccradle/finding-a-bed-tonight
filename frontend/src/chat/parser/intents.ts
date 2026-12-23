@@ -4,7 +4,7 @@
  */
 export type IntentName =
   | 'search_beds' | 'place_hold' | 'release_hold' | 'my_holds' | 'my_referrals'
-  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'my_counts' | 'not_updated' | 'how_full' | 'waiting_referrals' | 'confirm_hold' | 'help' | 'cancel' | 'open_form';
+  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'my_counts' | 'not_updated' | 'how_full' | 'waiting_referrals' | 'confirm_hold' | 'request_referral' | 'shelter_holds' | 'help' | 'cancel' | 'open_form';
 
 export type Lang = 'en' | 'es';
 
@@ -46,6 +46,10 @@ export const INTENTS: Record<IntentName, IntentDef> = {
   waiting_referrals: { name: 'waiting_referrals', required: [],                 optional: [],         confirm: false, roles: ['COORDINATOR', 'COC_ADMIN'], menu: false },
   /** the person arrived: the hold's creator confirms it (chat-task-coverage 4.1) */
   confirm_hold:  { name: 'confirm_hold',  required: ['reservation'],           optional: [],         confirm: true,  roles: ALL, menu: false },
+  /** the active holds at one's own shelter, to confirm an arrival from (chat-task-coverage D8); no client details */
+  shelter_holds: { name: 'shelter_holds', required: ['shelter'], optional: [], confirm: false, roles: ['COORDINATOR'], menu: false },
+  /** a DV screening request answered in chat; offered only from a DV result on screen (chat-task-coverage D6) */
+  request_referral: { name: 'request_referral', required: ['shelter', 'population', 'household', 'urgency', 'callback'], optional: [], confirm: true, roles: ALL, menu: false },
   help:          { name: 'help',          required: [],                        optional: [],         confirm: false, roles: ALL },
   cancel:        { name: 'cancel',        required: [],                        optional: [],         confirm: false, roles: ALL },
   open_form:     { name: 'open_form',     required: [],                        optional: [],         confirm: false, roles: ALL },
@@ -55,7 +59,8 @@ export const INTENTS: Record<IntentName, IntentDef> = {
 export function intentsForUser(roles: readonly string[], dvAccess: boolean): IntentName[] {
   const mine = new Set(roles.map((r) => r.replace(/^ROLE_/, '')));
   return (Object.values(INTENTS) as IntentDef[])
-    .filter((d) => d.name !== 'cancel' && d.name !== 'open_form')
+    // request_referral is reached only from the buttons of a DV result, never from a menu or a typed name
+    .filter((d) => d.name !== 'cancel' && d.name !== 'open_form' && d.name !== 'request_referral')
     .filter((d) => d.roles.some((r) => mine.has(r)))
     .filter((d) => (d.name !== 'my_referrals' && d.name !== 'waiting_referrals') || dvAccess) // Q1 default: hidden without dvAccess
     .map((d) => d.name);

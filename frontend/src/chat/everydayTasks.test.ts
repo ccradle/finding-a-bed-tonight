@@ -362,3 +362,67 @@ describe('kinds of shelter (2.10) and unused words (2.11)', () => {
     }
   });
 });
+
+describe('a coordinator confirms an arrival for a hold at their shelter (D8)', () => {
+  const HOLD = { id: 'r9', shelterId: 'm1', shelterName: 'Oak Commons', populationType: 'SINGLE_ADULT', expiresAt: '2026-12-23T20:00:00Z' };
+  const arrive = { type: 'chip', chip: { kind: 'arrive', hold: HOLD, text: { key: 'chat.card.arrived' } } } as const;
+  const opened = (c: Context) => reduce(initialState(c), { type: 'open' }, { grammar: g }).state;
+
+  it('"the person with the hold arrived" lists the holds at the shelter, for a coordinator', () => {
+    for (const [c, q] of [[ctx(COORD), 'the person with the hold arrived'], [ctx(COORD), 'the client with the reservation is here'], [ctx({ ...COORD, ...ES }), 'llegó la persona de la reserva']] as const) {
+      const r = say(c, q);
+      expect(r.run, q).toMatchObject({ intent: 'shelter_holds', slots: { shelterId: 'm1' } });
+    }
+  });
+  it('with more than one shelter it asks which, among the user\'s own only', () => {
+    const r = say(ctx({ ...COORD, myShelters: [{ id: 'm1', name: 'Oak Commons' }, { id: 'm2', name: 'Elm House' }] }), 'the person with the hold arrived');
+    expect(r.key).toBe('chat.ask.shelter');
+    expect(r.last.chips?.filter((c) => c.kind === 'slot').map((c) => (c as { value: string }).value)).toEqual(['m1', 'm2']);
+    expect(r.run).toBeUndefined();
+  });
+  it('a CoC admin, who may not confirm another user\'s hold, is not shown the list', () => {
+    const r = say(ctx(ADMIN), 'the person with the hold arrived');
+    expect(r.run?.intent).not.toBe('shelter_holds');
+  });
+  it('a made-up "Client arrived" button gets no card from anyone but a coordinator of that shelter', () => {
+    const elsewhere = { type: 'chip', chip: { kind: 'arrive', hold: { ...HOLD, shelterId: 'zz' }, text: { key: 'chat.card.arrived' } } } as const;
+    for (const [c, e] of [[ctx(ADMIN), arrive], [ctx(), arrive], [ctx(COORD), elsewhere]] as const) {
+      const step = reduce(opened(c), e, { grammar: g });
+      expect(step.state.phase.kind).toBe('idle');
+      expect(step.effects.some((x) => x.type === 'execute')).toBe(false);
+      const last = step.state.messages[step.state.messages.length - 1];
+      expect(typeof last.text === 'string' ? last.text : last.text.key).toBe('chat.notPermitted');
+    }
+    expect(reduce(opened(ctx(COORD)), arrive, { grammar: g }).state.phase.kind).toBe('confirming');
+  });
+  it('for an outreach worker the same sentence is about their own hold', () => {
+    expect(say(ctx({ myHolds: [{ ...HOLD, id: 'mine' }] }), 'the person with the hold arrived').last.card).toBeDefined();
+    expect(say(ctx(), 'the person with the hold arrived').run?.intent).toBe('my_holds');
+  });
+  it('"he arrived" at a shelter desk is still not a hold', () => {
+    expect(say(ctx(COORD), 'he arrived').run?.intent).not.toBe('shelter_holds');
+  });
+  it('the list read carries no client detail, and each row is one hold', async () => {
+    mocked.get.mockResolvedValue([{ id: 'r9', populationType: 'SINGLE_ADULT', createdAt: '2026-12-23T18:30:00Z', expiresAt: '2026-12-23T20:00:00Z' }]);
+    const ev = await runAction('shelter_holds', { shelterId: 'm1', shelterName: 'Oak Commons' }, ctx(COORD));
+    expect(mocked.get).toHaveBeenCalledWith('/api/v1/shelters/m1/reservations/summary');
+    expect(ev).toMatchObject({ type: 'executed', summary: { key: 'chat.result.shelterHolds', values: { n: 1, shelter: 'Oak Commons' } }, results: [HOLD] });
+  });
+  it('"Client arrived" shows a card naming the shelter and group; Confirm sends the confirm for that hold', () => {
+    const card = reduce(opened(ctx(COORD)), arrive, { grammar: g });
+    expect(card.state.phase).toMatchObject({ kind: 'confirming', intent: 'confirm_hold', slots: { reservationId: 'r9', staff: true } });
+    const last = card.state.messages.at(-1)!;
+    expect(last.card?.lines.map((l) => l.key)).toEqual(['chat.recap.confirmHold', 'chat.recap.for', 'chat.recap.confirmHoldEffect']);
+    expect(card.effects.some((e) => e.type === 'execute')).toBe(false);
+    const sent = reduce(card.state, { type: 'chip', chip: last.chips!.find((c) => c.kind === 'confirm')! }, { grammar: g });
+    expect(sent.effects.find((e) => e.type === 'execute')).toMatchObject({ intent: 'confirm_hold', slots: { reservationId: 'r9' } });
+  });
+  it('a hold that ended in the meantime says so, without pointing at "my holds"', () => {
+    const card = reduce(opened(ctx(COORD)), arrive, { grammar: g });
+    const sent = reduce(card.state, { type: 'chip', chip: card.state.messages.at(-1)!.chips!.find((c) => c.kind === 'confirm')! }, { grammar: g });
+    const ended = reduce(sent.state, { type: 'failed', status: 409 }, { grammar: g });
+    const last = ended.state.messages.at(-1)!;
+    expect(typeof last.text === 'string' ? last.text : last.text.key).toBe('chat.confirmHold.endedStaff');
+  });
+});
+

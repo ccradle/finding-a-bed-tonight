@@ -23,6 +23,9 @@ export function intentOf(grammar: Grammar, sentence: string, lang: 'en' | 'es'):
   // one-read questions (chat-task-coverage 2.7, 2.8): counted only when the read itself was started
   const read = asAdmin.effects.find((e) => e.type === 'execute' && (e.intent === 'my_counts' || e.intent === 'not_updated' || e.intent === 'how_full' || e.intent === 'waiting_referrals'));
   if (read && read.type === 'execute') return read.intent;
+  // the holds at one's own shelter are read by a coordinator
+  const desk = reduce(reduce(initialState({ ...admin, roles: ['COORDINATOR'] }), { type: 'open' }, { grammar }).state, { type: 'utterance', text: sentence }, { grammar });
+  if (desk.effects.some((e) => e.type === 'execute' && e.intent === 'shelter_holds')) return 'shelter_holds';
   // confirming an arrival acts on a hold the user has
   const holder = { ...ctx, myHolds: [{ id: 'h1', shelterId: 's1', shelterName: 'Oak Commons', populationType: 'VETERAN', expiresAt: '' }] } as unknown as Context;
   const held = reduce(reduce(initialState(holder), { type: 'open' }, { grammar }).state, { type: 'utterance', text: sentence }, { grammar }).state.phase;

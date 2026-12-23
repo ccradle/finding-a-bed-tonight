@@ -75,6 +75,8 @@ When an outreach worker finds a bed at your shelter, they can place a hold on it
 
 **Hold duration is configurable.** Your CoC administrator can adjust the default. For hospital discharge planners who need more time, the hold can be set to 2-3 hours. You do not need to do anything to manage holds. They appear as a read-only count on your dashboard so you know how many beds are spoken for.
 
+**When the person arrives, you can confirm it.** The worker who placed the hold can confirm the arrival, and so can you. In chat, type "the person with the hold arrived". The chat lists the active holds at your shelter by group and expiry time, with a "Client arrived" button on each, and asks you to confirm. The held bed then counts as occupied. Client names are not shown in chat. Each confirmation by shelter staff is recorded with who made it.
+
 ---
 
 ## Can I Use Chat Instead of the Forms?
@@ -97,7 +99,9 @@ Yes. The speech-bubble button in the header opens a chat panel that does the sam
 
 **Anything that changes a bed count or a hold asks you to confirm first.** For a count, the chat first loads the shelter's current number, then shows a short recap ("2 more people arrived, occupied becomes 7") with a Confirm button, and nothing is sent until you press it. Escape or "cancel" backs out from anywhere.
 
-**Outreach workers** see a different menu: find beds ("beds for a family with a dog in Wake County"), hold a bed ("hold number 2"), see their holds and referral requests. To hold a bed, search first, then choose a shelter from the results; this is the same for coordinators. Each card shows how long ago the count was updated. Safety shelters never appear with their details in chat; the chat offers the same screening request as the search page.
+**More you can ask as a coordinator.** "What are my current counts" shows the counts as last reported. "Counts are still right" reports them again unchanged, after a card. "We are closed tonight" and "we are accepting guests again" switch "Accepting new guests" for the whole shelter (see below). "Any referrals waiting" gives the number of screening requests waiting, with a link to the page where you answer them.
+
+**Outreach workers** see a different menu: find beds ("beds for a family with a dog in Wake County"), hold a bed ("hold number 2"), see their holds and referral requests. To hold a bed, search first, then choose a shelter from the results; this is the same for coordinators. Each card shows how long ago the count was updated. Each card also shows what could stop someone at the door (ID, referral or sobriety required) and has a Details button for the rest. "Call Oak Commons" gives a number to tap. "The client arrived" confirms the worker's own hold, and a note can be added when a hold is placed. Safety shelters never appear with their details in chat. For a worker with DV access, the chat offers the screening request two ways: open the form, or answer four questions in chat (household size, urgency, a callback number, and optional special needs). Those answers go only to the shelter's screening staff and are removed from the chat when the request is sent or cancelled.
 
 **You can also report in everyday words.** "We are full", "we have 3 open beds", "someone just left", "2 people checked in", "estamos llenos", "tenemos 2 camas libres". You do not have to name the group: the chat loads your shelter's counts first, uses the only group, or asks which one. The confirmation card shows where the group ends up as three numbers, occupied, held and open, so you can check it before anything is sent.
 

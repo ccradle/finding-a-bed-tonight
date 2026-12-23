@@ -46,10 +46,12 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
     setDraft('');
   });
   const [micNotice, setMicNotice] = useState(false);
-  const dvOnScreen = state.messages.some((m) => {
+  // a screening request being answered here keeps voice off from its first question to its end
+  const dvOnScreen = ('intent' in state.phase && state.phase.intent === 'request_referral') || state.messages.some((m) => {
+    if (m.sensitive) return true;
     if (m.from !== 'bot') return false;
     const key = typeof m.text === 'string' ? '' : m.text.key;
-    if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv' || key === 'chat.result.referrals') return true;
+    if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv' || key === 'chat.result.referrals' || key === 'chat.result.referralSent' || key.startsWith('chat.referral.')) return true;
     // a card shown again by a follow-up counts as much as the list it came from
     return listOf(m) === 'search' && (m.results as BedSearchResult[]).some((r) => r.dvShelter);
   });

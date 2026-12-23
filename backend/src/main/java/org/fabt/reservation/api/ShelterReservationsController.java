@@ -117,6 +117,28 @@ public class ShelterReservationsController {
         return ResponseEntity.ok(body);
     }
 
+    @Operation(
+            summary = "List active HELD reservations for a shelter without client details",
+            description = "The same holds as GET /{shelterId}/reservations, each as id, populationType, "
+                    + "createdAt and expiresAt only. No client name, date of birth or note is read or "
+                    + "returned, so no PII-read audit row is written. Used where a hold is picked to "
+                    + "confirm an arrival (the chat). Same access rule as the full list: a COORDINATOR "
+                    + "must be assigned to the shelter; a COC_ADMIN may read any shelter in the tenant."
+    )
+    @GetMapping("/{shelterId}/reservations/summary")
+    @PreAuthorize("hasAnyRole('COORDINATOR', 'COC_ADMIN')")
+    public ResponseEntity<List<org.fabt.reservation.repository.ReservationRepository.HeldSummary>> listHeldSummaryForShelter(
+            @Parameter(description = "UUID of the shelter to read holds for")
+            @PathVariable UUID shelterId,
+            Authentication authentication) {
+        boolean isCoordinatorOnly = hasRole(authentication, "ROLE_COORDINATOR")
+                && !hasRole(authentication, "ROLE_COC_ADMIN");
+        if (isCoordinatorOnly && !coordinatorAssignmentRepository.isAssigned(UUID.fromString(authentication.getName()), shelterId)) {
+            throw new AccessDeniedException("Coordinator is not assigned to this shelter");
+        }
+        return ResponseEntity.ok(reservationService.findHeldSummaryByShelterId(shelterId));
+    }
+
     private static boolean hasRole(Authentication authentication, String role) {
         if (authentication == null) return false;
         return authentication.getAuthorities().stream()

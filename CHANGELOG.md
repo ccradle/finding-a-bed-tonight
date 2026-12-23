@@ -7,6 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **"Accepting new guests" takes effect.** A group that is not accepting shows no open or temporary bed in search and is labelled "Not accepting new guests"; new holds and DV screening requests for it are refused (409, `context.errorCode` `shelter.notAcceptingNewGuests`). Holds already placed stay. Coordinator dashboard: a switch per group, a banner while any group is off, a badge in the shelter list. Chat: "we are closed tonight" and "we are accepting guests again", after a card, for the whole shelter. A write that changes only this value is not a count report.
+- **Search results say why they matched and what could stop someone at the door.** Search and chat cards show the searched-for rule that matched, and always show ID, referral and sobriety requirements. Chat cards have a Details button (other rules, intake hours, papers, a number to tap); a rule that is not listed is shown as "not listed". Curfews read "9:00 PM". None of this is shown for a DV shelter in chat.
+- **Chat, everyday tasks.** Phone number of a listed shelter; search by kind of shelter; one's own referral status and past holds; confirm one's own hold ("the client arrived"); a note when placing a hold; current counts; "counts are still right"; waiting screening requests (number only); shelters that have not updated; how full the CoC is; links to admin pages. When a word cannot be used in a search, the reply says the list is not limited by it. A search for "accepts felonies" keeps the filter and adds "Policies on criminal records are self-reported. Call before sending anyone."
+- **DV screening request in chat.** For a user with DV access, from a DV result with an open bed: "Open the form" or "Answer here". In chat: household size, urgency and a callback number, one at a time, with optional special needs, then a card; nothing is sent before Confirm. The answers are sent only to the referral endpoint, are removed from the conversation when the request is sent, refused or cancelled, and voice input is off throughout.
+- **Shelter staff can confirm an arrival.** `PATCH /api/v1/reservations/{id}/confirm` now also accepts a coordinator assigned to the hold's shelter; each such confirmation writes a `BED_HOLD_CONFIRMED_BY_STAFF` audit row. In chat, "the person with the hold arrived" lists the active holds at the coordinator's shelter (group and expiry only, from the new `GET /api/v1/shelters/{id}/reservations/summary`, which reads no client detail) with a "Client arrived" button.
+- What's-new entries for the above.
+
+### Fixed
+- Search cards no longer run past the edge of a phone screen, which cut off the bed count and its age. The coordinator card's beds-available badge no longer runs past the edge on small phones.
+- Coordinator dashboard badges such as "10 avail" follow the app's language.
+- API docs: the confirm and cancel descriptions said a CoC admin could confirm or cancel any hold, which the server never allowed. They now say what it does: cancel is creator-only (admins release through Bed Maintenance), and confirm is as described above.
+- Participation guide: the answer for a temporarily closed shelter described a setting that had no effect.
+
 ## [v0.69.0] — 2026-12-23 — Shelter facts in answers: old-count advice, rules questions in chat, "Counts are still right"
 
 ### Added

@@ -286,6 +286,19 @@ public class ReservationService implements HeldReservationCleaner {
 
     @Transactional
     public Reservation confirmReservation(UUID reservationId, UUID userId) {
+        return confirmReservation(reservationId, userId, shelterId -> null);
+    }
+
+    /**
+     * Confirm an arrival. The hold's creator may always confirm. Anyone else may only when
+     * {@code staffRole} names a role for the hold's shelter ({@code COORDINATOR} assigned to it);
+     * that confirmation writes a {@code BED_HOLD_CONFIRMED_BY_STAFF}
+     * audit row naming who confirmed (chat-task-coverage, design D8).
+     *
+     * @param staffRole given the hold's shelter, the role the caller holds for it, or null
+     */
+    @Transactional
+    public Reservation confirmReservation(UUID reservationId, UUID userId, java.util.function.Function<UUID, String> staffRole) {
         UUID tenantId = TenantContext.getTenantId();
 
         Reservation reservation = reservationRepository.findByIdAndActiveTenantId(reservationId, tenantId)
@@ -295,10 +308,12 @@ public class ReservationService implements HeldReservationCleaner {
             throw new IllegalStateException("Reservation has " + reservation.getStatus().name().toLowerCase());
         }
 
-        // Verify ownership (creator or admin)
-        if (!reservation.getUserId().equals(userId)) {
+        // The creator, or staff of the hold's shelter
+        boolean creator = reservation.getUserId().equals(userId);
+        String confirmedAs = creator ? null : staffRole.apply(reservation.getShelterId());
+        if (!creator && confirmedAs == null) {
             throw new org.springframework.security.access.AccessDeniedException(
-                    "Only the reservation creator can confirm this reservation");
+                    "Only the reservation creator or the shelter's staff can confirm this reservation");
         }
 
         int updated = reservationRepository.updateStatus(reservationId, ReservationStatus.CONFIRMED);
@@ -319,6 +334,16 @@ public class ReservationService implements HeldReservationCleaner {
         reservation.setConfirmedAt(Instant.now());
         publishEvent("reservation.confirmed", tenantId, reservation);
         metrics.reservationCounter("CONFIRMED").increment();
+        if (confirmedAs != null) {
+            Map<String, Object> audit = new HashMap<>();
+            audit.put("reservation_id", reservationId.toString());
+            audit.put("shelter_id", reservation.getShelterId().toString());
+            audit.put("population_type", reservation.getPopulationType());
+            audit.put("created_by_user_id", reservation.getUserId().toString());
+            audit.put("confirmed_as", confirmedAs);
+            auditEventPublisher.publishEvent(new AuditEventRecord(
+                    userId, reservation.getUserId(), AuditEventType.BED_HOLD_CONFIRMED_BY_STAFF, audit, null));
+        }
 
         return reservation;
     }
@@ -654,6 +679,11 @@ public class ReservationService implements HeldReservationCleaner {
     @Transactional(readOnly = true)
     public List<Reservation> findHeldByShelterId(UUID shelterId) {
         return reservationRepository.findHeldByShelterId(shelterId);
+    }
+
+    /** The active holds at a shelter without any client detail: nothing encrypted is read. */
+    public List<org.fabt.reservation.repository.ReservationRepository.HeldSummary> findHeldSummaryByShelterId(UUID shelterId) {
+        return reservationRepository.findHeldSummaryByShelterId(shelterId);
     }
 
     /**

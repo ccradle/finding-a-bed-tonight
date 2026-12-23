@@ -184,11 +184,27 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
         await api.patch(`/api/v1/reservations/${slots.reservationId}/confirm`, {});
         const hold = ctx.myHolds.find((h) => h.id === slots.reservationId);
         const myHolds = await fetchMyHolds().catch(() => ctx.myHolds.filter((h) => h.id !== slots.reservationId));
-        return { type: 'executed', intent, summary: { key: 'chat.result.confirmedHold', values: { shelter: hold?.shelterName ?? '' } }, patch: { myHolds } };
+        return { type: 'executed', intent, summary: { key: 'chat.result.confirmedHold', values: { shelter: hold?.shelterName ?? slots.shelterName ?? '' } }, patch: { myHolds } };
       }
       case 'my_holds': {
         const myHolds = await fetchMyHolds();
         return { type: 'executed', intent, summary: { key: 'chat.result.holds', values: { n: myHolds.length } }, results: myHolds, patch: { myHolds } };
+      }
+      case 'shelter_holds': {
+        // id, group and times only: this read carries nothing about the client
+        const rows = (await api.get<Array<{ id: string; populationType: string; expiresAt: string }>>(`/api/v1/shelters/${slots.shelterId}/reservations/summary`)) ?? [];
+        const shelterName = slots.shelterName ?? '';
+        return {
+          type: 'executed', intent, summary: { key: 'chat.result.shelterHolds', values: { n: rows.length, shelter: shelterName } },
+          results: rows.map((h): HoldOption => ({ id: h.id, shelterId: slots.shelterId!, shelterName, populationType: h.populationType, expiresAt: h.expiresAt })),
+        };
+      }
+      case 'request_referral': {
+        await api.post('/api/v1/dv-referrals', {
+          shelterId: slots.shelterId, householdSize: slots.household, populationType: slots.population,
+          urgency: slots.urgency, specialNeeds: slots.note ?? '', callbackNumber: slots.callback,
+        });
+        return { type: 'executed', intent, summary: { key: 'chat.result.referralSent', values: { shelter: slots.shelterName ?? '' } } };
       }
       case 'my_referrals': {
         const rows = (await api.get<ReferralToken[]>('/api/v1/dv-referrals/mine')) ?? [];

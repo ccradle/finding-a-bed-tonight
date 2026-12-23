@@ -216,7 +216,8 @@ class ReservationIntegrationTest extends BaseIntegrationTest {
     }
 
     // -------------------------------------------------------------------------
-    // 9.7: Only creator can confirm/cancel (other user gets 403, COC_ADMIN can)
+    // 9.7: A coordinator who is not assigned to the hold's shelter cannot confirm it (403); the creator can.
+    //      Staff of the shelter confirming is covered in StaffConfirmArrivalIntegrationTest.
     // -------------------------------------------------------------------------
 
     @Test
@@ -228,7 +229,8 @@ class ReservationIntegrationTest extends BaseIntegrationTest {
                 shelterId, outreachHeaders, "SINGLE_ADULT");
         String reservationId = (String) createResponse.getBody().get("id");
 
-        // Coordinator tries to confirm — should get 403
+        // A coordinator with no assignment to this shelter tries to confirm — should get 403
+        jdbcTemplate.update("DELETE FROM coordinator_assignment WHERE shelter_id = ?::uuid", shelterId.toString());
         HttpHeaders coordHeaders = authHelper.coordinatorHeaders();
         ResponseEntity<Map<String, Object>> coordConfirm = restTemplate.exchange(
                 "/api/v1/reservations/" + reservationId + "/confirm",

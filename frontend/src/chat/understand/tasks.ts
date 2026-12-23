@@ -10,7 +10,7 @@ import { plain } from './rules';
 export type AdminTab = 'users' | 'shelters' | 'dvEscalations' | 'analytics' | 'hmisExport';
 
 export type EverydayTask =
-  | { kind: 'confirmHold'; arrived: boolean } | { kind: 'holdNote' } | { kind: 'stillRight' }
+  | { kind: 'confirmHold'; arrived: boolean } | { kind: 'holdNote' } | { kind: 'stillRight' } | { kind: 'requestReferral' } | { kind: 'holdArrived' }
   /** the whole shelter stops or starts taking new guests */
   | { kind: 'intake'; accepting: boolean }
   | { kind: 'unmet' } | { kind: 'waitingReferrals' } | { kind: 'stuckHolds' } | { kind: 'adminTab'; tab: AdminTab }
@@ -30,6 +30,12 @@ const REFERRAL_STATUS = [
   new RegExp(`\\b(?:is|are|was|were|has|have|whats|what is|what|where|hows|how is|how are)\\b.*\\b(?:my|our) ${REFERRAL}\\b(?: (?:been |still |yet )?(?:accepted|approved|rejected|denied|pending|going|at|doing|coming along|waiting|expired|reviewed|seen|yet))*$`),
   new RegExp(`\\b(?:como (?:va|van|esta|estan)|que (?:paso|pasa) con|en que (?:va|quedo)|donde esta) ${MINE} ${REFERRAL}\\b`),
   new RegExp(`\\b(?:aceptaron|acepto|aprobaron|rechazaron|respondieron|contestaron|revisaron|vieron|fue (?:aceptada|aprobada|rechazada))\\b.*\\b(?:mis?|nuestras?) ${REFERRAL}\\b`),
+];
+
+/** Asking to make a screening request. "My referral" (its status) and "is a referral required" are other questions. */
+const REFERRAL_REQUEST = [
+  new RegExp(`^(?:please |i need to |i want to |i would like to |i d like to |can i |how do i |we need to |quiero |necesito |puedo |como |como puedo |quisiera )*(?:request|send|make|start|submit|create|file|open|solicitar|enviar|pedir|hacer|iniciar|mandar|crear) (?:a |an |una |another |otra |new |nueva )*(?:dv |domestic violence )?(?:${REFERRAL}|screening|evaluacion)(?: (?:de|por|for) (?:violencia domestica|dv|domestic violence))?$`),
+  /^(?:i |we )?need (?:a |an )(?:dv |domestic violence )(?:referral|screening request)$|^necesit(?:o|amos) una (?:referencia|solicitud de evaluacion) de violencia domestica$/,
 ];
 
 const PAST_HOLDS = [
@@ -83,6 +89,11 @@ const WAITING_REFERRALS = [
 
 const HOLD_WORD = '(?:holds?|reservations?|reservas?|reservaciones|reservacion)';
 /** The user's own hold is used. "3 people arrived" and "a family arrived" are count reports and never match. */
+/** Said at a shelter's desk about someone else's hold: the sentence names the hold. */
+const HOLD_ARRIVED = [
+  new RegExp(`^(?:the |a |our |that )?(?:person|client|guest|man|woman|family|one) (?:with|who has|on|for) (?:the |a |that )?${HOLD_WORD} (?:has |have |just |is |are |finally |already )*(?:arrived|here|checked in|showed up|got here|made it)(?: now)?$`),
+  new RegExp(`^(?:ya )?llego (?:la|el) (?:persona|cliente|clienta|huesped) (?:de|con) la ${HOLD_WORD}$|^(?:la|el) (?:persona|cliente|clienta|huesped) (?:de|con) la ${HOLD_WORD} (?:ya )?(?:llego|esta aqui)$`),
+];
 const CONFIRM_HOLD = new RegExp(`^(?:please |por favor |i want to |i need to |quiero |necesito )?(?:confirm|confirmar|confirma) (?:my |the |our |mi |la |nuestra )?(?:${HOLD_WORD}|arrival|llegada)$`);
 const WHO_ARRIVED = '(?:(?:my|the|our) (?:client|guest|person)|he|she|they)';
 const ARRIVED = [
@@ -149,9 +160,11 @@ export function readEverydayTask(raw: string): EverydayTask | null {
   const text = plain(raw);
   if (!text) return null;
   if (hits(REFERRAL_STATUS, text)) return { kind: 'referralStatus' };
+  if (hits(HOLD_ARRIVED, text)) return { kind: 'holdArrived' };
   if (CONFIRM_HOLD.test(text)) return { kind: 'confirmHold', arrived: false };
   if (hits(ARRIVED, text)) return { kind: 'confirmHold', arrived: true };
   if (hits(HOLD_NOTE, text)) return { kind: 'holdNote' };
+  if (hits(REFERRAL_REQUEST, text)) return { kind: 'requestReferral' };
   if (hits(STILL_RIGHT, text)) return { kind: 'stillRight' };
   if (hits(INTAKE_STOP, text)) return { kind: 'intake', accepting: false };
   if (hits(INTAKE_START, text)) return { kind: 'intake', accepting: true };

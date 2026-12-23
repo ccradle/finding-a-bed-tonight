@@ -17,7 +17,7 @@ function answered(t: Task): { ok: boolean; got: string } {
 }
 
 /** Raised after each slice, never lowered. The release gate is 80 for each. */
-const FLOOR = { en: 95, es: 95 };
+const FLOOR = { en: 98, es: 98 };
 
 describe('chat task coverage', () => {
   const tasks = parseTasks(csv);

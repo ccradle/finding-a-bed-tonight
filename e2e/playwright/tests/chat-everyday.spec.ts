@@ -126,6 +126,41 @@ test.describe('chat: everyday questions', () => {
     expect(sent).toEqual(['PATCH']);
   });
 
+  test('a coordinator confirms an arrival for a hold at their shelter, with no client detail in chat', async ({ dvCoordinatorPage: page }) => {
+    await withShelters(page, [shelter(1, 'Oak Commons', 4, 600)]);
+    const reads: string[] = [];
+    const sent: string[] = [];
+    // the full list, with client details, must never be asked for by chat
+    await page.route(`**/api/v1/shelters/${ID(1)}/reservations`, (route) => { reads.push('full'); return route.fulfill({ json: [] }); });
+    await page.route(`**/api/v1/shelters/${ID(1)}/reservations/summary`, (route) => {
+      reads.push('summary');
+      return route.fulfill({ json: [
+        { id: ID(7), populationType: 'SINGLE_ADULT', createdAt: new Date(Date.now() - 20 * 60e3).toISOString(), expiresAt: new Date(Date.now() + 40 * 60e3).toISOString() },
+        { id: ID(8), populationType: 'VETERAN', createdAt: new Date(Date.now() - 5 * 60e3).toISOString(), expiresAt: new Date(Date.now() + 70 * 60e3).toISOString() },
+      ] });
+    });
+    await page.route(`**/api/v1/reservations/${ID(8)}/confirm`, (route) => { sent.push(route.request().method()); return route.fulfill({ json: { id: ID(8), status: 'CONFIRMED' } }); });
+    await page.goto('/coordinator');
+    const before = reads.length;
+    await openChat(page);
+    await say(page, 'the person with the hold arrived');
+    await expect(lastBot(page)).toContainText('2 active holds at Oak Commons. Choose Client arrived on the hold of the person who came. Client names are not shown in chat.');
+    const rows = lastBot(page).getByTestId('chat-result-hold-row');
+    await expect(rows).toHaveCount(2);
+    await expect(lastBot(page).getByTestId('chat-result-release')).toHaveCount(0);
+    await expectNoAxeViolations(page, 'holds at my shelter');
+    await rows.nth(1).getByTestId('chat-result-arrived').click();
+    const card = page.getByTestId('chat-recap').last();
+    await expect(card).toContainText('Confirm the arrival at Oak Commons');
+    await expect(card).toContainText('The held bed becomes occupied.');
+    expect(sent).toHaveLength(0);
+    await page.getByTestId('chat-confirm').last().click();
+    await expect(lastBot(page)).toContainText('Arrival confirmed at Oak Commons.');
+    expect(sent).toEqual(['PATCH']);
+    expect(reads.slice(before).filter((r) => r === 'summary')).toHaveLength(1);
+    expect(reads.slice(before)).not.toContain('full');
+  });
+
   test('waiting screening requests: the number and the way to the dashboard', async ({ dvCoordinatorPage: page }) => {
     await page.route('**/api/v1/dv-referrals/pending/count', (route) => route.fulfill({ json: { count: 2, firstPending: null } }));
     await page.goto('/coordinator');

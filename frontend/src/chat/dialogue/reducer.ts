@@ -24,7 +24,7 @@ import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
 import { fold, levenshtein } from '../parser/text';
 import { resolvePeriod } from '../parser/recognizers';
 import { nearestIntents } from './suggest';
-import { knownDv, mergeContext, rememberDv } from './context';
+import { knownDv, mergeContext, rememberDv, screeningTarget } from './context';
 import type { Chip, Context, DialogueState, Effect, Event, Message, Note, Phase, RecapCard, ShelterOption, SlotName, Slots, Text } from './types';
 
 export interface Deps { grammar: Grammar; /** the clock, for end times; tests set it */ now?: () => Date }
@@ -44,7 +44,7 @@ function intentChips(ctx: Context): Chip[] {
 const cancelChip: Chip = { kind: 'cancel', text: t('chat.chip.cancel') };
 const confirmChip: Chip = { kind: 'confirm', text: t('chat.chip.confirm') };
 /** Offered on the card of a new hold: the next message is the note (chat-task-coverage 4.2). */
-const noteChip = (slots: Slots): Chip => ({ kind: 'note', text: t(slots.note ? 'chat.chip.changeNote' : 'chat.chip.addNote') });
+const noteChip = (slots: Slots, intent: IntentName): Chip => ({ kind: 'note', text: t(intent === 'request_referral' ? (slots.note ? 'chat.chip.changeNeeds' : 'chat.chip.addNeeds') : slots.note ? 'chat.chip.changeNote' : 'chat.chip.addNote') });
 /** As the server accepts it (CreateReservationRequest). */
 const NOTE_MAX = 500;
 const openFormChip = (url: string): Chip => ({ kind: 'openForm', url, text: t('chat.chip.openForm') });
@@ -63,7 +63,7 @@ function groupsAt(ctx: Context, shelterId?: string): string[] {
 }
 
 /** About a shelter the user runs, picked from their own list. */
-const ownShelters = (intent: IntentName) => intent === 'update_counts' || intent === 'my_counts';
+const ownShelters = (intent: IntentName) => intent === 'update_counts' || intent === 'my_counts' || intent === 'shelter_holds';
 /** Holds come from search results only; a coordinator's own list may contain DV shelters and has no open-bed data. */
 const shelterList = (intent: IntentName, ctx: Context) => (ownShelters(intent) ? ctx.myShelters : ctx.lastResults);
 
@@ -85,6 +85,10 @@ function slotChips(intent: IntentName, slot: SlotName, ctx: Context, slots: Slot
       return ctx.myHolds.map((h) => ({ kind: 'slot', slot, value: h.id, text: t('chat.chip.hold', { shelter: h.shelterName, population: '' }), secondary: POPULATION_LABEL_KEYS[h.populationType] }));
     case 'period':
       return (['tonight', 'yesterday', 'last7', 'last30', 'thisMonth', 'lastMonth'] as const).map((k) => ({ kind: 'slot', slot, value: k, text: t(`chat.period.${k}`) }));
+    case 'household':
+      return [1, 2, 3, 4, 5, 6].map((n): Chip => ({ kind: 'slot', slot, value: String(n), text: { key: 'chat.literal', values: { text: String(n) } } }));
+    case 'urgency':
+      return URGENCIES.map((u): Chip => ({ kind: 'slot', slot, value: u, text: t(`chat.urgency.${u}`) }));
     case 'counts':
       return []; // free text only: "3 families arrived"; the question explains the form
     case 'reason':
@@ -117,7 +121,7 @@ function openFormUrl(intent: IntentName, slots: Slots): string {
   switch (intent) {
     case 'not_updated': case 'how_full': return '/admin#shelters';
     case 'waiting_referrals': return '/coordinator';
-    case 'my_counts': case 'update_counts': return `/coordinator${slots.shelterId ? `?shelter=${slots.shelterId}` : ''}`;
+    case 'my_counts': case 'update_counts': case 'shelter_holds': return `/coordinator${slots.shelterId ? `?shelter=${slots.shelterId}` : ''}`;
     case 'my_holds': case 'release_hold': case 'confirm_hold': return '/outreach/my-holds';
     case 'unmet_demand': return '/admin#analytics';
     case 'bed_maintenance': return '/bed-maintenance';
@@ -148,11 +152,26 @@ function missingSlot(intent: IntentName, slots: Slots, ctx: Context): SlotName |
     if (req === 'reservation' && !slots.reservationId) return 'reservation';
     // a report without a group becomes counts once the shelter's counts are loaded (D14)
     if (req === 'counts' && !(slots.counts && slots.counts.length) && !slots.report && !slots.same && slots.accepting === undefined) return 'counts';
+    if (req === 'household' && !slots.household) return 'household';
+    if (req === 'urgency' && !slots.urgency) return 'urgency';
+    if (req === 'callback' && !slots.callback) return 'callback';
     if (req === 'reason' && !slots.reason) return 'reason';
     if (req === 'until' && !slots.until && !slots.untilNone) return 'until';
   }
   void ctx;
   return null;
+}
+
+/** As the referral form offers them. */
+const URGENCIES = ['STANDARD', 'URGENT', 'EMERGENCY'] as const;
+/** As the server accepts it (CreateReferralRequest). */
+const CALLBACK_MAX = 50;
+const referralOpen = (p: Phase): boolean => (p.kind === 'fillingSlot' || p.kind === 'disambiguatingSlot' || p.kind === 'confirming' || p.kind === 'executing') && p.intent === 'request_referral';
+
+/** One of the three urgency words, alone. Anything longer is read like any other message. */
+function urgencyWord(raw: string): string | null {
+  const v = fold(raw);
+  return /^(?:standard|estandar|normal)$/.test(v) ? 'STANDARD' : /^(?:urgent|urgente)$/.test(v) ? 'URGENT' : /^(?:emergency|emergencia)$/.test(v) ? 'EMERGENCY' : null;
 }
 
 /** A person's own words on a card. The marks also keep them from ever being read as a message key. */
@@ -180,10 +199,19 @@ function recap(intent: IntentName, slots: Slots, ctx: Context): RecapCard {
   } else if (intent === 'release_hold') {
     const h = ctx.myHolds.find((x) => x.id === slots.reservationId);
     lines.push(t('chat.recap.release', { shelter: h?.shelterName ?? shelter }));
+  } else if (intent === 'request_referral') {
+    lines.push(t('chat.recap.referral', { shelter }));
+    if (slots.population) lines.push(t('chat.recap.for', { population: `chat.population.${slots.population}` }));
+    lines.push(t('chat.recap.household', { n: slots.household ?? 0 }));
+    lines.push(t('chat.recap.urgency', { urgency: `chat.urgency.${slots.urgency}` }));
+    lines.push(t('chat.recap.callback', { number: quoted(slots.callback ?? '') }));
+    if (slots.note) lines.push(t('chat.recap.needs', { note: quoted(slots.note) }));
+    lines.push(t('chat.recap.referralPrivacy'));
   } else if (intent === 'confirm_hold') {
     const h = ctx.myHolds.find((x) => x.id === slots.reservationId);
+    const group = h?.populationType ?? slots.population;
     lines.push(t('chat.recap.confirmHold', { shelter: h?.shelterName ?? shelter }));
-    if (h) lines.push(t('chat.recap.for', { population: `chat.population.${h.populationType}` }));
+    if (group) lines.push(t('chat.recap.for', { population: `chat.population.${group}` }));
     lines.push(t('chat.recap.confirmHoldEffect'));
   } else if (intent === 'update_counts' && slots.accepting !== undefined) {
     // every group at the shelter, and what others will see (D7a)
@@ -249,7 +277,7 @@ function helpItems(ctx: Context) {
 }
 
 function askConfirm(state: DialogueState, intent: IntentName, slots: Slots, text: Text = t('chat.confirm.question')): DialogueState {
-  return push(setPhase(state, { kind: 'confirming', intent, slots }), { from: 'bot', text, card: recap(intent, slots, state.ctx), chips: [confirmChip, cancelChip, ...(intent === 'place_hold' ? [noteChip(slots)] : [])], openInForm: openFormUrl(intent, slots) });
+  return push(setPhase(state, { kind: 'confirming', intent, slots }), { from: 'bot', text, card: recap(intent, slots, state.ctx), chips: [confirmChip, cancelChip, ...(intent === 'place_hold' || intent === 'request_referral' ? [noteChip(slots, intent)] : [])], openInForm: openFormUrl(intent, slots) });
 }
 
 /** After a search that found nothing: the same search with one filter dropped. */
@@ -620,6 +648,15 @@ function advance(state: DialogueState, intent: IntentName, slots: Slots): Step {
   if (intent === 'bed_maintenance') {
     return { state: idleReply(state, t('chat.openingBedMaintenance')), effects: [{ type: 'openForm', url: openFormUrl(intent, slots) }] };
   }
+  // A screening request in chat: only for a user with DV access, for a group with an open bed at a shelter the
+  // server marked as a DV shelter on the list now shown. Checked here, where buttons and Retry all pass.
+  if (intent === 'request_referral') {
+    if (!ctx.dvAccess) return { state: idleReply(state, t('chat.notPermitted'), { role: 'alert' }), effects: [] };
+    const target = screeningTarget(ctx, slots.shelterId ?? '');
+    if (knownDv(ctx, slots.shelterId) !== true || !target || !slots.population || !target.groups.includes(slots.population)) {
+      return { state: idleReply(state, t('chat.referral.searchFirst'), { chips: [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }, ...intentChips(ctx)] }), effects: [] };
+    }
+  }
   // defaults live here, where typed text, chips and Retry all pass
   if (intent === 'unmet_demand' && !slots.period) slots = { ...slots, period: resolvePeriod('last7') };
   // DV guardrail: a DV shelter goes to screening before any other question; an unknown one is never held
@@ -734,8 +771,8 @@ function handleParsed(state: DialogueState, parsed: ParsedIntent): Step {
   return { state: step.state, effects: [metric, ...step.effects] };
 }
 
-function askNote(state: DialogueState, slots: Slots): Step {
-  return { state: push(setPhase({ ...state, missStreak: 0 }, { kind: 'fillingSlot', intent: 'place_hold', slots, slot: 'note' }), { from: 'bot', text: t('chat.ask.note', { max: NOTE_MAX }), chips: [cancelChip] }), effects: [] };
+function askNote(state: DialogueState, intent: IntentName, slots: Slots): Step {
+  return { state: push(setPhase({ ...state, missStreak: 0 }, { kind: 'fillingSlot', intent, slots, slot: 'note' }), { from: 'bot', text: t(intent === 'request_referral' ? 'chat.ask.needs' : 'chat.ask.note', { max: NOTE_MAX }), chips: [cancelChip] }), effects: [] };
 }
 
 /**
@@ -755,17 +792,33 @@ function everydayTask(state: DialogueState, task: EverydayTask): Step | null {
     case 'counts': return mine.includes('my_counts') ? run('my_counts', task.shelter ? { shelter: task.shelter } : {}) : null;
     case 'howFull': return mine.includes('how_full') ? run('how_full') : mine.includes('my_counts') ? run('my_counts') : null;
     // while a card waits for Confirm, "confirm my hold" could mean either hold: nothing is guessed
+    case 'holdArrived':
+      if (state.phase.kind === 'confirming') return null;
+      // at a shelter's desk: the holds there. For anyone else it is their own hold.
+      if (mine.includes('shelter_holds') && state.ctx.myShelters.length > 0) return run('shelter_holds');
+      return state.ctx.roles.includes('OUTREACH_WORKER') ? run('confirm_hold') : null;
     case 'confirmHold':
       if (state.phase.kind === 'confirming') return null;
       // at a shelter's desk "he arrived" is about its own beds, which this command does not touch
       if (task.arrived && !state.ctx.roles.some((r) => r === 'OUTREACH_WORKER' || r === 'COC_ADMIN')) return null;
       return run('confirm_hold');
     case 'holdNote': {
-      if (state.phase.kind === 'confirming' && state.phase.intent === 'place_hold') return askNote(state, state.phase.slots);
+      if (state.phase.kind === 'confirming' && state.phase.intent === 'place_hold') return askNote(state, 'place_hold', state.phase.slots);
       const page = '/outreach/my-holds';
       return fixedReply(state, t('chat.holdInfo.note'), 'info', [openFormChip(page), ...intentChips(state.ctx)]);
     }
     case 'intake': return state.phase.kind !== 'confirming' && mine.includes('update_counts') ? run('update_counts', { accepting: task.accepting } as Slots) : null;
+    case 'requestReferral': {
+      // without DV access the sentence is left to what answered it before
+      if (!state.ctx.dvAccess || state.phase.kind === 'confirming') return null;
+      const chips = intentChips(state.ctx);
+      const listed = state.ctx.lastResults.filter((s) => s.dvShelter === true);
+      const open = listed.filter((s) => Object.values(s.open ?? {}).some((n) => n > 0));
+      if (listed.length === 0) return { state: idleReply({ ...state, missStreak: 0 }, t('chat.referral.searchFirst'), { chips: [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }, ...chips] }), effects: [helpMetric] };
+      if (open.length === 0) return { state: idleReply({ ...state, missStreak: 0 }, t('chat.referral.noBeds'), { chips }), effects: [helpMetric] };
+      if (open.length === 1) return { state: idleReply({ ...state, missStreak: 0 }, t('chat.dv.referralRequired', { shelter: open[0].name }), { results: { referralShelterId: open[0].id } }), effects: [helpMetric] };
+      return { state: idleReply({ ...state, missStreak: 0 }, t('chat.referral.which'), { chips: [...open.slice(0, 8).map((s): Chip => ({ kind: 'screening', shelterId: s.id, shelterName: s.name, text: { key: 'chat.literal', values: { text: s.name } } })), cancelChip] }), effects: [helpMetric] };
+    }
     case 'stillRight': return state.phase.kind !== 'confirming' && mine.includes('update_counts') ? run('update_counts', { same: true } as Slots) : null;
     // said about a search that is over: what is counted, and nothing claimed beyond that (3.2)
     case 'unmet': return fixedReply(state, t('chat.unmet.counted'), 'info', intentChips(state.ctx));
@@ -844,8 +897,17 @@ function fillFromText(state: DialogueState, phase: Extract<Phase, { kind: 'filli
       const p = g.recognizer.period(raw);
       return p ? advance(state, phase.intent, { ...phase.slots, period: p }) : null;
     }
-    // a note is read whole, before this (see the utterance step)
-    case 'note':
+    case 'household': {
+      const m = /^\D*(\d{1,2})\D*$/.exec(raw);
+      const n = m ? Number(m[1]) : 0;
+      return n >= 1 && n <= 20 ? advance(state, phase.intent, { ...phase.slots, household: n }) : null;
+    }
+    case 'urgency': {
+      const u = urgencyWord(raw);
+      return u ? advance(state, phase.intent, { ...phase.slots, urgency: u }) : null;
+    }
+    // a note and a callback number are read whole, before this (see the utterance step)
+    case 'note': case 'callback':
     case 'reason':
       // a typed reason is taken earlier, word for word; here only the buttons answer
       return null;
@@ -891,7 +953,23 @@ function surgeRequest(state: DialogueState, req: SurgeRequest, deps: Deps): Step
 /** The end-time buttons, as end times. */
 const UNTIL_CHIP: Record<string, Until> = { '12h': { kind: 'hours', n: 12 }, '24h': { kind: 'hours', n: 24 }, tomorrow8: { kind: 'clock', hour: 8, minute: 0, day: 'tomorrow' } };
 
+/**
+ * Every event passes here. What is said while a screening request is answered in chat is marked, and when
+ * the request ends (sent, refused, cancelled, or left for anything else) those messages are removed, so a
+ * callback number or a need is not left in the conversation (chat-task-coverage D6).
+ */
 export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
+  const step = reduceEvent(state, event, deps);
+  const next = step.state;
+  if (referralOpen(next.phase)) {
+    const seen = new Set(state.messages.map((m) => m.id));
+    return { ...step, state: { ...next, messages: next.messages.map((m) => (seen.has(m.id) || m.sensitive ? m : { ...m, sensitive: true })) } };
+  }
+  if (!next.messages.some((m) => m.sensitive)) return step;
+  return { ...step, state: { ...next, messages: next.messages.filter((m) => !m.sensitive) } };
+}
+
+function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
   const ctx = state.ctx;
   switch (event.type) {
     case 'open':
@@ -901,6 +979,8 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
 
     case 'context': {
       const next = { ...state, ctx: mergeContext(ctx, event.patch) };
+      // another user, or DV access gone, while a screening request is being answered: it ends, and its answers go
+      if (referralOpen(state.phase) && (next.ctx.dvAccess !== true || next.ctx.userId !== ctx.userId)) return { state: idleReply(next, t('chat.cancelled')), effects: [] };
       // going offline while a change is pending: drop back to idle with one explanatory line
       if (event.patch.online === false && (state.phase.kind === 'confirming' || state.phase.kind === 'fillingSlot' || state.phase.kind === 'loadingCounts' || state.phase.kind === 'loadingSurge') && INTENTS[state.phase.intent].confirm) {
         return { state: idleReply(next, t('chat.offline.noChanges'), { role: 'alert' }), effects: [] };
@@ -924,7 +1004,14 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       switch (chip.kind) {
         case 'cancel': return { state: idleReply(state, t('chat.cancelled')), effects: [] };
         case 'openForm': return { state: idleReply(state, t('chat.openingForm')), effects: [{ type: 'openForm', url: chip.url }] };
-        case 'note': return state.phase.kind === 'confirming' && state.phase.intent === 'place_hold' ? askNote(state, state.phase.slots) : { state, effects: [] };
+        case 'note': return state.phase.kind === 'confirming' && (state.phase.intent === 'place_hold' || state.phase.intent === 'request_referral') ? askNote(state, state.phase.intent, state.phase.slots) : { state, effects: [] };
+        // a screening request: which shelter, then the form or the questions here. Offered only for a shelter the
+        // server marked as a DV shelter on the list now shown, to a user with DV access.
+        case 'screening':
+          if (!ctx.dvAccess || knownDv(ctx, chip.shelterId) !== true) return { state: idleReply(state, t('chat.notPermitted'), { role: 'alert' }), effects: [] };
+          return { state: idleReply({ ...state, missStreak: 0 }, t('chat.dv.referralRequired', { shelter: chip.shelterName }), { results: { referralShelterId: chip.shelterId } }), effects: [] };
+        case 'referralHere':
+          return advance({ ...state, missStreak: 0 }, 'request_referral', { shelterId: chip.shelterId, shelterName: chip.shelterName, population: chip.population });
         case 'searchFirst': return advance({ ...state, missStreak: 0 }, 'search_beds', {});
         case 'search': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
         case 'searchAnyway': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
@@ -948,6 +1035,10 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
           void _report; void _population;
           return advance({ ...state, missStreak: 0 }, 'update_counts', { ...rest, counts: chip.counts });
         }
+        case 'arrive':
+          // offered only on the holds list of one's own shelter; checked here too, so a made-up button gets no card
+          if (!ctx.roles.includes('COORDINATOR') || !ctx.myShelters.some((s) => s.id === chip.hold.shelterId)) return { state: idleReply(state, t('chat.notPermitted'), { role: 'alert' }), effects: [] };
+          return advance({ ...state, missStreak: 0 }, 'confirm_hold', { reservationId: chip.hold.id, shelterId: chip.hold.shelterId, shelterName: chip.hold.shelterName, population: chip.hold.populationType, staff: true });
         case 'release': {
           const held = ctx.myHolds.some((h) => h.id === chip.reservationId);
           return held ? advance({ ...state, missStreak: 0 }, 'release_hold', { reservationId: chip.reservationId }) : advance({ ...state, missStreak: 0 }, 'my_holds', {});
@@ -981,7 +1072,9 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
             }
             case 'reservation': slots.reservationId = chip.value; delete slots.reservation; break;
             case 'period': slots.period = resolvePeriod(chip.value as never); break;
-            case 'counts': case 'note': break;
+            case 'counts': case 'note': case 'callback': break;
+            case 'household': { const n = Number(chip.value); if (Number.isInteger(n) && n >= 1 && n <= 20) slots.household = n; break; }
+            case 'urgency': if ((URGENCIES as readonly string[]).includes(chip.value)) slots.urgency = chip.value; break;
             case 'reason':
               if (chip.value === 'other') slots.reasonTyped = true;
               else if ((REASON_KEYS as readonly string[]).includes(chip.value)) { slots.reason = REASON_TEXT[ctx.locale][chip.value as (typeof REASON_KEYS)[number]]; delete slots.reasonTyped; }
@@ -1036,10 +1129,24 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         return advance(s, 'surge_start', { ...rest, reason });
       }
       // the note of a new hold, word for word: like a surge reason, only the danger check reads it
-      if (s.phase.kind === 'fillingSlot' && s.phase.intent === 'place_hold' && s.phase.slot === 'note') {
+      if (s.phase.kind === 'fillingSlot' && (s.phase.intent === 'place_hold' || s.phase.intent === 'request_referral') && s.phase.slot === 'note') {
         const note = raw.replace(/\s+/g, ' ').trim();
         if (note.length > NOTE_MAX) return { state: push(s, { from: 'bot', text: t('chat.note.length', { max: NOTE_MAX }), chips: [cancelChip] }), effects: [] };
-        return advance(s, 'place_hold', { ...s.phase.slots, note });
+        return advance(s, s.phase.intent, { ...s.phase.slots, note });
+      }
+      // "urgent" or "emergency" alone, at "How urgent is it?", is the answer; in a longer sentence it is read as always
+      if (s.phase.kind === 'fillingSlot' && s.phase.intent === 'request_referral' && s.phase.slot === 'urgency') {
+        const u = urgencyWord(raw);
+        if (u) return advance(s, 'request_referral', { ...s.phase.slots, urgency: u });
+      }
+      // the number the shelter calls back, as typed: checked only as a phone number, and read by nothing else
+      if (s.phase.kind === 'fillingSlot' && s.phase.intent === 'request_referral' && s.phase.slot === 'callback') {
+        const number = raw.replace(/\s+/g, ' ').trim();
+        const digits = number.replace(/\D/g, '').length;
+        if (number.length > CALLBACK_MAX || digits < 7 || digits > 15 || !/^[\d\s()+.\-x#]+$/i.test(number)) {
+          return { state: push(s, { from: 'bot', text: t('chat.referral.callbackInvalid'), chips: [cancelChip] }), effects: [] };
+        }
+        return advance(s, 'request_referral', { ...s.phase.slots, callback: number });
       }
       if (isLocationQuestion(raw)) return locationReply(s);
       const template = candidates.find((c) => c.intent === 'search_beds')?.slots;
@@ -1307,8 +1414,10 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         return { state: idleReply(state, t('chat.counts.refusedNow', { population: unit, total: now.bedsTotal, occupied: now.bedsOccupied, held: now.bedsOnHold, overflow: now.overflowBeds }), { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] };
       }
       if (event.status === 422 && intent === 'update_counts') return { state: idleReply(state, t('chat.counts.refused'), { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] };
+      // refused: a request is already waiting there, or the shelter stopped taking new guests
+      if (event.status === 409 && intent === 'request_referral') return { state: idleReply(state, t('chat.referral.refused'), { role: 'alert', chips: intentChips(ctx) }), effects: [] };
       // the hold ended or was already confirmed since it was listed
-      if (event.status === 409 && intent === 'confirm_hold') return { state: idleReply(state, t('chat.confirmHold.ended'), { role: 'alert', openInForm: url }), effects: [] };
+      if (event.status === 409 && intent === 'confirm_hold') return { state: idleReply(state, t(slots.staff ? 'chat.confirmHold.endedStaff' : 'chat.confirmHold.ended'), { role: 'alert', openInForm: url }), effects: [] };
       // 409 on a hold: no bed for this group (full, or a group the shelter does not take), or the shelter is closed.
       // Retrying repeats the refusal, so offer shelters that had beds in the last search.
       if (event.status === 409 && intent === 'place_hold') {
