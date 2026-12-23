@@ -134,7 +134,9 @@ test.describe('chat usability', () => {
     await openChat(page, '/outreach');
     await say(page, 'find beds');
     const cards = page.getByTestId('chat-result-bed');
-    await expect(cards.first()).toContainText(/Stale.*Updated 408 hours ago/);
+    // ages over 48 hours are given in days, and an old count carries the advice in words (shelter-facts-in-answers D2, D5)
+    await expect(cards.first()).toContainText(/Stale.*Updated 17 days ago/);
+    await expect(cards.first().getByTestId('chat-old-count-advice')).toHaveText('This count is 17 days old. Check with the shelter before sending anyone.');
     await expect(cards).toHaveCount(8);
     await expect(page.getByTestId('chat-results-shown')).toHaveText('Showing 8 of 13');
     await page.getByTestId('chat-results-show-all').click();

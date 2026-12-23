@@ -11,7 +11,7 @@ import type { Lang } from './parser/intents';
 import { POPULATION_LABEL_KEYS } from './lexicon/lexicon';
 import { initialState, reduce } from './dialogue/reducer';
 import type { Context, DialogueState, Effect, Event } from './dialogue/types';
-import { fetchActiveSurge, fetchMyHolds, fetchMyShelters, fetchSnapshots, runAction } from './actions/actions';
+import { fetchActiveSurge, fetchSurgeNow, fetchMyHolds, fetchMyShelters, fetchSnapshots, runAction } from './actions/actions';
 import { reportTurn, toTurnReport } from './telemetry';
 
 /**
@@ -69,6 +69,11 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
         setBusy(true);
         void fetchActiveSurge()
           .then((active): Event => ({ type: 'surge', active }), (): Event => ({ type: 'surge', active: null, failed: true }))
+          .then((ev) => { setBusy(false); dispatchRef.current(ev); });
+      } else if (ef.type === 'checkSurge') {
+        setBusy(true);
+        void fetchSurgeNow()
+          .then((surge): Event => ({ type: 'surgeNow', surge }), (): Event => ({ type: 'surgeNow', surge: null, failed: true }))
           .then((ev) => { setBusy(false); dispatchRef.current(ev); });
       } else if (ef.type === 'execute') {
         setBusy(true);
