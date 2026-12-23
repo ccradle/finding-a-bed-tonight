@@ -12,6 +12,15 @@ export function knownDv(ctx: Context, shelterId?: string): boolean | undefined {
   return flags.includes(false) ? false : undefined;
 }
 
+/**
+ * The groups with an open bed at a shelter, for the screening button; undefined when no list has the shelter.
+ * Looked up when the button is drawn: a reply never carries the groups, which would say what kind of shelter it is.
+ */
+export function openGroupsAt(ctx: Context, shelterId: string): string[] | undefined {
+  const open = ctx.lastResults.find((o) => o.id === shelterId)?.open;
+  return open && Object.keys(open).filter((g) => open[g] > 0);
+}
+
 export function rememberDv(flags: Record<string, boolean> | undefined, shelters: readonly ShelterOption[]): Record<string, boolean> {
   const out = { ...flags };
   for (const s of shelters) if (typeof s.dvShelter === 'boolean') out[s.id] = out[s.id] === true || s.dvShelter;

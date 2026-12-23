@@ -12,11 +12,12 @@ export function isOldCount(ageSeconds: number | null | undefined): boolean {
   return ageSeconds == null || ageSeconds >= OLD_COUNT_SECONDS;
 }
 
-/** The advice sentence for one old count. Ages over 48 hours are given in days. */
-export function oldCountAdvice(ageSeconds: number | null | undefined): { id: string; values?: Record<string, number> } {
-  if (ageSeconds == null) return { id: 'data.age.advice.unknown' };
-  if (ageSeconds > DAYS_AFTER_SECONDS) return { id: 'data.age.advice.days', values: { days: Math.floor(ageSeconds / 86400) } };
-  return { id: 'data.age.advice.hours', values: { hours: Math.floor(ageSeconds / 3600) } };
+/** The advice sentence for one old count. Ages over 48 hours are given in days. `screening`: see OldCountAdvice. */
+export function oldCountAdvice(ageSeconds: number | null | undefined, screening = false): { id: string; values?: Record<string, number> } {
+  const base = screening ? 'data.age.advice.screening' : 'data.age.advice';
+  if (ageSeconds == null) return { id: `${base}.unknown` };
+  if (ageSeconds > DAYS_AFTER_SECONDS) return { id: `${base}.days`, values: { days: Math.floor(ageSeconds / 86400) } };
+  return { id: `${base}.hours`, values: { hours: Math.floor(ageSeconds / 3600) } };
 }
 
 /** The "Updated ... ago" label. Ages over 48 hours are given in days. */

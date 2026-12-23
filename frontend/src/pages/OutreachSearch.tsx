@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { FormattedMessage, useIntl, type IntlShape } from 'react-intl';
 import { api, ApiError } from '../services/api';
 import { enqueueAction, type ReplayResult } from '../services/offlineQueue';
@@ -286,6 +286,18 @@ export function OutreachSearch() {
   const [showReferrals, setShowReferrals] = useState(false);
   const [offlineReferralShelterId, setOfflineReferralShelterId] = useState<string | null>(null);
   const [referralError, setReferralError] = useState<string | null>(null);
+
+  // "Request screening" in chat: open the request form for that shelter. The shelter travels in the router
+  // state, which is cleared at once, so a reload or Back does not open the form again.
+  const navigate = useNavigate();
+  const asked = (location.state as { requestScreening?: { shelterId: string; populationType: string } } | null)?.requestScreening;
+  useEffect(() => {
+    if (!asked) return;
+    navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
+    if (!isOnline) { setOfflineReferralShelterId(asked.shelterId); return; }
+    setReferralError(null);
+    setReferralModal({ shelterId: asked.shelterId, popType: asked.populationType });
+  }, [asked, isOnline, navigate, location.pathname, location.search, location.hash]);
 
   const fetchBeds = useCallback(async () => {
     setLoading(true);
@@ -1084,7 +1096,7 @@ export function OutreachSearch() {
               )}
             </div>
             <div style={{ fontSize: text.base, color: r.dvShelter ? color.dvText : color.textTertiary, fontStyle: r.dvShelter ? 'italic' : 'normal', marginBottom: 6 }}>
-              {r.dvShelter ? intl.formatMessage({ id: 'search.dvAddressHidden' }) : r.address}
+              {r.dvShelter === false ? r.address : intl.formatMessage({ id: 'search.dvAddressHidden' })}
             </div>
             {/* Slice 4 §8.1 + §9.2 — shelter-type badge + county on the
                 summary card. shelterType is always rendered when present
@@ -1150,15 +1162,15 @@ export function OutreachSearch() {
                 <DataAge dataAgeSeconds={r.dataAgeSeconds} />
               </div>
             </div>
-            {!r.dvShelter && (r.constraints?.curfewTime || r.constraints?.maxStayDays) && (
+            {r.dvShelter === false && Boolean(r.constraints?.curfewTime || r.constraints?.maxStayDays) && (
               <div data-testid={`result-facts-${r.shelterId}`} style={{ marginTop: 6, fontSize: text.sm, color: color.textSecondary }}>
-                {r.constraints.curfewTime && (<><FormattedMessage id="search.curfew" />: {r.constraints.curfewTime}</>)}
-                {r.constraints.curfewTime && r.constraints.maxStayDays ? ' · ' : null}
-                {r.constraints.maxStayDays && (<><FormattedMessage id="search.maxStay" />: {r.constraints.maxStayDays} <FormattedMessage id="search.days" /></>)}
+                {r.constraints?.curfewTime && (<><FormattedMessage id="search.curfew" />: {r.constraints.curfewTime}</>)}
+                {r.constraints?.curfewTime && r.constraints.maxStayDays ? ' · ' : null}
+                {Boolean(r.constraints?.maxStayDays) && (<><FormattedMessage id="search.maxStay" />: {r.constraints?.maxStayDays} <FormattedMessage id="search.days" /></>)}
               </div>
             )}
-            {!allCountsOld && isOldCount(r.dataAgeSeconds) && (
-              <OldCountAdvice ageSeconds={r.dataAgeSeconds} data-testid={`old-count-advice-${r.shelterId}`} />
+            {(!allCountsOld || r.dvShelter) && isOldCount(r.dataAgeSeconds) && (
+              <OldCountAdvice ageSeconds={r.dataAgeSeconds} screening={r.dvShelter} data-testid={`old-count-advice-${r.shelterId}`} />
             )}
             {/* Per-population availability pills with hold buttons */}
             {r.availability.length > 0 && (
@@ -1173,7 +1185,7 @@ export function OutreachSearch() {
                       color: effectiveAvail > 0 ? color.success : color.error,
                     }}>
                       {getPopulationTypeLabel(a.populationType, intl)}: {effectiveAvail}
-                      {seesHeldBeds && !r.dvShelter && a.bedsOnHold > 0 && (
+                      {seesHeldBeds && r.dvShelter === false && a.bedsOnHold > 0 && (
                         <span data-testid={`held-count-${r.shelterId}-${a.populationType}`} style={{ color: color.textSecondary }}>
                           <FormattedMessage id="search.heldCount" values={{ count: a.bedsOnHold }} />
                         </span>

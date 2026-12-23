@@ -4,11 +4,11 @@
  * Spanish. Nothing here reads shelter data: the reader says which rule was asked about and how the
  * shelter was referred to, and the reducer looks only at the newest results of the conversation.
  */
-import { prepare } from './words';
+import { prepare, SERVICE_ANIMALS } from './words';
 import { ORDINALS, tableRecognizer } from '../parser/recognizers';
 
-export type Rule = 'pets' | 'wheelchair' | 'id' | 'sobriety' | 'referral' | 'curfew' | 'maxStay' | 'intake' | 'papers';
-export const RULES: readonly Rule[] = ['pets', 'wheelchair', 'id', 'sobriety', 'referral', 'curfew', 'maxStay', 'intake', 'papers'];
+export type Rule = 'pets' | 'serviceAnimal' | 'wheelchair' | 'id' | 'sobriety' | 'referral' | 'curfew' | 'maxStay' | 'intake' | 'papers';
+export const RULES: readonly Rule[] = ['pets', 'serviceAnimal', 'wheelchair', 'id', 'sobriety', 'referral', 'curfew', 'maxStay', 'intake', 'papers'];
 
 /** `name` is what the user typed where a shelter's name would be; it is compared with the newest results only. */
 export interface RulesQuestion { rule: Rule; position?: number; name?: string }
@@ -27,8 +27,10 @@ const SEARCH = new RegExp([
   '^(?:i need|we need|need|i want|necesito|necesitamos|quiero) (?:an? |un |una )?(?:shelter|place|spot|room|refugio|albergue|lugar)\\b',
 ].join('|'));
 
-// A service animal is not a pet: those words are left to the rest of chat.
-const SERVICE_ANIMAL = /\b(?:service (?:animal|dog)s?|emotional support|support animal|animal(?:es)? de (?:servicio|apoyo)|perro de (?:servicio|apoyo|asistencia))\b/;
+// A service or support animal is never answered with the pets rule. Asked whether one may come, chat says
+// that no such rule is listed; in any other sentence the words are left to the rest of chat.
+const SERVICE_ANIMAL = new RegExp(`\\b(?:${SERVICE_ANIMALS.join('|')}|(?:therapy|emotional support|support|guide|assistance) (?:animal|animals|dog|dogs)|(?:animal|animales|perro|perros) de (?:apoyo|terapia)(?: emocional)?)\\b`);
+const MAY_COME = /\b(?:allow\w*|accept\w*|takes?|permit\w*|let|lets|bring|welcome|ok|okay|can|could|may|aceptan?|admiten?|puedo|puede|pueden|podemos|llevar|traer|entrar|entra)\b/;
 
 const ASKS = /\b(?:do|does|did|can|could|is|are|will|would|may|should|must|what|whats|when|how|allowed?|accept\w*|takes?|permit\w*|required?|requires|needs?|permiten?|aceptan?|admiten?|puedo|puede|pueden|podemos|hay|habra|tienen?|tengo|cual|cuando|cuanto|cuantos|cuantas|que|es|son|se espera|necesito|necesita|piden|pide|requieren?|exigen?|debo|debe)\b/;
 const TIME_ASKED = '(?:what time|at what time|when|what hours|what are the hours|hours|a que hora|cuando|horario|que horas?|hora)';
@@ -57,7 +59,7 @@ const POSITION = new RegExp(`(?:^| )(?:(?:number|num|numero|nro|#) ?(${NUM})|(${
 
 // Words that refer to no shelter in particular. A shelter reference made only of these is not a name.
 const GENERIC = new Set(('what when how which who why que cual cuales cuando cuanto cuanta cuantos cuantas como donde quien por para de del al y o and or to for with con sin no not just only also ' +
-  'a an the this that these those it its they them their there here you your we our us i my me he she his her him one ones any all each every some ' +
+  'a an the of this that these those it its they them their there here you your we our us i my me he she his her him one ones any all each every some ' +
   'shelter shelters place places program programs overnight guest guests client clients person people someone anyone anybody everybody everyone family families kid kids child children woman women man men ' +
   'pet pets dog dogs cat cats animal animals night nights day days tonight today now morning evening time times door doors ' +
   'el la los las un una unos unas este esta ese esa estos estas esos esas aqui alli alla ahi ustedes usted ellos ellas nosotros yo mi mis su sus nos se lo le les ' +
@@ -70,6 +72,18 @@ const SUBJECT = new RegExp(`^(?:does|do|will|can|could|is|are|did|would) (.+?) $
 const SUBJECT_ES = new RegExp(`^(?:y |and )?(.+?) ${VERB_ES}\\b`);
 const PLACE = /\b(?:at|en) (.+)$/;
 
+// Words beside an ordinal that do not make it part of a name: "the first on the list", "does the second still allow".
+const NOT_NAME = new Set('on in at of off if about still also really even usually currently actually list listed result results hit choice entry above below en sobre lista resultado resultados todavia tambien'.split(' '));
+const VERBS = new RegExp(`^(?:${VERB}|${VERB_ES})$`);
+
+/** Whether the ordinal at `index` belongs to a name ("First Step", "Casa Primera") and is not a position. */
+function ordinalInName(text: string, index: number, word: string, rule: RegExp): boolean {
+  const named = (w: string | undefined) => Boolean(w) && !GENERIC.has(w!) && !NOT_NAME.has(w!) && !VERBS.test(w!) && !ASKS.test(w!) && !ORD.has(w!) && !/^\d+$/.test(w!) && !new RegExp(rule.source).test(w!);
+  const before = text.slice(0, index).trim().split(' ').pop();
+  const after = text.slice(index).trim().slice(word.length).trim().split(' ')[0];
+  return named(after) || named(before);
+}
+
 /**
  * What stands where a shelter's name would: the subject of the question, or what follows "at" / "en".
  * The words that name the rule are taken out first ("accesible en silla de ruedas", "qué documentos piden").
@@ -79,24 +93,52 @@ function nameIn(text: string, rule: RegExp): string | undefined {
   const parts = [text.match(SUBJECT)?.[1], without(text).match(PLACE)?.[1], text.match(SUBJECT_ES)?.[1]];
   for (const part of parts) {
     if (!part) continue;
-    const words = without(part).split(' ').filter((w) => w && !GENERIC.has(w) && !ORD.has(w) && !/^\d+$/.test(w));
+    const words = without(part).split(' ').filter((w) => w && !GENERIC.has(w) && !/^\d+$/.test(w));
     if (words.length > 0 && words.some((w) => w.length >= 3)) return words.join(' ');
   }
   return undefined;
+}
+
+/**
+ * Whether two shelter names are the same, by whole words: "Hope" is not "New Hopewell". A typed part of a
+ * listed name is enough. A one-word listed name inside a longer typed one is not, unless the rest says nothing.
+ */
+export function sameShelter(name: string, want: string): boolean {
+  const core = (s: string) => { const w = plain(s).split(' '); const c = w.filter((x) => !GENERIC.has(x)); return (c.length > 0 ? c : w).join(' '); };
+  const within = (part: string, whole: string) => ` ${whole} `.includes(` ${part} `);
+  if (plain(name) === plain(want)) return true;
+  const n = core(name);
+  const w = core(want);
+  return n === w || (w.length >= 4 && within(w, n)) || (n.length >= 4 && n.includes(' ') && within(n, w));
+}
+
+/** Listed names that hold an ordinal and stand whole in the sentence: "First Place" is a name before it is a position. */
+export function namedWithOrdinal<T extends { name: string }>(raw: string, list: readonly T[]): T[] {
+  const said = ` ${plain(raw)} `;
+  const hits = list.filter((o) => { const n = plain(o.name); return n.includes(' ') && n.split(' ').some((w) => ORD.has(w)) && said.includes(` ${n} `); });
+  const longest = Math.max(0, ...hits.map((o) => plain(o.name).length));
+  return hits.filter((o) => plain(o.name).length === longest);
 }
 
 /** The rule a sentence asks about and how it refers to a shelter, or null when it is not a rules question. */
 export function readRulesQuestion(raw: string): RulesQuestion | null {
   const text = plain(raw);
   if (!text || text.split(' ').length < 2) return null;
-  if (SEARCH.test(text) || SERVICE_ANIMAL.test(text)) return null;
+  if (SEARCH.test(text)) return null;
   if (!ASKS.test(text) && !/[?¿]/.test(raw)) return null;
-  const hit = PATTERNS.find(([, rx]) => rx.test(text));
+  let hit = PATTERNS.find(([, rx]) => rx.test(text));
+  if (SERVICE_ANIMAL.test(text) && (!hit || hit[0] === 'pets')) {
+    if (!MAY_COME.test(text)) return null;
+    hit = ['serviceAnimal', SERVICE_ANIMAL];
+  }
   if (!hit) return null;
   const pos = text.match(POSITION);
   if (pos) {
     const word = pos[1] ?? pos[2];
     const n = ORD.get(word) ?? tableRecognizer.number(word);
+    const partOfName = pos[2] !== undefined && pos[0].trim() === word && ordinalInName(text, pos.index!, word, hit[1]);
+    const spelled = partOfName ? nameIn(text, hit[1]) : undefined;
+    if (spelled) return { rule: hit[0], name: spelled };
     if (n !== null && n !== undefined && n >= 1) return { rule: hit[0], position: n };
   }
   const name = nameIn(text, hit[1]);

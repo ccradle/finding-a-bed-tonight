@@ -8,6 +8,7 @@ import { isStateChanging } from './chipHelpers';
 import { RecapCardView } from './RecapCard';
 import { ResultCards } from './ResultCards';
 import { listOf } from '../dialogue/lists';
+import { openGroupsAt } from '../dialogue/context';
 import { useSpeechRecognition } from '../voice/useSpeechRecognition';
 import type { BedSearchResult } from '../actions/actions';
 import { color } from '../../theme/colors';
@@ -48,7 +49,7 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   const dvOnScreen = state.messages.some((m) => {
     if (m.from !== 'bot') return false;
     const key = typeof m.text === 'string' ? '' : m.text.key;
-    if (key === 'chat.dv.referralRequired' || key === 'chat.result.referrals') return true;
+    if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv' || key === 'chat.result.referrals') return true;
     // a card shown again by a follow-up counts as much as the list it came from
     return listOf(m) === 'search' && (m.results as BedSearchResult[]).some((r) => r.dvShelter);
   });
@@ -222,7 +223,8 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
                 <ResultCards
                   message={m}
                   onChip={pickChip}
-                  onNavigate={(url) => { onClose(); navigate(url); }}
+                  openGroupsAt={(id) => openGroupsAt(state.ctx, id)}
+                  onNavigate={(url, state) => { onClose(); navigate(url, state ? { state } : undefined); }}
                 />
               ) : null}
             </Bubble>

@@ -49,7 +49,7 @@ describe('readRulesQuestion: not a rules question', () => {
   it.each([
     'which of these take pets', 'any place that takes dogs', 'beds for a man with a dog', 'find a shelter that allows pets',
     'I need a shelter that takes pets', '¿cuáles aceptan mascotas?', 'busco un refugio que acepte perros', 'camas para una mujer con un perro',
-    'pets', 'curfew', "I'd like a bed for a man", 'do they take service dogs', 'hold a bed', 'thanks', 'the second one',
+    'pets', 'curfew', "I'd like a bed for a man", 'I have a service dog', 'hold a bed', 'thanks', 'the second one',
   ])('%s', (text) => { expect(readRulesQuestion(text)).toBeNull(); });
 });
 

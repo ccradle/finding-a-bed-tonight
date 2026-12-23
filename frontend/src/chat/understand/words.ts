@@ -55,3 +55,9 @@ export function slipsOf(token: string, known: ReadonlySet<string>): string[] {
 export function corrected(text: string, known: ReadonlySet<string>): string {
   return text.split(' ').map((tok) => { const c = slipsOf(tok, known); return c.length > 0 ? c[0] : tok; }).join(' ');
 }
+
+/**
+ * A service animal is not a pet. One list for the search reader (never searched on) and the rules
+ * reader (never answered with the pets rule), so the two cannot drift apart.
+ */
+export const SERVICE_ANIMALS = ['service (?:animal|animals|dog|dogs)', '(?:guide|guiding|seeing eye|assistance) (?:dog|dogs)', '(?:animal|animales|perro|perros) de (?:servicio|asistencia)', '(?:perro|perros) (?:guia|guias|lazarillo|lazarillos)'];
