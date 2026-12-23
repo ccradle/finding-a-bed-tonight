@@ -42,7 +42,7 @@ describe('chat task coverage', () => {
  */
 describe.runIf(Boolean(process.env.HELD_BACK_REPORT))('chat task coverage: held-back set', () => {
   it('reports the share answered, whatever it is', async () => {
-    const held = parseTasks((await import('./heldBackTasks.csv?raw')).default);
+    const held = parseTasks(process.env.HELD_BACK_SET === '2' ? (await import('./heldBackTasks2.csv?raw')).default : (await import('./heldBackTasks.csv?raw')).default);
     const results = held.map((t) => ({ ...t, ...answered(t) }));
     const share = (rows: typeof results) => (rows.length ? Math.round((100 * rows.filter((r) => r.ok).length) / rows.length) : 0);
     const by = (k: 'lang' | 'role', v: string) => share(results.filter((r) => r[k] === v));
