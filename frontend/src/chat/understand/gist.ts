@@ -42,7 +42,7 @@ const EVERYTHING = words('nothing|nothings|everything|all|it|nada|todo|todos');
 
 const TAKE_IN = words('tak(?:e|es|ing)|accept\\w*|admit\\w*|receiv\\w*|intakes?|let(?:ting)? (?:any\\w*|people|in)|new (?:guests?|people|clients?|arrivals?|folks|ones)|any ?(?:body|one|more)(?: (?:else|new|more|people))?|more (?:people|guests?|folks|clients?)|walk ?ins?|admissions?|guests|' +
   'recib\\w*|acept\\w*|admit\\w*|huesped\\w*|gente|mas (?:personas|gente|clientes)|a nadie|nadie mas|ingresos|entradas|nuev[oa]s');
-const NO_MORE = words('cant|cannot|can not|not|no|no more|stop|stopping|pause\\w*|pausing|halt|dont|done|unable|quit|hold off|shut|clos(?:e|ed|ing)|full up|ya no|no podemos|dej(?:ar|a|en|amos|emos)|par(?:ar|a|en|emos)|paus\\w*|suspend\\w*|cerr\\w*|cierr\\w*|detener');
+const NO_MORE = words('cant|cannot|can not|not|no|no more|stop|stopping|pause\\w*|pausing|halt|dont|done|unable|quit|hold off|shut|clos(?:e|ed|ing)|full up|ya no|no podemos|dej(?:ar|a|en|amos|emos)|par(?:ar|en|emos)|para de|paus\\w*|suspend\\w*|cerr\\w*|cierr\\w*|detener');
 const AGAIN = words('again|back (?:up|open|on|to|in)|reopen\\w*|re open\\w*|resum\\w*|restart\\w*|start taking|can take|ready (?:to|for)|open (?:us |it |the \\w+ )?(?:back |up)|now (?:open|taking|accepting)|otra vez|de nuevo|de vuelta|nuevamente|ya podemos|ya (?:estamos )?(?:recibiendo|aceptando|abiertos?)|ya abrimos|volv\\w*|reabr\\w*|reanud\\w*');
 const OPENING = words('open\\w*|reopen\\w*|abr\\w*|abiert[oa]s?|reabr\\w*|intakes?');
 
@@ -88,10 +88,14 @@ const SURGE_PLAIN = words('we|they|you|it|its|the|a|an|there|if|know|for|been|in
  */
 const ARRIVAL_PLAIN = words('he|she|they|hes|shes|theyre|my|our|the|client|clients|guest|guy|lady|family|mom|person|and|just|now|all|ok|okay|yes|so|has|have|is|are|at|to|in|a|the shelter|shelter|albergue|safe|safely|already|finally|him|her|them|i|off|there|mi|el|la|lo|los|las|cliente|clienta|clientes|senora?|familia|persona|muchach[oa]|ya|si|al|en|refugio|bien|por fin|que');
 /** Asked or planned, so not something to do now. */
-const NOT_NOW = words('when|should|tomorrow|next week|later|may have to|might|if|whether|why|cuando|deberiamos|(?<!la )manana|quizas?|tal vez|por que');
+const NOT_NOW = words('when|should|tomorrow|next week|later|may have to|might|if|whether|why|cuando|deberiamos|manana|quizas?|tal vez|por que');
 /** Somebody else's need, so a search. "I need to add a user" is a task. */
 const NEEDS = words('needs|wants|(?:they|who|people) (?:need|want)|looking|necesitan?|buscan?|quieren?');
 const TAKE_VERB = words('tak(?:e|es|ing)|accept\\w*|admit\\w*|receiv\\w*|intakes?|let(?:ting)?|walk ?ins?|admissions?|recib\\w*|acept\\w*|admit\\w*|ingresos|entradas|no more|any ?more|nadie mas|clos(?:e|ed|ing) (?:the |our )?doors?|cerr\\w* (?:las? )?puertas?');
+/** Whom a shelter takes or turns away: people in general. Without one of these it is about a thing or one person. */
+const PEOPLE = words('any ?(?:body|one)|people|guests?|folks|clients|new (?:ones|arrivals|intakes)|intakes?|admissions?|walk ?ins?|nadie|gente|huespedes|personas|ingresos|(?:no|any) ?more(?: (?:tonight|today|for now|right now))?$');
+/** One person, a place inside the shelter or a time: "we cant take him back", "no more guests in the kitchen". */
+const ONE_PERSON = words('him|her|he|she|hes|shes|his|named|(?:this|that) (?:guy|man|woman|lady|client|person|guest)|a (?:este|esta|ese|esa|el|ella)|al senor|senora?|in the|en (?:la|el) (?:cocina|sala|comedor|patio)|(?:one|two|three|\\d+) more|at \\d+|a las \\d+');
 const BROKEN = words('heat|heater|water|power|broken|calefaccion|agua|luz|roof|wifi');
 
 /** Words that name one of a shelter's rules or a need. A sentence with one is a rules question or a search. */
@@ -187,9 +191,9 @@ export function readGist(raw: string, roles: GistRoles): Gist | null {
     if (has(HOLD) && (has(OURS) || has(ASKING)) && not(PLACE_ONE, LOOKING, MORE_TIME, HERE)) return { kind: 'hold', question: 'shelter' };
     if (!has(HOLD) && !has(RULE_WORD) && !has(LOOKING) && !has(GROUP)) {
       if (has(UPDATED, WHEN_LAST) && (has(NUMBERS) || has(A_BED)) && !/\d|\bphone|telefono/.test(text) && not(UNCHANGED)) return { kind: 'counts' };
-      if (has(UNCHANGED) && (has(NUMBERS) || has(A_BED) || has(EVERYTHING) || /\b(?:no changes?|same as (?:before|last)|sin cambios?)\b/.test(text)) && not(BROKEN, NOT_NOW) && !counted) return { kind: 'stillRight' };
-      if (has(AGAIN) && (has(TAKE_IN) || has(OPENING)) && not(NO_MORE, NOT_NOW) && !/^(?:can|do|are) (?:we|you)\b/.test(text) && !counted) return { kind: 'intake', accepting: true };
-      if (has(NO_MORE, TAKE_IN, TAKE_VERB) && not(AGAIN, NOT_NOW) && !counted && !/^(?:why|does|do they|por que)\b/.test(text)) return { kind: 'intake', accepting: false };
+      if (has(UNCHANGED) && (has(NUMBERS) || has(A_BED) || has(EVERYTHING) || /\b(?:no changes?|same as (?:before|last)|sin cambios?)\b/.test(text)) && not(BROKEN, NOT_NOW, ONE_PERSON) && !counted) return { kind: 'stillRight' };
+      if (has(AGAIN) && (has(PEOPLE) || (has(OPENING) && !/\bdoors?\b|\bpuertas?\b/.test(text))) && not(NO_MORE, NOT_NOW, ONE_PERSON) && !/^(?:can|do|are) (?:we|you)\b/.test(text) && !counted) return { kind: 'intake', accepting: true };
+      if (has(NO_MORE, TAKE_IN, TAKE_VERB, PEOPLE) && not(AGAIN, NOT_NOW, ONE_PERSON) && !counted && !/^(?:why|does|do they|por que)\b/.test(text)) return { kind: 'intake', accepting: false };
       if (has(NUMBERS) && (has(OURS) || has(MINE) || has(ASKING)) && !/\d|\b(?:phone|telefono|numbers? (?:for|of|to)|numeros? (?:de|del|para) (?!mi|nuestr|camas|el (?:refugio|albergue)))\b/.test(text)) return { kind: 'counts' };
       if (has(FULLNESS, OURS) && has(ASKING) && (has(A_BED) || /\bhow\b|\bque tan\b/.test(text)) && !counted) return { kind: 'counts' };
     }

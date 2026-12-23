@@ -12,6 +12,11 @@ describe('the ideas in an everyday sentence', () => {
     [C, 'cant take anybody else tonight', { kind: 'intake', accepting: false }],
     [C, 'ya podemos recibir gente otra vez', { kind: 'intake', accepting: true }],
     [C, 'ya se arregló la calefacción, ya podemos recibir gente otra vez', { kind: 'intake', accepting: true }],
+    [C, 'we gotta close the door to new people for tonight, plumbing broke', { kind: 'intake', accepting: false }],
+    [C, 'Tenemos varios enfermos aquí, no me manden a nadie nuevo por ahora', null as unknown as object],
+    [C, 'no more intakes tonight', { kind: 'intake', accepting: false }],
+    [C, 'we are open again', { kind: 'intake', accepting: true }],
+    [C, 'Reabrir el albergue para nuevos huespedes', { kind: 'intake', accepting: true }],
     [A, 'any holds stuck from last night', { kind: 'stuckHolds' }],
   ])('%o reads "%s"', (roles, text, want) => expect(readGist(text, roles)).toEqual(want));
 
@@ -28,6 +33,10 @@ describe('the ideas in an everyday sentence', () => {
     ['coordinator', C, 'should we stop taking people'], ['coordinator', C, 'can we take people again tomorrow'], ['coordinator', C, 'we may have to close tomorrow'],
     ['coordinator', C, 'nothing changed with the broken heater'], ['coordinator', C, 'todo sigue igual de mal con la calefaccion'], ['coordinator', C, 'what is the number for oak commons'],
     ['coordinator', C, 'update the shelter phone number'], ['coordinator', C, 'someone is here with a dv referral'], ['coordinator', C, 'we do not take pets'], ['coordinator', C, 'two people arrived'],
+    ['coordinator', C, 'we cant take him back'], ['coordinator', C, 'we cant accept her, she was violent'], ['coordinator', C, 'dont take anybody named john'],
+    ['coordinator', C, 'no more guests in the kitchen'], ['coordinator', C, 'we are done taking donations'], ['coordinator', C, 'not taking any more blankets'],
+    ['coordinator', C, 'he is back again, open the door'], ['coordinator', C, 'can take one more'], ['coordinator', C, 'ready to open the doors again at 7'],
+    ['coordinator', C, 'no podemos recibir a este senor'], ['coordinator', C, 'ya no aceptamos donaciones'], ['coordinator', C, 'nothing changed, she is still missing'],
     ['coordinator', C, 'accept the referral'], ['admin', A, 'the coordinator quit and she needs a shelter'], ['admin', A, 'i forgot my password'], ['admin', A, 'is Oak House in the surge'],
   ])('%s: leaves alone (%#) %s %s', (_role, roles, text) => expect(readGist(text, roles)).toBeNull());
 });

@@ -847,6 +847,13 @@ function gistTask(state: DialogueState, raw: string): Step | null {
     admin: state.ctx.roles.includes('COC_ADMIN'),
   });
   if (!gist) return null;
+  // "he made it to Harbor House" while the hold is at Oak Commons is not that hold's arrival
+  if (gist.kind === 'confirmHold' || gist.kind === 'holdArrived') {
+    const said = ` ${plain(raw)} `;
+    const named = state.ctx.lastResults.filter((o) => said.includes(` ${plain(o.name)} `));
+    const mineAt = [...state.ctx.myHolds.map((h) => h.shelterId), ...state.ctx.myShelters.map((m) => m.id)];
+    if (named.length > 0 && !named.some((o) => mineAt.includes(o.id))) return null;
+  }
   switch (gist.kind) {
     case 'hold': return holdQuestion(state, gist.question);
     case 'surgeNow': return surgeQuestion(state);
@@ -1180,7 +1187,8 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       const mayCount = intentsForUser(ctx.roles, ctx.dvAccess).includes('update_counts');
       const found = mayCount && (readCapacityReport(raw) || readCountReport(raw)) ? null : findTopic(raw);
       // "does Oak Commons want a birth certificate" asks about its papers, not where to get one
-      const topic = found?.kind === 'plain' && found.topic === 'otherService' && readListedRule(raw, ctx.lastResults.map((o) => o.name))?.rule === 'papers' ? null : found;
+      const idle = s.phase.kind === 'idle' || s.phase.kind === 'result';
+      const topic = idle && found?.kind === 'plain' && found.topic === 'otherService' && readListedRule(raw, ctx.lastResults.map((o) => o.name))?.rule === 'papers' ? null : found;
       if (topic) {
         if (topic.kind === 'plain' && !topic.only) {
           // a bed question beside the topic ("can't climb to a top bunk, what's open"): the part that is not
@@ -1199,8 +1207,8 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       if (aboutHolds) return holdQuestion(s, aboutHolds);
       // Everyday questions that one read answers (chat-task-coverage 2.6 to 2.8)
       const everyday = readEverydayTask(raw);
-      // past holds are an outreach page: for an admin the same words are about holds that never cleared
-      const did = everyday && !(everyday.kind === 'pastHolds' && !ctx.roles.includes('OUTREACH_WORKER')) && everydayTask(s, everyday);
+      // for an admin who does no outreach the same words are about holds that never cleared
+      const did = everyday && !(everyday.kind === 'pastHolds' && ctx.roles.includes('COC_ADMIN') && !ctx.roles.includes('OUTREACH_WORKER')) && everydayTask(s, everyday);
       if (did) return did;
       // The same tasks in wordings no pattern knows. Only with nothing open, and only where no template but the
       // bed search matched: a question or a card that is open is answered first.
