@@ -70,11 +70,11 @@ test.describe('Coordinator Availability Math', () => {
       for (const v of values) {
         if (v.total < 0 || v.occupied < 0 || v.available < 0) continue;
         const expected = v.total - v.occupied - v.onHold;
-        expect(v.available).toBe(expected,
+        expect(v.available,
           `MATH WRONG for "${shelterName}" / ${v.popType}: ` +
           `total=${v.total} - occupied=${v.occupied} - onHold=${v.onHold} = ${expected}, ` +
           `but UI shows available=${v.available}`
-        );
+        ).toBe(expected);
       }
 
       await card.click();
@@ -102,10 +102,10 @@ test.describe('Coordinator Availability Math', () => {
       const after = await readAvailabilityValues(coordinatorPage);
       const popAfter = after[0];
       const expected = popAfter.total - popAfter.occupied - popAfter.onHold;
-      expect(popAfter.available).toBe(expected,
+      expect(popAfter.available,
         `After total+1: total=${popAfter.total}, occupied=${popAfter.occupied}, ` +
         `onHold=${popAfter.onHold}, expected=${expected}, got=${popAfter.available}`
-      );
+      ).toBe(expected);
 
       // Restore
       await coordinatorPage.getByTestId(`total-minus-${pop.popType}`).click();
@@ -133,10 +133,10 @@ test.describe('Coordinator Availability Math', () => {
       const after = await readAvailabilityValues(coordinatorPage);
       const popAfter = after[0];
       const expected = popAfter.total - popAfter.occupied - popAfter.onHold;
-      expect(popAfter.available).toBe(expected,
+      expect(popAfter.available,
         `After occupied+1: total=${popAfter.total}, occupied=${popAfter.occupied}, ` +
         `onHold=${popAfter.onHold}, expected=${expected}, got=${popAfter.available}`
-      );
+      ).toBe(expected);
 
       // Restore
       await coordinatorPage.getByTestId(`occupied-minus-${pop.popType}`).click();
@@ -177,11 +177,11 @@ test.describe('Coordinator Availability Math', () => {
       for (const v of after) {
         if (v.total < 0 || v.occupied < 0 || v.available < 0) continue;
         const expected = v.total - v.occupied - v.onHold;
-        expect(v.available).toBe(expected,
+        expect(v.available,
           `After save+reload "${shelterName}" / ${v.popType}: ` +
           `total=${v.total}, occupied=${v.occupied}, onHold=${v.onHold}, ` +
           `expected=${expected}, got=${v.available}`
-        );
+        ).toBe(expected);
       }
 
       // Restore
@@ -217,9 +217,9 @@ test.describe('Coordinator Availability Math', () => {
     const values = await readAvailabilityValues(coordinatorPage);
     const totalAvail = values.reduce((sum, v) => sum + Math.max(0, v.available), 0);
 
-    expect(totalAvail).toBe(badgeAvail,
+    expect(totalAvail,
       `Badge shows ${badgeAvail} avail but expanded detail sums to ${totalAvail}. ` +
       `Values: ${JSON.stringify(values)}`
-    );
+    ).toBe(badgeAvail);
   });
 });

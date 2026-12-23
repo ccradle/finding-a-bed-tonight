@@ -5,7 +5,8 @@
   "scripts": {
     "test": "npx playwright test",
     "test:headed": "npx playwright test --headed",
-    "report": "npx playwright show-report"
+    "report": "npx playwright show-report",
+    "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.11.1",
