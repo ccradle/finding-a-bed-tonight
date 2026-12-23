@@ -228,14 +228,14 @@ test.describe('chat: shelter facts in answers', () => {
     await expect(card).not.toContainText('No beds');
   });
 
-  test('"Request screening" while offline says a connection is needed, whatever the page shows', async ({ dvOutreachPage: page, context }) => {
+  test('"Request screening" while offline says a connection is needed, whatever the page shows', async ({ dvOutreachPage: page }) => {
     await searchInChat(page, [row(1, 'Oak Commons', 10 * 60), row(2, 'Protected Shelter', 10 * 60, { dvShelter: true, address: undefined })]);
     await page.getByTestId('chat-result-bed').nth(1).getByTestId('chat-result-screening').scrollIntoViewIfNeeded();
-    await context.setOffline(true);
+    await page.context().setOffline(true);
     await page.getByTestId('chat-result-bed').nth(1).getByTestId('chat-result-screening').click();
     await expect(page.getByTestId('referral-modal')).toHaveCount(0);
     await expect(page.locator('[data-testid^="offline-referral-msg-"]')).toBeVisible();
-    await context.setOffline(false);
+    await page.context().setOffline(false);
   });
 
   test('closed and opened again, chat no longer answers about the earlier list', async ({ dvOutreachPage: page }) => {
