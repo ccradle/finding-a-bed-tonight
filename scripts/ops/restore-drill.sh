@@ -86,10 +86,10 @@ if [[ $WITH_KEK -eq 1 ]]; then
     -e FABT_DB_APP_USER=fabt_app -e FABT_DB_APP_PASSWORD=drill -e FABT_DB_OWNER_USER=fabt -e FABT_DB_OWNER_PASSWORD=drill \
     -e FABT_ENCRYPTION_KEY="$KEK" -e FABT_ENCRYPTION_KEK_GENERATION="$GEN" -e FABT_JWT_SECRET="$(head -c 48 /dev/urandom | base64 | tr -d '\n')" \
     -e FABT_DRILL=1 "$BACKEND_IMAGE" >/dev/null; unset KEK
-  for i in $(seq 1 60); do docker exec "$BK" curl -sf http://localhost:9091/actuator/health 2>/dev/null | grep -q UP && break; sleep 3; done
+  for i in $(seq 1 60); do docker exec "$BK" curl -sf http://localhost:9091/actuator/health 2>/dev/null | grep UP >/dev/null && break; sleep 3; done
   # Proof: the backend's startup unwrap of every tenant_dek row fails closed if the KEK is wrong (IllegalState in the log).
-  if docker logs "$BK" 2>&1 | grep -qE "IllegalState|unwrap failed|AEADBadTag"; then a kek_plaintext_proof FAIL "unwrap errors in backend log — wrong generation?"; fi
-  docker exec "$BK" curl -sf http://localhost:9091/actuator/prometheus | grep -q '^fabt_kek_rows_pending_rewrap.* 0' && a kek_plaintext_proof ok || a kek_plaintext_proof FAIL "pending-rewrap gauge not 0"
+  if docker logs "$BK" 2>&1 | grep -E "IllegalState|unwrap failed|AEADBadTag" >/dev/null; then a kek_plaintext_proof FAIL "unwrap errors in backend log — wrong generation?"; fi
+  docker exec "$BK" curl -sf http://localhost:9091/actuator/prometheus | grep '^fabt_kek_rows_pending_rewrap.* 0' >/dev/null && a kek_plaintext_proof ok || a kek_plaintext_proof FAIL "pending-rewrap gauge not 0"
   PROOF="ok"
 fi
 

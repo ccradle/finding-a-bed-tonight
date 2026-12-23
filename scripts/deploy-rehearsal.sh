@@ -32,6 +32,8 @@
 #   v0.49 #10 SSH tunnel / bastion auth issues
 
 set -euo pipefail
+# Never `docker logs ... | grep -q`: grep -q stops at the first match, the writer fails on the closed pipe, and
+# pipefail turns a match into a miss (EDGE_VALVE_LOG failed that way on 2026-12-23). Use `grep ... >/dev/null`.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -205,7 +207,7 @@ done
 log "=== Step 4: Compose merge dry-render ==="
 # Use 'docker compose alpha dry-run -- up' (Compose v5 syntax; '--' separates subcommand)
 # Fall back to 'compose config' if alpha subcommand is unavailable
-if docker compose alpha 2>&1 | grep -q "dry-run"; then
+if docker compose alpha 2>&1 | grep "dry-run" >/dev/null; then
     log "  Using docker compose alpha dry-run -- up (Compose v5)"
     if rehearsal_compose alpha dry-run -- up --profile alerting alertmanager backend frontend prometheus >> "$ARTIFACT_DIR/dry-run.log" 2>&1; then
         ok "compose dry-render OK"
@@ -524,7 +526,7 @@ fi
 db_drill_wait_backend() {  # $1 label — budget 180s (= overlay healthcheck start_period 60s + 12x10s); cold start is ~20s
     local i
     for i in $(seq 1 60); do
-        if curl -sf "http://localhost:19091/actuator/health" 2>/dev/null | grep -q '"status":"UP"'; then
+        if curl -sf "http://localhost:19091/actuator/health" 2>/dev/null | grep '"status":"UP"' >/dev/null; then
             ok "  backend UP after $1 (${i}x3s)"; return 0
         fi
         sleep 3
@@ -547,7 +549,7 @@ if [[ $FAIL -eq 0 ]]; then
 fi
 if [[ $FAIL -eq 0 ]]; then
     # Flyway validated under the rotated owner credential (log evidence, no secrets)
-    if docker logs --since 3m "$BACKEND_CONTAINER" 2>&1 | grep -qiE 'Successfully validated|Schema .* is up to date|No migration necessary'; then
+    if docker logs --since 3m "$BACKEND_CONTAINER" 2>&1 | grep -iE 'Successfully validated|Schema .* is up to date|No migration necessary' >/dev/null; then
         ok "  Flyway validated under rotated owner password"
     else
         warn "  Flyway success line not found in backend log (health is UP; check $BACKEND_CONTAINER logs)"
@@ -708,7 +710,7 @@ if [[ $FAIL -eq 0 ]]; then
     # AUTH must include the NEW_SMTP_PWD marker — proves alertmanager actually
     # used the rotated creds (not a stale cached connection from pre-recreate).
     MAILPIT_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-mailpit" --format '{{.Names}}' | head -1)"
-    if docker logs "$MAILPIT_CONTAINER" 2>&1 | grep -qF "$NEW_SMTP_PWD"; then
+    if docker logs "$MAILPIT_CONTAINER" 2>&1 | grep -F "$NEW_SMTP_PWD" >/dev/null; then
         ok "Mailpit auth log shows NEW password marker — drill proves correctness, not stale-cache"
     else
         # Mailpit's SMTP-AUTH logging depends on version/config — if the marker
@@ -751,7 +753,7 @@ log "=== Step 8.10: FABT_JWT_SECRET env-rotation drill (issue #199) ==="
 jwt_drill_wait_backend() {  # $1 label
     local i
     for i in $(seq 1 60); do
-        if curl -sf "http://localhost:19091/actuator/health" 2>/dev/null | grep -q '"status":"UP"'; then
+        if curl -sf "http://localhost:19091/actuator/health" 2>/dev/null | grep '"status":"UP"' >/dev/null; then
             ok "  backend UP after $1 (${i}x3s)"; return 0
         fi
         sleep 3
@@ -1028,7 +1030,7 @@ else
     RENDERED_CIDR="$(edge_rendered '^set_real_ip_from' | awk '{print $2}' | tr -d ';')"
     [[ "$RENDERED_CIDR" == "$FABT_NGINX_TRUSTED_PROXY_CIDR" ]] && ok "  Rendered set_real_ip_from == $RENDERED_CIDR" \
         || fail "EDGE_RENDER" "Rendered set_real_ip_from '$RENDERED_CIDR' != env '$FABT_NGINX_TRUSTED_PROXY_CIDR'"
-    edge_rendered '^limit_req_dry_run' | grep -q ' off;' \
+    edge_rendered '^limit_req_dry_run' | grep ' off;' >/dev/null \
         && ok "  Dry-run OFF in rehearsal (real 429s)" || fail "EDGE_DRYRUN" "Rehearsal frontend is not enforcing (FABT_NGINX_LIMIT_REQ_DRY_RUN must be off in .env.rehearsal)"
 
     # c. untrusted peer: one-shot curl on the second network; the frontend keeps the peer address
@@ -1059,7 +1061,7 @@ else
     export FABT_NGINX_RATE_PUBLIC_API=600r/m FABT_NGINX_BURST_PUBLIC_API=100
     edge_recreate_frontend "drill rates"
     FE_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-frontend" --format '{{.Names}}' | head -1)"
-    edge_rendered 'zone=api_anon' | grep -q 'rate=60r/m' \
+    edge_rendered 'zone=api_anon' | grep 'rate=60r/m' >/dev/null \
         && ok "  Drill rates rendered (api_anon 60r/m)" || fail "EDGE_DRILL_RENDER" "Drill rate not rendered after recreate"
     edge_assert_peer "after drill recreate"
     TOKEN="$(jwt_drill_login)"
@@ -1114,13 +1116,13 @@ else
     done
     MINT="$(curl --parallel --parallel-immediate --parallel-max 25 "${MINT_ARGS[@]:1}" 2>>"$LOG" || true)"
     [[ "$MINT" == *429* ]] && ok "  Minted bearer tokens hit the per-address ceiling (api_addr)" || fail "EDGE_API_ADDR" "25 minted-token requests from one address were never rejected: $MINT"
-    docker logs "$FE_CONTAINER" 2>&1 | grep -q 'by zone "api_addr"' && ok "  error log attributes the rejection to zone api_addr" || warn "  no api_addr attribution line in the error log yet"
+    docker logs "$FE_CONTAINER" 2>&1 | grep 'by zone "api_addr"' >/dev/null && ok "  error log attributes the rejection to zone api_addr" || warn "  no api_addr attribution line in the error log yet"
 
     sleep 1   # let every bucket drain to its base rate before the next scenario
     # h. auth path backstop: 6 bad logins from .5 (burst 2 at 1/s) -> 429 + zone auth_ip in the error log
     AUTH="$(edge_burst 6 203.0.113.5 /api/v1/auth/login -H 'Content-Type: application/json' -d '{"tenantSlug":"dev-coc","email":"nobody@dev.fabt.org","password":"wrong"}')"
     [[ "$AUTH" == *429* ]] && ok "  Login flood from one address rejected before the backend ($AUTH)" || fail "EDGE_AUTH_IP" "auth_ip did not reject a login flood: $AUTH"
-    docker logs "$FE_CONTAINER" 2>&1 | grep -q 'by zone "auth_ip"' && ok "  error log attributes the rejection to zone auth_ip" || fail "EDGE_AUTH_IP_LOG" "no 'by zone \"auth_ip\"' line in the frontend error log"
+    docker logs "$FE_CONTAINER" 2>&1 | grep 'by zone "auth_ip"' >/dev/null && ok "  error log attributes the rejection to zone auth_ip" || fail "EDGE_AUTH_IP_LOG" "no 'by zone \"auth_ip\"' line in the frontend error log"
 
     sleep 1   # let every bucket drain to its base rate before the next scenario
     # i. global zone counts: 40 concurrent requests from 8 addresses with one real token (100r/s burst 8, delayed) -> DELAYED/REJECTED + attribution
@@ -1135,7 +1137,7 @@ else
     # nginx flushes error-log lines a beat after the responses are sent; v0.61.0 run 2 saw 29 x 429 with the
     # attribution lines landing between this grep and the evidence capture below. Poll briefly before failing.
     GLOBAL_ATTR=0; for _ in 1 2 3 4 5 6; do
-        docker logs "$FE_CONTAINER" 2>&1 | grep -qE 'by zone "api_global"' && { GLOBAL_ATTR=1; break; }; sleep 0.5
+        docker logs "$FE_CONTAINER" 2>&1 | grep -E 'by zone "api_global"' >/dev/null && { GLOBAL_ATTR=1; break; }; sleep 0.5
     done
     if [[ "${GLOBAL_429:-0}" -ge 1 && "$GLOBAL_ATTR" == 1 ]]; then
         ok "  api_global shapes a 40-request concurrent flood ($GLOBAL_429 x 429; error log attributes to api_global)"
@@ -1179,7 +1181,7 @@ else
     else
         fail "EDGE_AUDIT_IP_SETUP" "could not log in admin@dev.fabt.org or create a throwaway user via nginx (token=${ADM_TOKEN:+set} id='$THROWAWAY_ID')"
     fi
-    docker logs fabt-rehearsal-backend 2>&1 | grep -q "RemoteIpValve installed=true" && ok "  Backend startup logged RemoteIpValve installed=true" || fail "EDGE_VALVE_LOG" "backend did not log RemoteIpValve installed=true"
+    docker logs fabt-rehearsal-backend 2>&1 | grep "RemoteIpValve installed=true" >/dev/null && ok "  Backend startup logged RemoteIpValve installed=true" || fail "EDGE_VALVE_LOG" "backend did not log RemoteIpValve installed=true"
 
     # k. forwarded protocol: Spring Security's HSTS writer emits Strict-Transport-Security only when
     #    request.isSecure(), which the valve derives from X-Forwarded-Proto; the container nginx does not
@@ -1199,7 +1201,7 @@ else
     set -a; source "$ENV_FILE"; set +a
     edge_recreate_frontend "restore"
     FE_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-frontend" --format '{{.Names}}' | head -1)"
-    if edge_rendered 'zone=api_anon' | grep -q 'rate=60r/m'; then
+    if edge_rendered 'zone=api_anon' | grep 'rate=60r/m' >/dev/null; then
         fail "EDGE_RESTORE" "drill rates still rendered after restore"
     else
         ok "  Rehearsal rates restored (rendered file re-asserted); fresh container, clean buckets for Step 10"
@@ -1303,12 +1305,12 @@ BE_CONTAINER="$(docker ps --filter "name=fabt-rehearsal-backend" --format '{{.Na
 if [[ -z "$BE_CONTAINER" || -z "$THR_ID" ]]; then
     fail "BACKSTOP_SETUP" "no rehearsal backend container or no drill user from Step 8.14"
 else
-    docker exec "$BE_CONTAINER" env 2>/dev/null | grep -q '^FABT_BUCKET4J_ENABLED=true$' && ok "  FABT_BUCKET4J_ENABLED=true reached the backend container" \
+    docker exec "$BE_CONTAINER" env 2>/dev/null | grep '^FABT_BUCKET4J_ENABLED=true$' >/dev/null && ok "  FABT_BUCKET4J_ENABLED=true reached the backend container" \
         || fail "BACKSTOP_ENV" "FABT_BUCKET4J_ENABLED is not 'true' inside the backend container (.env.rehearsal must set it; prod sets it in .env.prod + compose)"
     # `docker logs` is retried: v0.61.0 run 3 reported the line missing on a container whose RemoteIpValve
     # startup line had matched seconds earlier; the fail() capture above now keeps the log for diagnosis.
     BACKSTOP_LINE=0; for _ in 1 2 3 4 5 6; do
-        docker logs "$BE_CONTAINER" 2>&1 | grep -q 'Rate-limit backstop: bucket4j ACTIVE' && { BACKSTOP_LINE=1; break; }; sleep 0.5
+        docker logs "$BE_CONTAINER" 2>&1 | grep 'Rate-limit backstop: bucket4j ACTIVE' >/dev/null && { BACKSTOP_LINE=1; break; }; sleep 0.5
     done
     [[ "$BACKSTOP_LINE" == 1 ]] && ok "  Startup log states the backstop is ACTIVE" \
         || fail "BACKSTOP_LOG" "backend did not log 'Rate-limit backstop: bucket4j ACTIVE' (container $BE_CONTAINER; log captured in $ARTIFACT_DIR)"

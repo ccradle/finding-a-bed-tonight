@@ -62,11 +62,12 @@ not-applicable:
   - `dialogue/reducer.ts`: the new reader runs after the danger, location and topic checks and after the strict readers, and only when no question or card is open; an arrival that names another shelter is not offered against a hold elsewhere;
   - `understand/rules.ts` (courtesy words are not a shelter name; a position helper), `understand/question.ts` ("sober living" as a kind of shelter).
 - CI and scripts: the chat chunk budget is 80 KB (`frontend/scripts/check-chat-chunk-size.sh`, the CI step name; operator decision 2026-12-23). The chunk is 78,054 bytes.
+- Scripts: checks in `scripts/deploy-rehearsal.sh`, `scripts/ops/restore-drill.sh` and `scripts/ops/db-backup.test.sh` read a log to its end (`grep … >/dev/null` in place of `grep -q`), so that a match is never reported as a miss. Rehearsal and drill tools only.
 - Docs: FOR-DEVELOPERS (budget), CHANGELOG, the v0.70.0 execution record.
 - Tests only: `gist.test.ts`, `listedRule.test.ts`, additions to `dvRulesAttack.test.ts` and `repeatedWords.test.ts`, two more held-back message sets (`heldBackTasks2.csv`, `heldBackTasks3.csv`) and the switch that scores them.
 
 **Out of scope**
-- Database, env files, compose files, Prometheus rules, Alertmanager, Grafana, host nginx, Cloudflare, KEK, backup timer, DemoGuard, every server endpoint. `git diff --name-status v0.70.0..HEAD -- backend/src deploy/ grafana/ prometheus.yml infra/ docker-compose.yml scripts/` lists nothing.
+- Database, env files, compose files, Prometheus rules, Alertmanager, Grafana, host nginx, Cloudflare, KEK, backup timer, DemoGuard, every server endpoint. `git diff --name-status v0.70.0..HEAD -- backend/src deploy/ grafana/ prometheus.yml infra/ docker-compose.yml scripts/` lists only those three scripts.
 - No new chat command, card, text key or metric name.
 - **Open, and not deploy steps:**
   - About a third of freshly worded messages still get "I did not catch that" with buttons. All three held-back sets are now used; a later score needs a new blind set.
