@@ -142,8 +142,13 @@ public class ReferralTokenService {
         }
 
         // The shelter switched this group off: no new screening request (chat-task-coverage D7a).
-        boolean notAccepting = availabilityService.getLatestByShelterId(shelterId).stream()
-                .anyMatch(a -> a.populationType().equals(populationType) && !a.acceptingNewGuests());
+        // The group is free text from the request, so a group with no count row here is judged by
+        // the shelter as a whole: refused when the shelter lists groups and none is accepting.
+        var latest = availabilityService.getLatestByShelterId(shelterId);
+        boolean listed = latest.stream().anyMatch(a -> a.populationType().equals(populationType));
+        boolean notAccepting = listed
+                ? latest.stream().anyMatch(a -> a.populationType().equals(populationType) && !a.acceptingNewGuests())
+                : !latest.isEmpty() && latest.stream().noneMatch(a -> a.acceptingNewGuests());
         if (notAccepting) {
             throw new org.fabt.shared.errors.NotAcceptingGuestsException();
         }

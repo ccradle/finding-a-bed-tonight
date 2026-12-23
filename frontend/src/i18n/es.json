@@ -1228,6 +1228,7 @@
   "chat.referral.noBeds": "Ninguno de los refugios de la lista que reciben solicitudes de evaluación tiene una cama libre en este momento.",
   "chat.referral.which": "¿Para qué refugio es la solicitud de evaluación?",
   "chat.referral.callbackInvalid": "Eso no parece un número de teléfono. Escriba el número al que el refugio debe llamar, con 7 a 15 dígitos.",
+  "chat.referral.unsure": "La conexión se cortó mientras se enviaba la solicitud. Diga \"mis referencias\" para comprobar si llegó.",
   "chat.referral.refused": "La solicitud de evaluación no se envió. Puede que ya tenga una en espera en este refugio, o que el refugio haya dejado de aceptar nuevos huéspedes. Diga \"mis referencias\" para comprobarlo.",
   "chat.intent.shelter_holds": "Reservas en mi refugio",
   "chat.example.shelter_holds": "llegó la persona de la reserva",

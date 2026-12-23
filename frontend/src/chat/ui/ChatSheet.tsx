@@ -40,7 +40,9 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   const [draft, setDraft] = useState('');
 
   // Voice (D10, tasks 7.1/7.2, DV lockout 5.2): one utterance into the same parser.
+  const voiceOff = useRef(false);
   const speech = useSpeechRecognition((transcript) => {
+    if (voiceOff.current) return; // it was listening when a DV answer came on screen: what it heard is dropped
     setDraft(transcript);
     dispatch({ type: 'utterance', text: transcript });
     setDraft('');
@@ -55,6 +57,11 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
     // a card shown again by a follow-up counts as much as the list it came from
     return listOf(m) === 'search' && (m.results as BedSearchResult[]).some((r) => r.dvShelter);
   });
+  const { listening, stop } = speech;
+  useEffect(() => {
+    voiceOff.current = dvOnScreen;
+    if (dvOnScreen && listening) stop();
+  }, [dvOnScreen, listening, stop]);
   const startMic = () => {
     if (speech.listening) { speech.stop(); return; }
     if (speech.onDevice !== true && !localStorage.getItem('fabt.chat.micNoticeShown')) {

@@ -166,7 +166,8 @@ public class ShelterController {
             return new ShelterListResponse.AvailabilitySummary(
                     null, 0, null, null, "UNKNOWN", false);
         }
-        int totalAvail = snapshots.stream().mapToInt(AvailabilitySnapshot::bedsAvailable).sum();
+        // a group that is not accepting new guests has no bed to offer, as in bed search (chat-task-coverage D7a)
+        int totalAvail = snapshots.stream().filter(AvailabilitySnapshot::acceptingNewGuests).mapToInt(AvailabilitySnapshot::bedsAvailable).sum();
         java.time.Instant latest = snapshots.stream()
                 .map(AvailabilitySnapshot::snapshotTs)
                 .filter(ts -> ts != null)

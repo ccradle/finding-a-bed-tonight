@@ -15,7 +15,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Shelter staff can confirm an arrival.** `PATCH /api/v1/reservations/{id}/confirm` now also accepts a coordinator assigned to the hold's shelter; each such confirmation writes a `BED_HOLD_CONFIRMED_BY_STAFF` audit row. In chat, "the person with the hold arrived" lists the active holds at the coordinator's shelter (group and expiry only, from the new `GET /api/v1/shelters/{id}/reservations/summary`, which reads no client detail) with a "Client arrived" button.
 - What's-new entries for the above.
 
+### Security
+- The list of active holds at a shelter (`GET /api/v1/shelters/{id}/reservations`) and the admin release-all route now answer 404 for a shelter outside the caller's tenant. Before, the list answered for any shelter id the caller supplied.
+
 ### Fixed
+- The shelter list's open-bed total no longer counts beds of a group that is not accepting new guests.
 - Search cards no longer run past the edge of a phone screen, which cut off the bed count and its age. The coordinator card's beds-available badge no longer runs past the edge on small phones.
 - Coordinator dashboard badges such as "10 avail" follow the app's language.
 - API docs: the confirm and cancel descriptions said a CoC admin could confirm or cancel any hold, which the server never allowed. They now say what it does: cancel is creator-only (admins release through Bed Maintenance), and confirm is as described above.

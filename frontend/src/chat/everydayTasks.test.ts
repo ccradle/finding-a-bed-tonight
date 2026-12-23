@@ -273,7 +273,9 @@ describe('stop and start accepting new guests (D7a)', () => {
   it('already so: says it and offers no Confirm; half so: a card', () => {
     expect(talk(ctx(COORD), ['we are closed tonight', loaded(false)]).key).toBe('chat.intake.alreadyOff');
     expect(talk(ctx(COORD), ['we are open again', loaded(true)]).key).toBe('chat.intake.alreadyOn');
-    expect(talk(ctx(COORD), ['we are closed tonight', loaded(false, true)]).state.phase.kind).toBe('confirming');
+    // only the group that changes is written, so the other group's count does not look newly reported
+    expect(talk(ctx(COORD), ['we are closed tonight', loaded(false, true)]).state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'FAMILY_WITH_CHILDREN', accepting: false }] } });
+    expect(talk(ctx(COORD), ['we are open again', loaded(false, true)]).state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'VETERAN', accepting: true }] } });
   });
   it('is not for outreach workers, and count sentences stay counts', () => {
     for (const [, q] of [...STOP, ...START]) expect(say(ctx(), q).effects.some((e) => e.type === 'loadCounts'), q).toBe(false);

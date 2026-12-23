@@ -237,6 +237,34 @@ describe('the answers are kept nowhere once the request ends', () => {
     expect(JSON.stringify(others)).not.toContain(NEEDS);
     expect(others.every((e) => e.type === 'metric')).toBe(true);
   });
+  it('what is typed in the turn that ends it goes too, while the reply to it stays', () => {
+    const typed = 'he said he will kill her, she needs a ground-floor room';
+    const talk = filled().chip((c) => c.kind === 'note').say(typed);
+    expect(talk.state.phase.kind).toBe('idle');
+    expect(everything(talk)).not.toContain('ground-floor');
+    expect(everything(talk)).not.toContain(NUMBER);
+    expect(talk.state.messages.length).toBeGreaterThan(0);
+    expect(talk.last.from).toBe('bot');
+    // a search typed in place of an answer still runs, and its sentence is not kept either
+    const other = filled().say('find beds for a family of 4 in Wake');
+    expect(everything(other)).not.toContain('family of 4');
+    expect(other.run?.intent).toBe('search_beds');
+  });
+  it('starting again from an earlier button removes the first request\'s answers at once', () => {
+    const talk = filled();
+    talk.chip((c) => c.kind === 'note').say(NEEDS);
+    talk.send(here(SAFE));
+    expect(talk.state.phase).toMatchObject({ kind: 'fillingSlot', intent: 'request_referral', slot: 'household' });
+    expect(everything(talk)).not.toContain(NUMBER);
+    expect(everything(talk)).not.toContain(NEEDS);
+  });
+  it('a connection lost while sending does not bring the answers back', () => {
+    const talk = filled().chip((c) => c.kind === 'confirm').send({ type: 'context', patch: { online: false } }).send({ type: 'failed' });
+    expect(talk.state.phase.kind).toBe('idle');
+    expect(talk.key).toBe('chat.referral.unsure');
+    expect(everything(talk)).not.toContain(NUMBER);
+    expect(everything(talk)).not.toContain('"household"');
+  });
   it('a failed send keeps the card so Retry works, and still clears when it ends', () => {
     const talk = filled().chip((c) => c.kind === 'confirm').send({ type: 'failed', status: 500 });
     expect(talk.state.phase).toMatchObject({ kind: 'confirming', intent: 'request_referral', slots: { callback: NUMBER } });

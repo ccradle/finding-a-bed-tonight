@@ -35,3 +35,20 @@ describe('chat task coverage', () => {
     expect(by('lang', 'es')).toBeGreaterThanOrEqual(FLOOR.es);
   });
 });
+
+/**
+ * The held-back set (task 7.4): written separately before any pattern, run once at the end, never tuned
+ * against. It runs only when HELD_BACK_REPORT names a file, and has no floor: the number is reported as it is.
+ */
+describe.runIf(Boolean(process.env.HELD_BACK_REPORT))('chat task coverage: held-back set', () => {
+  it('reports the share answered, whatever it is', async () => {
+    const held = parseTasks((await import('./heldBackTasks.csv?raw')).default);
+    const results = held.map((t) => ({ ...t, ...answered(t) }));
+    const share = (rows: typeof results) => (rows.length ? Math.round((100 * rows.filter((r) => r.ok).length) / rows.length) : 0);
+    const by = (k: 'lang' | 'role', v: string) => share(results.filter((r) => r[k] === v));
+    const kinds = [...new Set(results.map((r) => r.expect))].map((k) => `${k} ${results.filter((r) => r.expect === k && r.ok).length}/${results.filter((r) => r.expect === k).length}`);
+    const line = `held-back: ${share(results)}% of ${results.length} | en ${by('lang', 'en')}% es ${by('lang', 'es')}% | outreach ${by('role', 'O')}% coordinator ${by('role', 'C')}% admin ${by('role', 'A')}%`;
+    writeFileSync(process.env.HELD_BACK_REPORT as string, [line, ...kinds, ...results.filter((r) => !r.ok).map((r) => `MISS ${r.role} ${r.lang} ${r.expect} | ${r.message} | ${r.got}`)].join('\n'));
+    expect(results.length).toBeGreaterThan(0);
+  });
+});

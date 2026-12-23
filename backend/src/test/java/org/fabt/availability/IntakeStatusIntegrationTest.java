@@ -138,8 +138,20 @@ class IntakeStatusIntegrationTest extends BaseIntegrationTest {
         ResponseEntity<String> refused = referral(dvWorker, dv);
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(refused.getBody()).contains("shelter.notAcceptingNewGuests");
+        // naming a group the shelter does not list does not get round a shelter that is closed to everyone
+        assertThat(referral(dvWorker, dv, "SINGLE_ADULT").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         patch(dv, "DV_SURVIVOR", 8, 2, true, 0);
         assertThat(referral(dvWorker, dv).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
+    void the_shelter_list_counts_no_open_bed_for_a_group_switched_off() {
+        int before = listTotal(admin, shelter);
+        assertThat(before).isGreaterThan(0);
+        int family = open(admin, shelter).get("FAMILY_WITH_CHILDREN");
+        assertThat(family).isGreaterThan(0);
+        patch(shelter, "FAMILY_WITH_CHILDREN", 6, 1, false, 0);
+        assertThat(listTotal(admin, shelter)).isEqualTo(before - family);
     }
 
     @Test
@@ -208,10 +220,23 @@ class IntakeStatusIntegrationTest extends BaseIntegrationTest {
     }
 
     private ResponseEntity<String> referral(HttpHeaders caller, UUID shelterId) {
+        return referral(caller, shelterId, "DV_SURVIVOR");
+    }
+
+    private ResponseEntity<String> referral(HttpHeaders caller, UUID shelterId, String populationType) {
         return restTemplate.exchange("/api/v1/dv-referrals", HttpMethod.POST, new HttpEntity<>("""
-                {"shelterId": "%s", "householdSize": 2, "populationType": "DV_SURVIVOR", "urgency": "URGENT",
+                {"shelterId": "%s", "householdSize": 2, "populationType": "%s", "urgency": "URGENT",
                  "specialNeeds": null, "callbackNumber": "919-555-0099"}
-                """.formatted(shelterId), json(caller)), String.class);
+                """.formatted(shelterId, populationType), json(caller)), String.class);
+    }
+
+    private int listTotal(HttpHeaders caller, UUID shelterId) {
+        ResponseEntity<List<Map<String, Object>>> response = restTemplate.exchange("/api/v1/shelters", HttpMethod.GET,
+                new HttpEntity<>(json(caller)), new ParameterizedTypeReference<>() {});
+        return response.getBody().stream()
+                .filter(r -> shelterId.toString().equals(((Map<String, Object>) r.get("shelter")).get("id")))
+                .map(r -> (Integer) ((Map<String, Object>) r.get("availabilitySummary")).get("totalBedsAvailable"))
+                .findFirst().orElseThrow();
     }
 
     private void patch(UUID shelterId, String populationType, int total, int occupied, boolean accepting, int overflow) {

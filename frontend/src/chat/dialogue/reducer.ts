@@ -959,14 +959,19 @@ const UNTIL_CHIP: Record<string, Until> = { '12h': { kind: 'hours', n: 12 }, '24
  * callback number or a need is not left in the conversation (chat-task-coverage D6).
  */
 export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
-  const step = reduceEvent(state, event, deps);
+  const was = referralOpen(state.phase);
+  // a request started again while one is open: the first has ended, so its answers go before the new one begins
+  const again = was && event.type === 'chip' && (event.chip.kind === 'referralHere' || event.chip.kind === 'screening');
+  const from = again ? { ...state, messages: state.messages.filter((m) => !m.sensitive) } : state;
+  const step = reduceEvent(from, event, deps);
   const next = step.state;
+  const seen = new Set(from.messages.map((m) => m.id));
   if (referralOpen(next.phase)) {
-    const seen = new Set(state.messages.map((m) => m.id));
     return { ...step, state: { ...next, messages: next.messages.map((m) => (seen.has(m.id) || m.sensitive ? m : { ...m, sensitive: true })) } };
   }
-  if (!next.messages.some((m) => m.sensitive)) return step;
-  return { ...step, state: { ...next, messages: next.messages.filter((m) => !m.sensitive) } };
+  if (!was && !next.messages.some((m) => m.sensitive)) return step;
+  // what was typed in the turn that ended it was typed as an answer, so it goes with the rest
+  return { ...step, state: { ...next, messages: next.messages.filter((m) => !m.sensitive && !(was && m.from === 'user' && !seen.has(m.id))) } };
 }
 
 function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
@@ -1303,7 +1308,8 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
         if (units.every((u) => (event.snapshots[u].acceptingNewGuests ?? true) === slots.accepting)) {
           return { state: idleReply(next, t(slots.accepting ? 'chat.intake.alreadyOn' : 'chat.intake.alreadyOff', { shelter }), { openInForm: url, chips: intentChips(ctx) }), effects: [] };
         }
-        slots = { ...slots, counts: units.map((unit) => ({ unit, accepting: slots.accepting! })) };
+        // only the groups that change are written: writing the rest would make their counts look newly reported
+        slots = { ...slots, counts: units.filter((u) => (event.snapshots[u].acceptingNewGuests ?? true) !== slots.accepting).map((unit) => ({ unit, accepting: slots.accepting! })) };
       }
       if (slots.report && !slots.counts?.length) {
         // The report named no group: use the only one the shelter lists, or ask. Never pick.
@@ -1415,6 +1421,8 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       }
       if (event.status === 422 && intent === 'update_counts') return { state: idleReply(state, t('chat.counts.refused'), { role: 'alert', openInForm: url, chips: [openFormChip(url), ...intentChips(ctx)] }), effects: [] };
       // refused: a request is already waiting there, or the shelter stopped taking new guests
+      // the connection went while it was being sent: whether it arrived is not known, and the answers are not kept to try again
+      if (intent === 'request_referral' && event.status === undefined && !ctx.online) return { state: idleReply(state, t('chat.referral.unsure'), { role: 'alert', chips: intentChips(ctx) }), effects: [] };
       if (event.status === 409 && intent === 'request_referral') return { state: idleReply(state, t('chat.referral.refused'), { role: 'alert', chips: intentChips(ctx) }), effects: [] };
       // the hold ended or was already confirmed since it was listed
       if (event.status === 409 && intent === 'confirm_hold') return { state: idleReply(state, t(slots.staff ? 'chat.confirmHold.endedStaff' : 'chat.confirmHold.ended'), { role: 'alert', openInForm: url }), effects: [] };

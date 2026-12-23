@@ -1228,6 +1228,7 @@
   "chat.referral.noBeds": "None of the shelters listed that take screening requests has an open bed right now.",
   "chat.referral.which": "Which shelter is the screening request for?",
   "chat.referral.callbackInvalid": "That does not look like a phone number. Type the number the shelter should call back, with 7 to 15 digits.",
+  "chat.referral.unsure": "The connection dropped while the request was being sent. Say \"my referrals\" to check whether it arrived.",
   "chat.referral.refused": "The screening request was not sent. You may already have one waiting at this shelter, or the shelter has stopped taking new guests. Say \"my referrals\" to check.",
   "chat.intent.shelter_holds": "Holds at my shelter",
   "chat.example.shelter_holds": "the person with the hold arrived",
