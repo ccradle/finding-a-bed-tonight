@@ -105,8 +105,8 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the code WITH the review fixes** — not run yet. Runs 1 and 2 below were on the code before them.
-- [ ] **Review fixes (2026-12-23)** — independent review of the fixes, full backend and frontend suites, and the chat, search and DV browser suites through nginx.
+- [x] **Rehearsal within 72 h, twice, green, on the code WITH the review fixes** — runs 3 and 4 (`logs/rehearsal-v0.69.0-run3-20261223T1242Z.log`, `…-run4-20261223T1254Z.log`) on `0957f8e`: both `REHEARSAL PASS`; smoke 21 passed + 2 skipped (demo-site-only). The merge commit's tree is identical.
+- [x] **Review fixes (2026-12-23)** — independent review of the fixes, full backend and frontend suites, and the chat, search and DV browser suites through nginx: review verdict merge; backend 1758 passed; frontend 1705 passed before a last small change, chat tests 1296 passed after it; browser 138 passed, 7 skipped; CI green on PR #330 and on main (`a5b2500`).
 - [x] Earlier rehearsals, before the review fixes — runs 1 and 2 (`logs/rehearsal-v0.69.0-run1-20261223T0150Z.log`, `…-run2-20261223T0201Z.log`): both `REHEARSAL PASS`; smoke 21 passed + 2 skipped (the demo-site-only tests), test 20 included. They ran on commit `dbf5cfb`; the only commits after it change this runbook.
 - [x] **Backend suite green** — 1755 tests, 0 failures (`logs/backend-suite-facts-1.log`); nothing under `backend/` changed after it except the pom version.
 - [x] **Frontend** — 1641 unit tests passed and 1 skipped, lint, type check, build; chat chunk 59.6 KB of the 70 KB budget.
@@ -114,15 +114,15 @@ systemctl is-active fabt-db-backup.timer                                        
 - [x] **Accessibility** — axe in light and dark on the search results with advice and facts, the hold dialog, the coordinator card, the Shelters tab filter, and the chat cards, rules replies and Confirm card: no violations.
 - [x] **DV attack suites** — unit (`dvRulesAttack.test.ts`, 23 cases: every rule asked of a DV result by position and by name, spelling slips, names not on the list, hostile shelter text) and browser (a DV result in chat shows no rule and gives one reply for every rules question): all pass. Backend: `BedSearchResultFactsIntegrationTest` asserts the four fields are absent for a DV shelter for a user with DV access.
 - [x] **Legal-language scan** — 0 flagged in tracked files.
-- [ ] **Native Spanish review of the new text, or the operator's decision to ship before it** (task 7.3).
-- [ ] **DV reviewer on design D6, or the operator's decision to ship before it** (task 2.2).
-- [ ] **Release PR merged; CI green on main** — pom `0.69.0`, CHANGELOG `[v0.69.0]`, this runbook, smoke test 20.
-- [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.68.0) — the backend recreate is one forced tenant re-login.
-- [ ] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.69.0.jar`.
-- [ ] **Git tag + GitHub release** — notes lead with "Old-count advice and shelter rules in search and chat; one forced re-login".
-- [ ] **SSH access confirmed** (single scripted session from the laptop; run the build and recreate so that a dropped session does not matter).
-- [ ] **VM: before-values** — bundle hash (`index-DgoQ7h1d.js` on 2026-12-23 01:01Z); `docker logs fabt-backend --since 24h 2>&1 | grep -c '"level":"ERROR"'` (0 then); active alerts (expect 0); the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Native Spanish review of the new text, or the operator's decision to ship before it** (task 7.3) — operator decision: ship before it.
+- [x] **DV reviewer on design D6, or the operator's decision to ship before it** (task 2.2) — operator decision: ship on the internal design review; an outside DV advocate's review stays open.
+- [x] **Release PR merged; CI green on main** — pom `0.69.0`, CHANGELOG `[v0.69.0]`, this runbook, smoke test 20.
+- [x] **Re-login notice** (operator waiver, as for v0.60.0–v0.68.0) — the backend recreate is one forced tenant re-login.
+- [x] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.69.0.jar`.
+- [x] **Git tag + GitHub release** — notes lead with "Old-count advice and shelter rules in search and chat; one forced re-login".
+- [x] **SSH access confirmed** (single scripted session from the laptop; run the build and recreate so that a dropped session does not matter).
+- [x] **VM: before-values** — bundle hash (`index-DgoQ7h1d.js` on 2026-12-23 01:01Z); `docker logs fabt-backend --since 24h 2>&1 | grep -c '"level":"ERROR"'` (0 then); active alerts (expect 0); the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -234,7 +234,21 @@ from bed_availability where snapshot_ts > now() - interval '30 minutes' and upda
 
 ## Execution record
 
-_To be filled in at deploy time._
+**2026-12-23, deployed by script from the operator laptop.**
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Before-values | 13:06 | v0.68.0; HWM 104; 33 rules; 0 alerts; 0 errors in 24 h; 0 active surges; 0 held beds; bundle `index-DgoQ7h1d.js` |
+| Tag and GitHub release | 13:23 | `v0.69.0` on `a5b2500` |
+| Images built | 13:24 | backend `6ab55e3c5168`, frontend `8a7691368ef2`; exactly one `*-0.69.0.jar`; §5.2 window clean |
+| Recreate (the re-login) | 13:25:07 | backend UP at 13:25:25 |
+| §6.1 | 13:26 | version 0.69, build 0.69.0, bundle `index-mIuviEI-.js`, HWM 104, 33 rules, 52 series, 0 alerts, 0 errors |
+| §6.2 smoke | 13:30 | 23 of 23, first attempt |
+| §6.3 behaviour | 13:35 | DV counts present for a user with DV access straight after a search without it; no DV shelter without access; no address or rule field on a DV result; request form names the shelter; reopened chat forgets the list; nothing sent. Task 7.7: carried_forward 1, reported_now 0 |
+
+Not checked by hand on production: the coordinator's "Counts are still right" (it would save a count), the Shelters tab filter, and the White Flag question (covered by smoke test 20).
+
+The smoke suite's test 3 leaves one hold, which expires by itself after 90 minutes.
 
 ---
 
