@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.70.0] — 2026-12-23 — Chat everyday tasks, "accepting new guests" takes effect, door requirements on cards, tenant checks
+
 ### Added
 - **"Accepting new guests" takes effect.** A group that is not accepting shows no open or temporary bed in search and is labelled "Not accepting new guests"; new holds and DV screening requests for it are refused (409, `context.errorCode` `shelter.notAcceptingNewGuests`). Holds already placed stay. Coordinator dashboard: a switch per group, a banner while any group is off, a badge in the shelter list. Chat: "we are closed tonight" and "we are accepting guests again", after a card, for the whole shelter. A write that changes only this value is not a count report.
 - **Search results say why they matched and what could stop someone at the door.** Search and chat cards show the searched-for rule that matched, and always show ID, referral and sobriety requirements. Chat cards have a Details button (other rules, intake hours, papers, a number to tap); a rule that is not listed is shown as "not listed". Curfews read "9:00 PM". None of this is shown for a DV shelter in chat.
@@ -17,6 +19,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 - The list of active holds at a shelter (`GET /api/v1/shelters/{id}/reservations`) and the admin release-all route now answer 404 for a shelter outside the caller's tenant. Before, the list answered for any shelter id the caller supplied.
+- DV referrals: the pending list for a shelter (`GET /api/v1/dv-referrals/pending`), claim and release now answer 404 for a shelter or referral outside the caller's tenant, and the pending list answers 403 for a coordinator who is not assigned to the shelter.
+- Assigning a coordinator to a shelter answers 404 when the user is not in the caller's tenant.
+- Found by an independent review of this release and a follow-up sweep of every endpoint that takes an id. The site holds demonstration data only.
 
 ### Fixed
 - The shelter list's open-bed total no longer counts beds of a group that is not accepting new guests.
