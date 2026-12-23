@@ -41,7 +41,7 @@ export function overflowFloor(snap: Snapshot): number {
  * A capacity change leaves occupied beds as they are.
  */
 export function applyCount(snap: Snapshot, change: CountChange): number {
-  if (isCapacity(change)) return snap.bedsOccupied;
+  if (isCapacity(change) || 'same' in change) return snap.bedsOccupied;
   const target = 'delta' in change ? snap.bedsOccupied + change.delta : 'open' in change ? snap.bedsTotal - snap.bedsOnHold - change.open : change.occupied;
   return Math.max(0, Math.min(occupiedLimit(snap), target));
 }

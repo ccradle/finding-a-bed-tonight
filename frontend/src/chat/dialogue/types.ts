@@ -43,6 +43,10 @@ export interface Slots extends ParsedSlots {
   groups?: string[];
   /** a coordinator report that named no group (D14); it becomes `counts` once the shelter's counts are loaded */
   report?: CountReport | CapacityReport;
+  /** "counts are still right": every group's numbers as they are, once they are loaded */
+  same?: boolean;
+  /** a note for a new hold, in the user's words: shown on its card and sent with the hold, nowhere else */
+  note?: string;
   /** the counts per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */
   expected?: Record<string, { occupied: number; held: number; total?: number; overflow?: number }>;
   /** surge (chat-capacity-and-surge D5 to D7): the reason as it will be sent, and the end as an ISO instant */
@@ -72,7 +76,7 @@ export interface Slots extends ParsedSlots {
   countAge?: number | null;
 }
 
-export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period' | 'reason' | 'until';
+export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period' | 'reason' | 'until' | 'note';
 
 export type Phase =
   | { kind: 'idle' }
@@ -97,6 +101,8 @@ export type Chip =
   | { kind: 'slot'; slot: SlotName; value: string; text: Text; secondary?: string }
   | { kind: 'confirm'; text: Text }
   | { kind: 'cancel'; text: Text }
+  /** add or change the note of the hold on the card */
+  | { kind: 'note'; text: Text }
   | { kind: 'openForm'; url: string; text: Text }
   | { kind: 'searchFirst'; text: Text }
   /** card buttons: they carry what they act on, so an older card never acts on a newer list */

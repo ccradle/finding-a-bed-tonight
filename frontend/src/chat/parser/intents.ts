@@ -4,7 +4,7 @@
  */
 export type IntentName =
   | 'search_beds' | 'place_hold' | 'release_hold' | 'my_holds' | 'my_referrals'
-  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'my_counts' | 'not_updated' | 'how_full' | 'waiting_referrals' | 'help' | 'cancel' | 'open_form';
+  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'my_counts' | 'not_updated' | 'how_full' | 'waiting_referrals' | 'confirm_hold' | 'help' | 'cancel' | 'open_form';
 
 export type Lang = 'en' | 'es';
 
@@ -44,6 +44,8 @@ export const INTENTS: Record<IntentName, IntentDef> = {
   not_updated:   { name: 'not_updated',   required: [],                        optional: [],         confirm: false, roles: ['COC_ADMIN'], menu: false },
   how_full:      { name: 'how_full',      required: [],                        optional: [],         confirm: false, roles: ['COC_ADMIN'], menu: false },
   waiting_referrals: { name: 'waiting_referrals', required: [],                 optional: [],         confirm: false, roles: ['COORDINATOR', 'COC_ADMIN'], menu: false },
+  /** the person arrived: the hold's creator confirms it (chat-task-coverage 4.1) */
+  confirm_hold:  { name: 'confirm_hold',  required: ['reservation'],           optional: [],         confirm: true,  roles: ALL, menu: false },
   help:          { name: 'help',          required: [],                        optional: [],         confirm: false, roles: ALL },
   cancel:        { name: 'cancel',        required: [],                        optional: [],         confirm: false, roles: ALL },
   open_form:     { name: 'open_form',     required: [],                        optional: [],         confirm: false, roles: ALL },
@@ -65,4 +67,6 @@ export function intentsForUser(roles: readonly string[], dvAccess: boolean): Int
  */
 export type CountChange =
   | { unit: string; delta: number } | { unit: string; occupied: number } | { unit: string; open: number }
-  | { unit: string; total: number } | { unit: string; totalDelta: number } | { unit: string; overflow: number };
+  | { unit: string; total: number } | { unit: string; totalDelta: number } | { unit: string; overflow: number }
+  /** the same numbers reported again: nothing changes but the time of the report */
+  | { unit: string; same: true };

@@ -95,6 +95,37 @@ test.describe('chat: everyday questions', () => {
     await expectNoAxeViolations(page, 'current counts');
   });
 
+  test('a hold note is shown on the card and sent with the hold', async ({ outreachPage: page }) => {
+    await searchable(page, [row(1, 'Oak Commons', 600)]);
+    const posted: Row[] = [];
+    await page.route('**/api/v1/reservations', (route) => (route.request().method() === 'POST' ? (posted.push(route.request().postDataJSON() as Row), route.fulfill({ status: 201, json: { id: ID(9) } })) : route.fallback()));
+    await say(page, 'open beds');
+    await lastBot(page).getByRole('button', { name: /^Hold/ }).first().click();
+    await page.getByRole('button', { name: 'Add a note' }).click();
+    await say(page, 'Arriving by bus <b>at 8</b>');
+    await expect(lastBot(page)).toContainText('Note: “Arriving by bus <b>at 8</b>”');
+    await expectNoAxeViolations(page, 'hold card with a note');
+    expect(posted).toEqual([]);
+    await page.getByTestId('chat-confirm').click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toEqual({ shelterId: ID(1), populationType: 'SINGLE_ADULT', notes: 'Arriving by bus <b>at 8</b>' });
+  });
+
+  test('an arrival is confirmed once, after the card', async ({ outreachPage: page }) => {
+    await searchable(page, [row(1, 'Oak Commons', 600)]);
+    const sent: string[] = [];
+    await page.route('**/api/v1/reservations?**', (route) => route.fulfill({ json: [{ id: ID(8), shelterId: ID(1), shelterName: 'Oak Commons', populationType: 'SINGLE_ADULT', status: 'HELD', expiresAt: new Date(Date.now() + H * 1000).toISOString() }] }));
+    await page.route('**/api/v1/reservations', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: [{ id: ID(8), shelterId: ID(1), shelterName: 'Oak Commons', populationType: 'SINGLE_ADULT', status: 'HELD', expiresAt: new Date(Date.now() + H * 1000).toISOString() }] }) : route.fallback()));
+    await page.route(`**/api/v1/reservations/${ID(8)}/confirm`, (route) => { sent.push(route.request().method()); return route.fulfill({ json: {} }); });
+    await say(page, 'my holds');
+    await say(page, 'the client arrived');
+    await expect(lastBot(page)).toContainText('Confirm the arrival at Oak Commons');
+    expect(sent).toEqual([]);
+    await page.getByTestId('chat-confirm').click();
+    await expect(lastBot(page)).toContainText('Arrival confirmed at Oak Commons.');
+    expect(sent).toEqual(['PATCH']);
+  });
+
   test('waiting screening requests: the number and the way to the dashboard', async ({ dvCoordinatorPage: page }) => {
     await page.route('**/api/v1/dv-referrals/pending/count', (route) => route.fulfill({ json: { count: 2, firstPending: null } }));
     await page.goto('/coordinator');

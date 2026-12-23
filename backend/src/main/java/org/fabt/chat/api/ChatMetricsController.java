@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChatMetricsController {
 
     /** Must list exactly {@link ChatMetrics#INTENTS}; an annotation needs a constant, so a test compares the two. */
-    public static final String INTENT_PATTERN = "search_beds|place_hold|release_hold|my_holds|my_referrals|update_counts|unmet_demand|surge_start|surge_end|my_counts|not_updated|how_full|waiting_referrals|help|cancel|open_form|none";
+    public static final String INTENT_PATTERN = "search_beds|place_hold|release_hold|my_holds|my_referrals|update_counts|unmet_demand|surge_start|surge_end|my_counts|not_updated|how_full|waiting_referrals|confirm_hold|help|cancel|open_form|none";
     /** Must list exactly {@link ChatMetrics#OUTCOMES}. */
     public static final String OUTCOME_PATTERN = "matched|partial|miss|fallback";
 

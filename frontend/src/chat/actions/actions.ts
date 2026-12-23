@@ -170,7 +170,7 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
           return { type: 'executed', intent, summary: { key: 'chat.dv.referralRequired', values: { shelter: slots.shelterName ?? target?.name ?? '' } }, results: { referralShelterId: slots.shelterId } };
         }
         if (dv !== false) return { type: 'executed', intent, summary: { key: 'chat.hold.searchFirst' } };
-        await api.post('/api/v1/reservations', { shelterId: slots.shelterId, populationType: slots.population });
+        await api.post('/api/v1/reservations', { shelterId: slots.shelterId, populationType: slots.population, ...(slots.note ? { notes: slots.note } : {}) });
         const myHolds = await fetchMyHolds().catch(() => ctx.myHolds);
         return { type: 'executed', intent, summary: { key: 'chat.result.hold', values: { shelter: slots.shelterName ?? target?.name ?? '' } }, patch: { myHolds } };
       }
@@ -179,6 +179,12 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
         const hold = ctx.myHolds.find((h) => h.id === slots.reservationId);
         const myHolds = await fetchMyHolds().catch(() => ctx.myHolds.filter((h) => h.id !== slots.reservationId));
         return { type: 'executed', intent, summary: { key: 'chat.result.released', values: { shelter: hold?.shelterName ?? '' } }, patch: { myHolds } };
+      }
+      case 'confirm_hold': {
+        await api.patch(`/api/v1/reservations/${slots.reservationId}/confirm`, {});
+        const hold = ctx.myHolds.find((h) => h.id === slots.reservationId);
+        const myHolds = await fetchMyHolds().catch(() => ctx.myHolds.filter((h) => h.id !== slots.reservationId));
+        return { type: 'executed', intent, summary: { key: 'chat.result.confirmedHold', values: { shelter: hold?.shelterName ?? '' } }, patch: { myHolds } };
       }
       case 'my_holds': {
         const myHolds = await fetchMyHolds();

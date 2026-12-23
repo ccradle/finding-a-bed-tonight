@@ -10,6 +10,7 @@ import { plain } from './rules';
 export type AdminTab = 'users' | 'shelters' | 'dvEscalations' | 'analytics' | 'hmisExport';
 
 export type EverydayTask =
+  | { kind: 'confirmHold'; arrived: boolean } | { kind: 'holdNote' } | { kind: 'stillRight' }
   | { kind: 'unmet' } | { kind: 'waitingReferrals' } | { kind: 'stuckHolds' } | { kind: 'adminTab'; tab: AdminTab }
   | { kind: 'referralStatus' } | { kind: 'pastHolds' } | { kind: 'notUpdated' }
   /** `shelter`: what was typed after "at"; compared with the user's own shelters only */
@@ -78,6 +79,25 @@ const WAITING_REFERRALS = [
   new RegExp(`^(?:aceptar|acepta|revisar|rechazar|responder|contestar) (?:la |las |una |esta |esa )*${REFERRAL}(?: pendientes?)?${NOW}$|^${REFERRAL} pendientes?$`),
 ];
 
+const HOLD_WORD = '(?:holds?|reservations?|reservas?|reservaciones|reservacion)';
+/** The user's own hold is used. "3 people arrived" and "a family arrived" are count reports and never match. */
+const CONFIRM_HOLD = new RegExp(`^(?:please |por favor |i want to |i need to |quiero |necesito )?(?:confirm|confirmar|confirma) (?:my |the |our |mi |la |nuestra )?(?:${HOLD_WORD}|arrival|llegada)$`);
+const WHO_ARRIVED = '(?:(?:my|the|our) (?:client|guest|person)|he|she|they)';
+const ARRIVED = [
+  new RegExp(`^${WHO_ARRIVED} (?:has |have |just |is |are |finally |already )*(?:arrived|checked in|got there|made it|got in|is there|there now|here now|showed up)(?: (?:at the shelter|safely|ok|okay|now|already))*$`),
+  /^(?:ya )?(?:llego|se registro|esta alli|esta ahi) (?:ya )?(?:el|la|mi) (?:cliente|clienta|persona|huesped)(?: (?:al refugio|bien|ya))*$|^(?:el|la|mi) (?:cliente|clienta|persona|huesped) (?:ya )?(?:llego|se registro|esta alli)(?: (?:al refugio|bien|ya))*$|^ya llego$/,
+];
+const HOLD_NOTE = [
+  new RegExp(`^(?:please |can i |how do i |i want to |i need to )?(?:add|put|leave|write|include|edit|change) (?:a |the |my |another )?notes?(?: (?:to|on|for|with|about) (?:my |the |this |a )?${HOLD_WORD})?$`),
+  new RegExp(`^(?:por favor |puedo |como |quiero |necesito )?(?:agregar|agrega|anadir|poner|pon|dejar|escribir|cambiar) (?:una |la |otra )?notas?(?: (?:a|en|para|de) (?:mi |la |esta |una )?${HOLD_WORD})?$`),
+];
+const STILL_RIGHT = [
+  new RegExp(`^(?:yes )?(?:my |our |the |all |all the )*(?:${COUNT_WORD}|beds?|everything) (?:are|is|is all|are all|look|looks) (?:still )?(?:right|correct|accurate|the same|good|ok|okay|up to date|unchanged|current)${NOW}$`),
+  new RegExp(`^(?:nothing|no(?:thing)? has|no change|no changes|same numbers|same counts)(?: has| is)?(?: changed| different| new)?(?: (?:since|from) (?:yesterday|last night|this morning|the last report|then))?${NOW}$`),
+  new RegExp(`^(?:los |mis |nuestros |todos los )*${CONTEOS} (?:siguen|estan|son|continuan) (?:siendo |todavia |aun )?(?:igual(?:es)?|bien|correctos?|los mismos|al dia|sin cambios?)${NOW}$`),
+  new RegExp(`^no (?:ha cambiado|cambio|hay|hubo) (?:nada|cambios?)${NOW}$|^nada (?:ha cambiado|cambio)${NOW}$|^sin cambios?${NOW}$|^todo (?:sigue )?igual${NOW}$`),
+];
+
 const STUCK_HOLDS = [/\b(?:stuck|overdue|orphaned|hung|frozen) (?:holds?|reservations?|beds?)\b/, /\b(?:reservas?|camas?) (?:atascadas?|atoradas?|trabadas?|pegadas?|bloqueadas?)\b/];
 
 const A = '(?:a |an |the |another |new |this |that |some |my |our |someones |un |una |el |la |los |las |otro |otra |nuevo |nueva )*';
@@ -105,6 +125,10 @@ export function readEverydayTask(raw: string): EverydayTask | null {
   const text = plain(raw);
   if (!text) return null;
   if (hits(REFERRAL_STATUS, text)) return { kind: 'referralStatus' };
+  if (CONFIRM_HOLD.test(text)) return { kind: 'confirmHold', arrived: false };
+  if (hits(ARRIVED, text)) return { kind: 'confirmHold', arrived: true };
+  if (hits(HOLD_NOTE, text)) return { kind: 'holdNote' };
+  if (hits(STILL_RIGHT, text)) return { kind: 'stillRight' };
   if (hits(UNMET, text)) return { kind: 'unmet' };
   if (hits(WAITING_REFERRALS, text)) return { kind: 'waitingReferrals' };
   if (hits(STUCK_HOLDS, text)) return { kind: 'stuckHolds' };

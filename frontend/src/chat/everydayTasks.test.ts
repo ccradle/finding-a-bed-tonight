@@ -164,6 +164,108 @@ describe('plain replies and hand-offs (group 3)', () => {
   });
 });
 
+const HOLD = { id: 'h1', shelterId: 's1', shelterName: 'Oak Commons', populationType: 'VETERAN', expiresAt: '' };
+/** Several messages or button presses in one conversation. */
+function talk(c: Context, steps: Array<string | Parameters<typeof reduce>[1]>) {
+  let state = reduce(initialState(c), { type: 'open' }, { grammar: g }).state;
+  const effects: Effect[] = [];
+  for (const s of steps) { const r = reduce(state, typeof s === 'string' ? { type: 'utterance', text: s } : s, { grammar: g }); state = r.state; effects.push(...r.effects); }
+  const last = [...state.messages].reverse().find((m) => m.from === 'bot')!;
+  return { state, effects, last, key: typeof last.text === 'string' ? last.text : last.text.key, sent: effects.filter((e): e is Extract<Effect, { type: 'execute' }> => e.type === 'execute') };
+}
+const confirm = { type: 'chip', chip: { kind: 'confirm', text: { key: 'x' } } } as const;
+
+describe('confirming an arrival (4.1)', () => {
+  it('one hold: a card names it, and only Confirm sends', () => {
+    for (const [l, q] of [['en', 'the client arrived'], ['en', 'confirm my hold'], ['en', 'he checked in'], ['es', 'ya llegó el cliente'], ['es', 'confirmar mi reserva']] as const) {
+      const r = talk(ctx({ locale: l, myHolds: [HOLD] }), [q]);
+      expect(r.state.phase, q).toMatchObject({ kind: 'confirming', intent: 'confirm_hold', slots: { reservationId: 'h1' } });
+      expect(r.sent, q).toEqual([]);
+      expect(talk(ctx({ locale: l, myHolds: [HOLD] }), [q, confirm]).sent, q).toMatchObject([{ intent: 'confirm_hold', slots: { reservationId: 'h1' } }]);
+    }
+  });
+  it('several holds: asks which; none: looks them up', () => {
+    const two = talk(ctx({ myHolds: [HOLD, { ...HOLD, id: 'h2', shelterName: 'Cedar Lodge' }] }), ['the client arrived']);
+    expect(two.key).toBe('chat.ask.reservation');
+    expect(talk(ctx(), ['the client arrived']).sent).toMatchObject([{ intent: 'my_holds' }]);
+  });
+  it('arrivals counted at a desk are never taken for a hold', () => {
+    for (const q of ['3 people arrived', 'a family arrived', 'he arrived']) expect(JSON.stringify(talk(ctx({ ...COORD, myHolds: [HOLD] }), [q]).state.phase), q).not.toContain('confirm_hold');
+  });
+  it('with another card open, "confirm my hold" confirms nothing', () => {
+    const r = talk(ctx({ myHolds: [HOLD] }), ['reserve a bed at Oak Commons', 'confirm my hold']);
+    expect(r.sent).toEqual([]);
+    expect(JSON.stringify(r.state.phase)).not.toContain('confirm_hold');
+  });
+  it('a hold that has ended says so', () => {
+    const r = talk(ctx({ myHolds: [HOLD] }), ['the client arrived', confirm, { type: 'failed', status: 409 }]);
+    expect(r.key).toBe('chat.confirmHold.ended');
+  });
+});
+
+describe('a note on a new hold (4.2)', () => {
+  const card = { type: 'chip', chip: { kind: 'hold', shelter: OAK, text: { key: 'x' } } } as const;
+  const note = { type: 'chip', chip: { kind: 'note', text: { key: 'x' } } } as const;
+  it('is typed after the button, shown on the card, and sent only with the hold', () => {
+    const r = talk(ctx(), [card, note, 'Arriving by bus at 8, open beds please']);
+    expect(r.state.phase).toMatchObject({ kind: 'confirming', intent: 'place_hold', slots: { note: 'Arriving by bus at 8, open beds please' } });
+    expect(JSON.stringify(r.last.card)).toContain('Arriving by bus at 8');
+    expect(r.sent).toEqual([]);
+    const sent = talk(ctx(), [card, note, 'Arriving by bus', confirm]);
+    expect(sent.sent).toMatchObject([{ intent: 'place_hold', slots: { note: 'Arriving by bus' } }]);
+    expect(JSON.stringify(sent.effects.filter((e) => e.type !== 'execute'))).not.toContain('bus');
+  });
+  it('can be asked for in words while the card is open', () => {
+    expect(talk(ctx(), [card, 'add a note']).key).toBe('chat.ask.note');
+  });
+  it('a danger signal in a note gets the safety reply and drops the hold', () => {
+    const r = talk(ctx(), [card, note, 'he is going to kill me']);
+    expect(r.state.phase.kind).not.toBe('confirming');
+    expect(r.sent).toEqual([]);
+  });
+  it('too long is refused, and an existing hold cannot get one', () => {
+    expect(talk(ctx(), [card, note, 'x'.repeat(501)]).key).toBe('chat.note.length');
+    for (const [l, q] of [['en', 'add a note to my hold'], ['es', 'agregar una nota a mi reserva']] as const) expect(say(ctx({ locale: l, myHolds: [HOLD] }), q).key, q).toBe('chat.holdInfo.note');
+  });
+});
+
+describe('counts are still right (4.3)', () => {
+  const snap = (occupied: number, held = 1) => ({ populationType: 'VETERAN', bedsTotal: 10, bedsOccupied: occupied, bedsOnHold: held, overflowBeds: 0, acceptingNewGuests: true });
+  const loaded = (s: Record<string, ReturnType<typeof snap>>) => ({ type: 'counts', shelterId: 'm1', snapshots: s }) as const;
+  it('reads first, shows every group, and Confirm reports the same numbers', () => {
+    for (const [l, q] of [['en', 'counts are still right'], ['en', 'nothing changed tonight'], ['es', 'los conteos siguen igual'], ['es', 'no ha cambiado nada']] as const) {
+      const r = talk(ctx({ ...COORD, locale: l }), [q, loaded({ VETERAN: snap(7), SINGLE_ADULT: { ...snap(3), populationType: 'SINGLE_ADULT' } })]);
+      expect(r.state.phase, q).toMatchObject({ kind: 'confirming', intent: 'update_counts', slots: { counts: [{ unit: 'VETERAN', same: true }, { unit: 'SINGLE_ADULT', same: true }], expected: { VETERAN: { occupied: 7, held: 1 } } } });
+      expect(r.last.card?.lines.map((x) => x.key), q).toEqual(['chat.recap.same', 'chat.recap.sameCounts', 'chat.recap.sameCounts']);
+    }
+    expect(say(ctx(), 'counts are still right').effects.some((e) => e.type === 'loadCounts')).toBe(false);
+  });
+  it('sends exactly what was read', async () => {
+    const api2 = api as unknown as { patch: ReturnType<typeof vi.fn> };
+    api2.patch.mockReset(); api2.patch.mockResolvedValue({});
+    mocked.get.mockResolvedValue({ shelter: { id: 'm1', name: 'Oak Commons' }, availability: [{ ...snap(7), acceptingNewGuests: false }] });
+    const slots = { shelterId: 'm1', same: true, counts: [{ unit: 'VETERAN', same: true as const }], expected: { VETERAN: { occupied: 7, held: 1, total: 10, overflow: 0 } } };
+    expect(await runAction('update_counts', slots, ctx(COORD))).toMatchObject({ type: 'executed' });
+    expect(api2.patch.mock.calls).toEqual([['/api/v1/shelters/m1/availability', { populationType: 'VETERAN', bedsTotal: 10, bedsOccupied: 7, bedsOnHold: 1, acceptingNewGuests: false, overflowBeds: 0 }]]);
+    // someone changed the counts after the card: nothing is sent
+    api2.patch.mockClear();
+    mocked.get.mockResolvedValue({ shelter: { id: 'm1', name: 'Oak Commons' }, availability: [snap(8)] });
+    expect(await runAction('update_counts', slots, ctx(COORD))).toMatchObject({ type: 'counts', moved: true });
+    expect(api2.patch).not.toHaveBeenCalled();
+  });
+});
+
+describe('criminal-record searches say policies are self-reported (3.2)', () => {
+  it('with results, and in other words when there are none', () => {
+    const done = (results: unknown[]) => ({ type: 'executed', intent: 'search_beds', summary: { key: 'chat.result.search', values: { n: results.length } }, results }) as const;
+    for (const q of ['shelters that accept people with a felony record', 'felony friendly beds in Wake']) {
+      expect(JSON.stringify(talk(ctx(), [q, done([{ groups: [] }])]).last.before), q).toContain('chat.reply.record"');
+      expect(JSON.stringify(talk(ctx(), [q, done([])]).last.before), q).toContain('chat.reply.recordEmpty');
+    }
+    expect(JSON.stringify(talk(ctx(), ['beds for a veteran', done([{ groups: [] }])]).last.before)).not.toContain('chat.reply.record');
+  });
+});
+
 describe('what the reads report', () => {
   const list = [
     { shelter: { id: 'a', name: 'A' }, availabilitySummary: { totalBedsAvailable: 5, dataAgeSeconds: 600 } },

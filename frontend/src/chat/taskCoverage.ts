@@ -37,7 +37,8 @@ export const ANSWERED: Record<string, (s: Seen) => boolean> = {
   fact_id: rule('id'), fact_referral: rule('referral'), fact_sobriety: rule('sobriety'), fact_pets: rule('pets'), fact_wheelchair: rule('wheelchair'),
   fact_curfew: rule('curfew'), fact_stay: rule('maxStay'), fact_intake: rule('intake'), fact_papers: rule('papers'), phone: rule('phone'),
   not_on_screen: (s) => s.key === 'chat.rules.notListed',
-  criminal_record: (s) => s.key === 'chat.topic.record' && !runs(s, 'search_beds'),
+  // D5 as decided by the operator on 2026-12-23: the existing filter stays, and the reply says policies are self-reported
+  criminal_record: (s) => s.effects.some((e) => e.type === 'execute' && e.intent === 'search_beds' && Boolean(e.slots.features?.includes('acceptsFelonies'))),
   surge_status: (s) => s.effects.some((e) => e.type === 'checkSurge'),
   unmet: (s) => s.key === 'chat.unmet.counted',
   referral_status: (s) => runs(s, 'my_referrals'),
