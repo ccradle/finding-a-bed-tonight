@@ -36,6 +36,7 @@ import org.fabt.shared.audit.AuditEventRecord;
 import org.fabt.shared.audit.AuditEventType;
 import org.fabt.shared.errors.ErrorCodes;
 import org.fabt.shared.errors.StructuredErrorException;
+import org.fabt.shared.cache.AvailabilityCacheKeys;
 import org.fabt.shared.cache.CacheNames;
 import org.fabt.shared.cache.TenantScopedCacheService;
 import org.fabt.shelter.api.CreateShelterRequest;
@@ -415,7 +416,7 @@ public class ShelterService {
         // it matches TenantContext.getTenantId() implicitly via requireTenantContext.
         // D-4.b-3 rejects refactoring to invalidateTenant(tenantId): would amplify
         // evicts 5.5× + pollute TENANT_CACHE_INVALIDATED audit surface.
-        cacheService.evict(CacheNames.SHELTER_AVAILABILITY, "latest");
+        AvailabilityCacheKeys.evictAll(cacheService);
         // Evict-only today — see D-4.b-3 orphan-cache posture (design-c-cache-isolation.md).
         // SHELTER_LIST has no production put-site; keep the evict as defensive posture.
         cacheService.evict(CacheNames.SHELTER_LIST, "latest");

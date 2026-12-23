@@ -6,6 +6,8 @@ import { oldCountAdvice } from '../utils/countAge';
 interface OldCountAdviceProps {
   /** Age of the count in seconds; null when the time of the last report is not known. */
   ageSeconds?: number | null;
+  /** The shelter takes people only after a screening request is accepted: a phone call is not enough. */
+  screening?: boolean;
   /** Said once for a whole list in which every count is old. */
   forWholeList?: boolean;
   'data-testid'?: string;
@@ -15,8 +17,8 @@ interface OldCountAdviceProps {
  * The sentence shown beside an old count: words, not colour or a tooltip
  * (shelter-facts-in-answers D5). It gives no phone number and blocks nothing.
  */
-export function OldCountAdvice({ ageSeconds, forWholeList, 'data-testid': testId }: OldCountAdviceProps) {
-  const message = forWholeList ? { id: 'data.age.advice.all' } : oldCountAdvice(ageSeconds);
+export function OldCountAdvice({ ageSeconds, screening, forWholeList, 'data-testid': testId }: OldCountAdviceProps) {
+  const message = forWholeList ? { id: 'data.age.advice.all' } : oldCountAdvice(ageSeconds, screening);
   return (
     <p
       data-testid={testId}

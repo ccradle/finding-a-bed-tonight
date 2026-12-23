@@ -57,6 +57,9 @@ for (const vp of VIEWPORTS) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
       await page.route('**/api/v1/queries/beds', (route) => route.fulfill({ json: { results: VISUAL_ROWS, totalCount: VISUAL_ROWS.length } }));
       await page.goto('/outreach');
+      // the What's new strip changes with every release and is not what these pictures are about
+      await expect(page.getByTestId('search-results-region')).toBeVisible();
+      await page.addStyleTag({ content: '[data-testid="whats-new-strip"] { display: none !important; }' });
       await open(page);
       await expect(page).toHaveScreenshot(`sheet-open-${vp.name}-${scheme}.png`, { maxDiffPixelRatio: 0.02 });
 

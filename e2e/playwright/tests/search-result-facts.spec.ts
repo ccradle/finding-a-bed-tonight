@@ -31,6 +31,19 @@ async function searchReturns(page: Page, results: Result[]) {
 const ADVICE = 'Check with the shelter before sending anyone.';
 
 test.describe('search results: old counts and shelter facts', () => {
+  test('a DV-flagged result, or one with no flag, shows no facts or address; its advice points to screening', async ({ dvOutreachPage: page }) => {
+    const constraints = { petsAllowed: false, wheelchairAccessible: true, sobrietyRequired: false, idRequired: false, referralRequired: false, curfewTime: '21:47', maxStayDays: 173 };
+    await searchReturns(page, [result(1, 'Old One', 20 * H), result(2, 'Protected', 20 * H, { dvShelter: true, constraints }), result(3, 'No Flag', 10 * 60, { dvShelter: undefined, address: '9 Unflagged Way', constraints })]);
+    // said once above the list only when every count is old; here one is fresh
+    await expect(page.getByTestId(`old-count-advice-${ID(1)}`)).toHaveText(`This count is 20 hours old. ${ADVICE}`);
+    await expect(page.getByTestId(`old-count-advice-${ID(2)}`)).toHaveText('This count is 20 hours old. Do not send anyone until a screening request is accepted.');
+    for (const n of [2, 3]) await expect(page.getByTestId(`result-facts-${ID(n)}`)).toHaveCount(0);
+    for (const n of [2, 3]) await expect(page.locator(`[data-testid^="hold-bed-${ID(n)}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-testid^="hold-bed-${ID(1)}"]`)).toHaveCount(1);
+    await expect(page.getByText('9 Unflagged Way')).toHaveCount(0);
+    await expect(page.getByText('21:47')).toHaveCount(0);
+  });
+
   test('one old count among newer ones: that card carries the advice in words, the others do not', async ({ outreachPage: page }) => {
     await searchReturns(page, [
       result(1, 'Fresh One', 10 * 60, { constraints: { petsAllowed: false, wheelchairAccessible: true, sobrietyRequired: false, idRequired: false, referralRequired: false, curfewTime: '21:00', maxStayDays: 90 } }),

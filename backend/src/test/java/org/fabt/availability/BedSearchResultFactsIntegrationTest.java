@@ -7,6 +7,8 @@ import java.util.UUID;
 
 import org.fabt.BaseIntegrationTest;
 import org.fabt.TestAuthHelper;
+import org.fabt.shared.cache.AvailabilityCacheKeys;
+import org.fabt.shared.cache.CacheNames;
 import org.fabt.shelter.api.ShelterResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +20,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,6 +39,12 @@ class BedSearchResultFactsIntegrationTest extends BaseIntegrationTest {
             List.of("curfewTime", "maxStayDays", "intakeHours", "documentationRequired");
 
     @Autowired private TestAuthHelper authHelper;
+
+    @Autowired
+    private org.fabt.shared.cache.TenantScopedCacheService cacheService;
+
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private HttpHeaders dvAdminHeaders;
     private UUID withFacts;
@@ -125,7 +134,52 @@ class BedSearchResultFactsIntegrationTest extends BaseIntegrationTest {
         assertThat(search(authHelper.outreachWorkerHeaders())).doesNotContainKey(dvWithFacts);
     }
 
+    @Test
+    @DisplayName("a search by a user without dvAccess does not empty the DV shelter's counts for one who has it")
+    void countsOfADvShelter_doNotDependOnWhoSearchedFirst() {
+        reportCounts(8, 6);
+        assertThat(search(authHelper.outreachWorkerHeaders())).doesNotContainKey(dvWithFacts);
+        assertThat(openBeds(dvAdminHeaders)).as("after a search without dvAccess filled the cache").containsExactly(2);
+
+        // a new count reaches the user with dvAccess at once: both cache entries are cleared
+        reportCounts(8, 3);
+        assertThat(openBeds(dvAdminHeaders)).containsExactly(5);
+
+        // and the other way round: with dvAccess first, the other user still gets nothing of it
+        assertThat(search(authHelper.outreachWorkerHeaders())).doesNotContainKey(dvWithFacts);
+    }
+
+    @Test
+    @DisplayName("a search between the count change and its commit does not leave the old counts saved")
+    void countsSavedBeforeTheCommit_areClearedByIt() {
+        UUID tenant = authHelper.getTestTenantId();
+        for (boolean dvAccess : new boolean[]{true, false}) {
+            org.fabt.shared.web.TenantContext.runWithContext(tenant, dvAccess, () -> {
+                String key = AvailabilityCacheKeys.forCaller();
+                new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                    AvailabilityCacheKeys.evictAll(cacheService);
+                    // what a search on another connection does before this transaction commits
+                    cacheService.put(CacheNames.SHELTER_AVAILABILITY, key, List.of(), java.time.Duration.ofSeconds(60));
+                });
+                assertThat(cacheService.get(CacheNames.SHELTER_AVAILABILITY, key, List.class)).isEmpty();
+            });
+        }
+    }
+
     // ---- helpers ----
+
+    private void reportCounts(int total, int occupied) {
+        var response = restTemplate.exchange("/api/v1/shelters/" + dvWithFacts + "/availability", HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("populationType", "DV_SURVIVOR", "bedsTotal", total, "bedsOccupied", occupied,
+                        "bedsOnHold", 0, "acceptingNewGuests", true), dvAdminHeaders), String.class);
+        assertThat(response.getStatusCode().is2xxSuccessful()).as(response.getBody()).isTrue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Integer> openBeds(HttpHeaders headers) {
+        return ((List<Map<String, Object>>) search(headers).get(dvWithFacts).get("availability")).stream()
+                .map(a -> (Integer) a.get("bedsAvailable")).toList();
+    }
 
     private static Map<String, Object> rules(String curfew, Integer maxStayDays, String criteriaJson) {
         Map<String, Object> c = new HashMap<>();

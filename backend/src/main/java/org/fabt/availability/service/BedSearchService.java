@@ -20,6 +20,7 @@ import org.fabt.availability.repository.BedAvailabilityRepository;
 import io.micrometer.core.instrument.Timer;
 import org.fabt.observability.DataFreshness;
 import org.fabt.observability.ObservabilityMetrics;
+import org.fabt.shared.cache.AvailabilityCacheKeys;
 import org.fabt.shared.cache.CacheNames;
 import org.fabt.shared.cache.TenantScopedCacheService;
 import org.fabt.shared.web.TenantContext;
@@ -91,9 +92,9 @@ public class BedSearchService {
 
         // Cache-aside: check cache first, populate on miss from PostgreSQL.
         // Per D-4.b-2: caller-side tenantId prefix stripped — wrapper re-prefixes
-        // via its PREFIX_SEPARATOR. The singleton-per-tenant payload uses the
-        // "latest" constant per the empty-post-strip convention.
-        String cacheKey = "latest";
+        // via its PREFIX_SEPARATOR. One entry per kind of caller: row-level security
+        // gives a caller without DV access fewer rows.
+        String cacheKey = AvailabilityCacheKeys.forCaller();
         @SuppressWarnings("unchecked")
         Optional<List<BedAvailability>> cached = cacheService.get(
                 CacheNames.SHELTER_AVAILABILITY, cacheKey, (Class<List<BedAvailability>>) (Class<?>) List.class);

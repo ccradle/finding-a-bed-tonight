@@ -8,7 +8,7 @@
  * The safety checks (danger, location, topics) run before this and are not repeated here.
  */
 import { ORDINARY } from './ordinary';
-import { MIN_CORRECTED, oneSlip, prepare } from './words';
+import { MIN_CORRECTED, oneSlip, prepare, SERVICE_ANIMALS } from './words';
 
 export type Ask = 'who' | 'youth' | 'pregnant' | 'couple' | 'group' | 'negation' | 'parent' | 'childAge' | 'adultChild';
 
@@ -115,7 +115,7 @@ const NEEDS: Record<string, string[]> = {
  * A need word that is not a need: reported as unused, never searched on. A service animal is not a pet:
  * searching on "pets allowed" would hide every shelter that takes no pets.
  */
-const NOT_A_NEED = ['service (?:animal|animals|dog|dogs)', '(?:guide|guiding|seeing eye|assistance) (?:dog|dogs)', '(?:animal|animales|perro|perros) de (?:servicio|asistencia)', '(?:perro|perros) (?:guia|guias|lazarillo|lazarillos)',
+const NOT_A_NEED = [...SERVICE_ANIMALS,
   '(?:afraid|scared|terrified|frightened) of (?:dogs|cats|pets|animals)', 'allergic to (?:dogs|cats|pets|animals)', 'miedo a los (?:perros|gatos|animales)', 'alergic[oa] a los (?:perros|gatos|animales)'];
 
 const NEGATION = ['not', 'no', 'except', 'without', 'excluding', 'but no', 'sin', 'excepto', 'menos', 'salvo', 'ni'];

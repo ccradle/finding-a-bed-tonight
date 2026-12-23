@@ -55,3 +55,11 @@ export function slipsOf(token: string, known: ReadonlySet<string>): string[] {
 export function corrected(text: string, known: ReadonlySet<string>): string {
   return text.split(' ').map((tok) => { const c = slipsOf(tok, known); return c.length > 0 ? c[0] : tok; }).join(' ');
 }
+
+/**
+ * A service animal is not a pet. One list for the search reader (never searched on) and the rules
+ * reader (never answered with the pets rule).
+ * Support and comfort animals are only in the rules reader: a search for one keeps the pets filter, because
+ * a shelter that takes no pets may refuse it.
+ */
+export const SERVICE_ANIMALS = ['service (?:animal|animals|dog|dogs)', '(?:guide|guiding|seeing eye|assistance) (?:dog|dogs)', '(?:animal|animales|perro|perros) de (?:servicio|asistencia)', '(?:perro|perros) (?:guia|guias|lazarillo|lazarillos)'];

@@ -15,7 +15,7 @@ import { readCapacityReport, type CapacityReport } from '../understand/capacity'
 import { readSurgeRequest, readUntilAnswer, resolveUntil, REASON_KEYS, REASON_MAX, REASON_TEXT, type SurgeRequest, type Until } from '../understand/surge';
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
-import { isSurgeQuestion, plain, readRulesQuestion, type Rule, type RulesQuestion } from '../understand/rules';
+import { isSurgeQuestion, namedWithOrdinal, plain, readRulesQuestion, sameShelter, type Rule, type RulesQuestion } from '../understand/rules';
 import { isOldCount, oldCountAdvice } from '../../utils/countAge';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
@@ -291,6 +291,7 @@ function ruleText(rule: Rule, shelter: ShelterOption, locale: string): Text {
   const r = shelter.rules ?? {};
   const name = { shelter: shelter.name };
   switch (rule) {
+    case 'serviceAnimal': return t('chat.rules.serviceAnimal', name);
     case 'pets': return t(r.petsAllowed === true ? 'chat.rules.pets.yes' : 'chat.rules.pets.no', name);
     case 'wheelchair': return t(r.wheelchairAccessible === true ? 'chat.rules.wheelchair.yes' : 'chat.rules.wheelchair.no', name);
     case 'id': return t(r.idRequired === true ? 'chat.rules.id.yes' : 'chat.rules.id.no', name);
@@ -314,8 +315,10 @@ function ruleText(rule: Rule, shelter: ShelterOption, locale: string): Text {
  */
 function ruleAnswer(state: DialogueState, rule: Rule, shelter: ShelterOption): Step {
   const base = { ...state, askedRule: undefined };
-  if (shelter.dvShelter !== false) {
-    return fixedReply(base, t('chat.rules.dv'), 'rules', intentChips(state.ctx), { results: { referralShelterId: shelter.id } });
+  // the newest list and everything chat has seen before must both say it is not a DV shelter
+  const dv = shelter.dvShelter === true ? true : knownDv(state.ctx, shelter.id);
+  if (shelter.dvShelter !== false || dv !== false) {
+    return fixedReply(base, t('chat.rules.dv'), 'rules', intentChips(state.ctx), dv === true ? { results: { referralShelterId: shelter.id } } : {}); // no request form for a shelter of unknown kind
   }
   return fixedReply(base, ruleText(rule, shelter, state.ctx.locale), 'rules', intentChips(state.ctx), { after: [{ kind: 'text', text: t('chat.rules.check') }] });
 }
@@ -325,16 +328,11 @@ function ruleNotListed(state: DialogueState): Step {
   return fixedReply({ ...state, askedRule: undefined }, t('chat.rules.notListed'), 'rules', fixedChips());
 }
 
-function sameShelter(name: string, want: string): boolean {
-  const n = plain(name);
-  return n === want || (want.length >= 4 && n.includes(want)) || (n.length >= 4 && want.includes(n));
-}
-
 /**
  * A rules question (D7). The shelter is a position on the newest list, a name on it, the shelter of the
  * hold that is open, or the only result. It is answered from the results already loaded: no request.
  */
-function rulesQuestion(state: DialogueState, q: RulesQuestion): Step {
+function rulesQuestion(state: DialogueState, q: RulesQuestion, raw = ''): Step {
   const ctx = state.ctx;
   const list = ctx.lastResults;
   const noList = (): Step => fixedReply({ ...state, askedRule: undefined }, t('chat.rules.noList'), 'rules', [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }, ...intentChips(ctx)]);
@@ -343,6 +341,8 @@ function rulesQuestion(state: DialogueState, q: RulesQuestion): Step {
     const s = push({ ...state, missStreak: 0 }, { from: 'bot', text: t('chat.rules.which'), chips, openInForm: '/outreach', reply: 'rules' });
     return { state: { ...s, askedRule: q.rule }, effects: [helpMetric] };
   };
+  const ordinalName = namedWithOrdinal(raw, list);
+  if (ordinalName.length === 1) return ruleAnswer(state, q.rule, ordinalName[0]);
   if (q.position) {
     if (list.length === 0) return noList();
     if (q.position > list.length) return fixedReply({ ...state, askedRule: undefined }, t('chat.follow.pastEnd.search', { n: list.length }), 'rules', intentChips(ctx));
@@ -354,9 +354,12 @@ function rulesQuestion(state: DialogueState, q: RulesQuestion): Step {
     return hits.length > 1 ? which(hits) : ruleNotListed(state);
   }
   const ph = state.phase;
-  const held = 'slots' in ph && ph.intent === 'place_hold' && ph.slots.shelterId ? list.find((o) => o.id === ph.slots.shelterId) : undefined;
-  if (held) return ruleAnswer(state, q.rule, held);
   if (list.length === 0) return noList();
+  // a hold that is open is what "is there a curfew" is about; never answer about another shelter above its card
+  if ('slots' in ph && ph.intent === 'place_hold' && ph.slots.shelterId) {
+    const held = list.find((o) => o.id === ph.slots.shelterId);
+    return held ? ruleAnswer(state, q.rule, held) : ruleNotListed(state);
+  }
   return list.length === 1 ? ruleAnswer(state, q.rule, list[0]) : which(list);
 }
 
@@ -815,7 +818,9 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
   const ctx = state.ctx;
   switch (event.type) {
     case 'open':
-      return { state: idleReply(initialState(ctx), t('chat.welcome')), effects: [] };
+      // Opened again: the messages go, so the list they showed goes too. A question about it would be answered
+      // from nothing on screen. Which shelters are DV shelters is still remembered.
+      return { state: idleReply(initialState(state.messages.length > 0 ? { ...ctx, lastResults: [] } : ctx), t('chat.welcome')), effects: [] };
 
     case 'context': {
       const next = { ...state, ctx: mergeContext(ctx, event.patch) };
@@ -978,7 +983,7 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       // Rules of a listed shelter (shelter-facts-in-answers D7): after the danger, location and topic checks,
       // before the templates and the question matcher. Answered from the loaded results.
       const aboutRules = readRulesQuestion(raw);
-      if (aboutRules) return rulesQuestion(s, aboutRules);
+      if (aboutRules) return rulesQuestion(s, aboutRules, raw);
       if (askedRule) {
         // the answer to "Which shelter?": a position or a name on the list. Anything else is read as usual.
         const pos = readPosition(raw);

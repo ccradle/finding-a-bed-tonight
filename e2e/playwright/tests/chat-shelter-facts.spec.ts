@@ -160,13 +160,15 @@ test.describe('chat: shelter facts in answers', () => {
   });
 
   test('a DV-flagged result: no rules on its card, and one reply for every rules question', async ({ dvOutreachPage: page }) => {
+    // the microphone button is drawn only when the browser has speech recognition
+    await page.addInitScript('window.SpeechRecognition = window.webkitSpeechRecognition = class { start() {} stop() {} abort() {} };');
     // as if a rule had slipped through: chat must still show and say nothing of it
     await searchInChat(page, [row(1, 'Oak Commons', 10 * 60, { constraints: RULES }), row(2, 'Protected Shelter', 20 * H, { dvShelter: true, address: undefined, constraints: { ...RULES, curfewTime: '21:47', maxStayDays: 173 } })]);
     const dvCard = page.getByTestId('chat-result-bed').nth(1);
     await expect(dvCard.getByTestId('chat-result-facts')).toHaveCount(0);
     await expect(dvCard).not.toContainText('21:47');
-    // the old-count advice does appear
-    await expect(dvCard.getByTestId('chat-old-count-advice')).toBeVisible();
+    // the old-count advice does appear, and does not suggest that a phone call is enough
+    await expect(dvCard.getByTestId('chat-old-count-advice')).toHaveText('This count is 20 hours old. Do not send anyone until a screening request is accepted.');
 
     const replies: string[] = [];
     for (const q of ["what's the curfew at the second one", 'does the second one allow pets', 'how long can someone stay at Protected Shelter']) {
@@ -178,5 +180,82 @@ test.describe('chat: shelter facts in answers', () => {
     expect(new Set(replies).size).toBe(1);
     expect(replies[0]).toContain('Ask during the screening request.');
     expect(replies[0]).not.toMatch(/21:47|9:47|173|pets|curfew/i);
+    // the microphone is off while that reply is on screen
+    await expect(page.getByTestId('chat-mic')).toBeDisabled();
+  });
+
+  test('"Request screening" opens the request form for that shelter, once', async ({ dvOutreachPage: page }) => {
+    const sent: Row[] = [];
+    await page.route('**/api/v1/dv-referrals', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent.push(route.request().postDataJSON() as Row);
+      return route.fulfill({ status: 201, json: { id: ID(8), status: 'PENDING' } });
+    });
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60), row(2, 'Protected Shelter', 10 * 60, { dvShelter: true, address: undefined })]);
+    await say(page, 'does the second one allow pets');
+    await lastBot(page).getByTestId('chat-result-screening').click();
+    const form = page.getByTestId('referral-modal');
+    await expect(form).toBeVisible();
+    await expect(form).toBeFocused();
+    await expect(page.getByTestId('referral-shelter')).toContainText('Protected Shelter');
+    await expect(page.getByTestId('chat-sheet')).toHaveCount(0);
+    expect(page.url()).not.toContain(ID(2));
+    await page.getByTestId('referral-callback').fill('919-555-0111');
+    await page.getByTestId('referral-submit').click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ shelterId: ID(2), populationType: 'SINGLE_ADULT' });
+    await page.reload();
+    await expect(page.getByTestId('chat-trigger')).toBeVisible();
+    await expect(form).toHaveCount(0);
+  });
+
+  test('a DV-flagged result with no open bed: says so, and offers no button that leads nowhere', async ({ dvOutreachPage: page }) => {
+    const full = [{ populationType: 'SINGLE_ADULT', bedsTotal: 5, bedsOccupied: 5, bedsOnHold: 0, bedsAvailable: 0, acceptingNewGuests: true, overflowBeds: 0 }];
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60), row(2, 'Protected Shelter', 10 * 60, { dvShelter: true, address: undefined, availability: full })]);
+    const card = page.getByTestId('chat-result-bed').nth(1);
+    await expect(card.getByTestId('chat-result-screening-none')).toHaveText('No beds are open there now.');
+    await expect(card.getByTestId('chat-result-screening')).toHaveCount(0);
+    await say(page, 'does the second one allow pets');
+    await expect(lastBot(page).getByTestId('chat-result-screening-none')).toBeVisible();
+    await expectNoAxeViolations(page, 'DV result with no open bed');
+  });
+
+  test('a DV-flagged result with no counts at all is not called full', async ({ dvOutreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60), row(2, 'Protected Shelter', null, { dvShelter: true, address: undefined, availability: [] })]);
+    const card = page.getByTestId('chat-result-bed').nth(1);
+    await expect(card).toContainText('No bed counts listed');
+    await expect(card.getByTestId('chat-result-screening-none')).toContainText('No bed counts are listed there');
+    await expect(card).not.toContainText('No beds');
+  });
+
+  test('"Request screening" while offline says a connection is needed, whatever the page shows', async ({ dvOutreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60), row(2, 'Protected Shelter', 10 * 60, { dvShelter: true, address: undefined })]);
+    await page.getByTestId('chat-result-bed').nth(1).getByTestId('chat-result-screening').scrollIntoViewIfNeeded();
+    await page.context().setOffline(true);
+    await page.getByTestId('chat-result-bed').nth(1).getByTestId('chat-result-screening').click();
+    await expect(page.getByTestId('referral-modal')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="offline-referral-msg-"]')).toBeVisible();
+    await page.context().setOffline(false);
+  });
+
+  test('closed and opened again, chat no longer answers about the earlier list', async ({ dvOutreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60), row(2, 'Protected Shelter', 10 * 60, { dvShelter: true, address: undefined })]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('chat-sheet')).toHaveCount(0);
+    await openChat(page);
+    const replies: string[] = [];
+    for (const name of ['Protected Shelter', 'Nowhere Shelter']) {
+      await say(page, `does ${name} allow pets`);
+      replies.push((await lastBot(page).innerText()).trim());
+      await expect(lastBot(page).getByTestId('chat-result-screening')).toHaveCount(0);
+    }
+    expect(replies[0]).toBe(replies[1]);
+  });
+
+  test('a guide dog is not answered with the pets rule', async ({ outreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60)]);
+    await say(page, 'does Oak Commons allow guide dogs');
+    await expect(lastBot(page)).toContainText('Oak Commons: no rule is listed for service or support animals');
+    await expect(lastBot(page)).not.toContainText('pets are not listed');
   });
 });

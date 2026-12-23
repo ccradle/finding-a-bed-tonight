@@ -5,6 +5,7 @@ import { DataAge } from '../../components/DataAge';
 import { OldCountAdvice } from '../../components/OldCountAdvice';
 import { isOldCount } from '../../utils/countAge';
 import { listOf } from '../dialogue/lists';
+import type { ScreeningTarget } from '../dialogue/context';
 import { toShelterOption, type BedSearchRow, type ReferralToken, type DemandData } from '../actions/actions';
 import type { Period } from '../parser/recognizers';
 import { color } from '../../theme/colors';
@@ -19,10 +20,36 @@ import { text, weight } from '../../theme/typography';
  */
 const FIRST = 8;
 
-export function ResultCards({ message, onChip, onNavigate }: {
+/** Router state, not the address bar: it names the shelter whose request form the search page opens. */
+export interface ScreeningState { requestScreening: { shelterId: string; shelterName: string; populationType: string } }
+
+/**
+ * The way to the screening request. It opens the form for that shelter; with several groups open, one button
+ * each. With no bed open, or no counts, there is no request to make, so it says which and shows no button.
+ */
+function ScreeningButtons({ shelterId, target, onNavigate }: { shelterId: string; target?: ScreeningTarget; onNavigate: (url: string, state?: ScreeningState) => void }) {
+  const intl = useIntl();
+  const label = intl.formatMessage({ id: 'chat.card.requestScreening' });
+  if (target?.groups.length === 0) return <p data-testid="chat-result-screening-none" style={{ margin: '8px 0 0', fontSize: text.sm, color: color.textSecondary }}>{intl.formatMessage({ id: target.counted ? 'chat.card.screeningNoBeds' : 'chat.card.screeningNoCounts' })}</p>;
+  return (
+    <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {target
+        ? target.groups.map((g) => (
+          <button key={g} type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach', { requestScreening: { shelterId, shelterName: target.name, populationType: g } })}>
+            {target.groups.length > 1 ? `${label}: ${intl.formatMessage({ id: `chat.population.${g}` })}` : label}
+          </button>
+        ))
+        : <button type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach')}>{label}</button>}
+    </div>
+  );
+}
+
+export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
   message: Message;
   onChip: (chip: Chip) => void;
-  onNavigate: (url: string) => void;
+  onNavigate: (url: string, state?: ScreeningState) => void;
+  /** The screening target for a shelter on the newest list; undefined when it is not on it. */
+  screeningTarget: (shelterId: string) => ScreeningTarget | undefined;
 }) {
   const intl = useIntl();
   const [all, setAll] = useState(false);
@@ -54,10 +81,10 @@ export function ResultCards({ message, onChip, onNavigate }: {
             <li key={s.shelterId} ref={i === FIRST ? nextRef : undefined} tabIndex={i === FIRST ? -1 : undefined} style={cardStyle} data-testid="chat-result-bed">
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
                 <span style={{ fontWeight: weight.semibold, color: color.text }}>{first + i}. {s.shelterName}</span>
-                {s.county && !s.dvShelter ? <span style={{ color: color.textTertiary, fontSize: text.xs }}>{s.county}</span> : null}
+                {s.county && s.dvShelter === false ? <span style={{ color: color.textTertiary, fontSize: text.xs }}>{s.county}</span> : null}
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: text.sm, color: color.textSecondary, marginTop: 4 }}>
-                {s.groups.length === 0 ? <span>{intl.formatMessage({ id: 'chat.card.beds' }, { n: 0 })}</span> : null}
+                {s.groups.length === 0 ? <span data-testid="chat-result-no-counts">{intl.formatMessage({ id: 'chat.card.noCounts' })}</span> : null}
                 {s.groups.map((g) => (
                   <span key={g.populationType} data-testid="chat-result-open">
                     {s.groups.length > 1 ? `${intl.formatMessage({ id: `chat.population.${g.populationType}` })}: ` : ''}
@@ -75,13 +102,9 @@ export function ResultCards({ message, onChip, onNavigate }: {
                     s.constraints.maxStayDays ? `${intl.formatMessage({ id: 'search.maxStay' })}: ${s.constraints.maxStayDays} ${intl.formatMessage({ id: 'search.days' })}` : ''].filter(Boolean).join(' · ')}
                 </div>
               ) : null}
-              {!allOld && isOldCount(s.dataAgeSeconds) ? <OldCountAdvice ageSeconds={s.dataAgeSeconds} data-testid="chat-old-count-advice" /> : null}
+              {(!allOld || s.dvShelter !== false) && isOldCount(s.dataAgeSeconds) ? <OldCountAdvice ageSeconds={s.dataAgeSeconds} screening={s.dvShelter !== false} data-testid="chat-old-count-advice" /> : null}
               {s.dvShelter ? (
-                <div style={{ marginTop: 8 }}>
-                  <button type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach')}>
-                    {intl.formatMessage({ id: 'chat.card.requestScreening' })}
-                  </button>
-                </div>
+                <ScreeningButtons shelterId={s.shelterId} target={{ name: s.shelterName, groups: s.groups.filter((g) => g.open > 0).map((g) => g.populationType), counted: s.groups.length > 0 }} onNavigate={onNavigate} />
               ) : holdable && s.dvShelter === false ? (
                 <div style={{ marginTop: 8 }}>
                   <button type="button" style={secondaryBtn} data-testid="chat-result-hold" onClick={() => onChip({ kind: 'hold', shelter: toShelterOption(s), text: { key: 'chat.card.hold' } })}>
@@ -181,13 +204,8 @@ export function ResultCards({ message, onChip, onNavigate }: {
   }
 
   if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv') {
-    return (
-      <div style={{ marginTop: 8 }}>
-        <button type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach')}>
-          {intl.formatMessage({ id: 'chat.card.requestScreening' })}
-        </button>
-      </div>
-    );
+    const { referralShelterId } = r as { referralShelterId: string };
+    return <ScreeningButtons shelterId={referralShelterId} target={screeningTarget(referralShelterId)} onNavigate={onNavigate} />;
   }
 
   return null;

@@ -58,6 +58,8 @@ public class DailyUtilizationSummaryRepository {
                         + "avg_utilization, max_occupied, min_available, snapshot_count "
                         + "FROM daily_utilization_summary "
                         + "WHERE tenant_id = ? AND summary_date BETWEEN ? AND ? "
+                        // the summary table has no DV policy of its own; the shelter table's hides DV rows
+                        + "AND EXISTS (SELECT 1 FROM shelter s WHERE s.id = daily_utilization_summary.shelter_id) "
                         + "ORDER BY summary_date, shelter_id, population_type",
                 this::mapRow, tenantId, from, to);
     }
@@ -72,6 +74,7 @@ public class DailyUtilizationSummaryRepository {
                         + "avg_utilization, max_occupied, min_available, snapshot_count "
                         + "FROM daily_utilization_summary "
                         + "WHERE tenant_id = ? AND shelter_id = ? AND summary_date BETWEEN ? AND ? "
+                        + "AND EXISTS (SELECT 1 FROM shelter s WHERE s.id = daily_utilization_summary.shelter_id) "
                         + "ORDER BY summary_date, population_type",
                 this::mapRow, tenantId, shelterId, from, to);
     }
