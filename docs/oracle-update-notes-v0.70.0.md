@@ -63,7 +63,7 @@ not-applicable:
   - Chat metric names (`ChatMetrics`, `ChatMetricsController`): seven more commands.
 - Frontend: search page and coordinator dashboard (`OutreachSearch`, `CoordinatorDashboard`, new `components/RuleTags`, new `utils/ruleTags` and `utils/clock`), and inside the lazy chat chunk the everyday tasks, the screening request and the staff arrival (`understand/tasks.ts` new, `dialogue/reducer.ts`, `dialogue/types.ts`, `actions/actions.ts`, `parser/intents.ts`, `ui/ResultCards.tsx`, `ui/ChatSheet.tsx`); `i18n/en.json` + `es.json`; three what's-new entries.
 - Docs: FOR-COORDINATORS, FOR-COC-ADMINS, FOR-DEVELOPERS, partial-participation-guide, CHANGELOG.
-- Scripts: the rehearsal's minted-token drill sends its 25 requests at once (`scripts/deploy-rehearsal.sh`, Step 8.12).
+- Scripts: four rehearsal checks send their burst from one process (`scripts/deploy-rehearsal.sh`, Steps 8.12 and 8.18).
 - Tests only: chat `repeatedWords` (every word the readers know, repeated, must be read quickly), `IntakeStatusIntegrationTest`, `StaffConfirmArrivalIntegrationTest`, additions to `DvReferralIntegrationTest`, `ReservationIntegrationTest`, `ChatMetricsTest`; browser specs `intake-status`, `chat-everyday`, `chat-referral` and changes to twenty others; the task set and the held-back set for chat (`tasks.csv`, `heldBackTasks.csv`); regenerated picture baselines.
 
 **Out of scope**
@@ -108,7 +108,7 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release commit.**
+- [ ] **Rehearsal within 72 h, twice, green, on the release commit.** Runs 1 and 2 (2026-12-23) each failed one check, and in both the check was at fault: it sent its requests one process at a time, and the laptop was slow enough that the limit refilled (run 1, 25 requests in 5 s) or the 10-second memory of an unknown key id expired (run 2, 20 requests in 10 s). The product answered correctly both times. The checks were corrected; runs 3 and 4 count.
 - [x] **Backend suite green** — 1,779 tests, 0 failures (`logs/v070-full-be.log`); nothing under `backend/` changed after it.
 - [x] **Frontend** — 1,816 unit tests and the 12-test repeated-word sweep, lint, type check, build; chat chunk 70,538 of 71,680 bytes.
 - [x] **Browser suites through nginx, local** — the whole suite: 505 passed, 0 failed, 44 skipped (opt-in picture and platform specs). DV, referral, coordinator, chat and search specs again after the tenant checks: 163 passed, 4 skipped. Two chat patterns were corrected after both runs (CodeQL, exponential backtracking); CI ran on that commit.

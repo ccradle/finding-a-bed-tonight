@@ -1067,6 +1067,13 @@ else
     edge_get() {  # $1 forged ip, $2 path, rest: extra curl args -> http code
         curl -s -o /dev/null -w '%{http_code}' -H "X-Real-IP: $1" "${@:3}" "$NGX$2"
     }
+    # A burst has to reach nginx faster than its bucket refills. One curl process per request does not promise that
+    # on a busy laptop (v0.70.0 run 1: 25 requests in 5 s), so one process sends them all in parallel.
+    edge_burst() {  # $1 count, $2 forged ip, $3 path, rest: extra curl args -> space-separated http codes
+        local args=() i
+        for i in $(seq 1 "$1"); do args+=(--next -s -o /dev/null -w '%{http_code} ' -H "X-Real-IP: $2" "${@:4}" "$NGX$3"); done
+        curl --parallel --parallel-immediate --parallel-max "$1" "${args[@]:1}" 2>>"$LOG" || true
+    }
 
     # e. independent anonymous buckets: .1 and .2 alternate, 3 each (burst 3 at 1/s) -> no 429
     CODES=""; for _ in 1 2 3; do CODES+="$(edge_get 203.0.113.1 /api/v1/shelters) $(edge_get 203.0.113.2 /api/v1/shelters) "; done
@@ -1079,7 +1086,7 @@ else
 
     sleep 1   # let every bucket drain to its base rate before the next scenario
     # f. anonymous exhaustion for .3, then a bearer request from .3 passes (api_anon does not count it)
-    ANON=""; for _ in 1 2 3 4 5 6; do ANON+="$(edge_get 203.0.113.3 /api/v1/shelters) "; done
+    ANON="$(edge_burst 6 203.0.113.3 /api/v1/shelters)"
     [[ "$ANON" == *429* ]] && ok "  Anonymous burst from one address rejected ($ANON)" || fail "EDGE_ANON_LIMIT" "api_anon did not reject an anonymous burst: $ANON"
     BEARER_CODE="$(edge_get 203.0.113.3 /api/v1/shelters -H "Authorization: Bearer $TOKEN")"
     [[ "$BEARER_CODE" == "200" ]] && ok "  Bearer request from the exhausted address passes (api_anon skips bearer traffic)" \
@@ -1101,8 +1108,7 @@ else
 
     sleep 1   # let every bucket drain to its base rate before the next scenario
     # g. minted tokens do not escape api_addr (.4: 25 requests at once, each a different fake 3-segment token; burst 20)
-    #    One curl process with --parallel, as in scenario i. Sent one process at a time, 25 requests took 5 s on a
-    #    busy laptop (v0.70.0 run 1); at 1/s the bucket refilled 5 places and all 25 rightly passed.
+    #    Not edge_burst: each request needs its own token.
     MINT_ARGS=(); for n in $(seq 1 25); do
         MINT_ARGS+=(--next -s -o /dev/null -w '%{http_code} ' -H 'X-Real-IP: 203.0.113.4' -H "Authorization: Bearer aaa.bbb.minted$n" "$NGX/api/v1/shelters")
     done
@@ -1112,7 +1118,7 @@ else
 
     sleep 1   # let every bucket drain to its base rate before the next scenario
     # h. auth path backstop: 6 bad logins from .5 (burst 2 at 1/s) -> 429 + zone auth_ip in the error log
-    AUTH=""; for _ in 1 2 3 4 5 6; do AUTH+="$(curl -s -o /dev/null -w '%{http_code} ' -H 'X-Real-IP: 203.0.113.5' -H 'Content-Type: application/json' -d '{"tenantSlug":"dev-coc","email":"nobody@dev.fabt.org","password":"wrong"}' "$NGX/api/v1/auth/login")"; done
+    AUTH="$(edge_burst 6 203.0.113.5 /api/v1/auth/login -H 'Content-Type: application/json' -d '{"tenantSlug":"dev-coc","email":"nobody@dev.fabt.org","password":"wrong"}')"
     [[ "$AUTH" == *429* ]] && ok "  Login flood from one address rejected before the backend ($AUTH)" || fail "EDGE_AUTH_IP" "auth_ip did not reject a login flood: $AUTH"
     docker logs "$FE_CONTAINER" 2>&1 | grep -q 'by zone "auth_ip"' && ok "  error log attributes the rejection to zone auth_ip" || fail "EDGE_AUTH_IP_LOG" "no 'by zone \"auth_ip\"' line in the frontend error log"
 
@@ -1517,11 +1523,11 @@ fk_hits() {  # negative-cache hit counter; MetricsConfig's common tag puts appli
     curl -sf "$METRICS" 2>/dev/null | awk '/^cache_gets_total\{/ && index($0, "cache=\"fabt.security.kid.unknown\"") && index($0, "result=\"hit\"") {s += $NF} END {printf "%d", s}'
 }
 FK_HITS0="$(fk_hits)"
-FK_CODES=""; FK_BODIES=""
-for _ in $(seq 1 20); do
-    out="$(curl -s -w '|%{http_code}' "$NGX/api/v1/shelters" -H "Authorization: Bearer $FK_TOKEN" -H 'X-Real-IP: 203.0.113.77')"
-    FK_CODES="$FK_CODES ${out##*|}"; FK_BODIES="$FK_BODIES $(printf '%s' "${out%|*}" | sha256sum | cut -c1-12)"
-done
+# One curl process, one request after another: the negative cache forgets a kid 10 s after the first miss, and 20
+# separate processes took longer than that on a busy laptop (v0.70.0 run 2: a second, correct miss).
+FK_ARGS=(); for n in $(seq 1 20); do FK_ARGS+=(-o "$ARTIFACT_DIR/forged-kid-body-$n.txt" "$NGX/api/v1/shelters"); done
+FK_CODES=" $(curl -s -w '%{http_code} ' -H "Authorization: Bearer $FK_TOKEN" -H 'X-Real-IP: 203.0.113.77' "${FK_ARGS[@]}" 2>>"$LOG" || true)"
+FK_BODIES=""; for n in $(seq 1 20); do FK_BODIES="$FK_BODIES $(sha256sum < "$ARTIFACT_DIR/forged-kid-body-$n.txt" 2>/dev/null | cut -c1-12)"; done
 if [[ "$(echo "$FK_CODES" | tr ' ' '\n' | grep -c '^401$')" -eq 20 && "$(echo "$FK_BODIES" | tr ' ' '\n' | grep -v '^$' | sort -u | wc -l)" -eq 1 ]]; then
     ok "  20 forged-kid requests: all 401 with one identical body (no cached-vs-uncached oracle)"
 else
