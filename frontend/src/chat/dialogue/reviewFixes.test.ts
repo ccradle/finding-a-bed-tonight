@@ -3,7 +3,7 @@ import en from '../../i18n/en.json';
 import es from '../../i18n/es.json';
 import { buildGrammar } from '../parser/parser';
 import { readRulesQuestion, sameShelter } from '../understand/rules';
-import { openGroupsAt } from './context';
+import { screeningTarget } from './context';
 import { initialState, reduce } from './reducer';
 import type { Context, DialogueState, ShelterOption } from './types';
 
@@ -53,11 +53,14 @@ describe('an open Confirm card', () => {
 
 describe('service and support animals are never answered with the pets rule', () => {
   const asks = ['does Oak Commons allow guide dogs', 'can I bring a seeing eye dog', 'do they allow assistance dogs', 'do they take therapy dogs', 'is my guide dog allowed', 'does Oak Commons allow service dogs',
-    'do they allow emotional support animals', '¿aceptan perros guía?', '¿aceptan perros lazarillos?', '¿aceptan animales de servicio?'];
+    'do they allow emotional support animals', 'do they allow emotional support cats', 'do they allow comfort dogs', 'do they allow hearing dogs', 'are support pets allowed',
+    '¿aceptan animales de soporte emocional?', '¿aceptan perros de soporte emocional?', '¿animal de asistencia emocional se permite?', '¿aceptan perros guía?', '¿aceptan perros lazarillos?', '¿aceptan animales de servicio?'];
   it.each(asks)('%s', (q) => expect(key(say(start([oak]), q).state)).toBe('chat.rules.serviceAnimal'));
   it.each(asks.filter((q) => !q.includes('Oak')))('one DV sentence: %s', (q) => expect(key(say(start([dv('Harbor House')]), q).state)).toBe('chat.rules.dv'));
   it('pets are still pets, and another rule in the sentence is still read', () => {
     expect(readRulesQuestion('do they allow dogs')?.rule).toBe('pets');
+    expect(readRulesQuestion('¿esa acepta perros?')?.rule).toBe('pets'); // "esa" is "that one"
+    expect(readRulesQuestion('do they allow companion animals')?.rule).toBe('pets');
     expect(readRulesQuestion('is there a curfew if I have a guide dog')?.rule).toBe('curfew');
     expect(readRulesQuestion('beds for a man with a service dog')).toBeNull();
   });
@@ -73,6 +76,11 @@ describe('DV memory, reopening and screening', () => {
   it('a shelter seen as DV before gets the DV sentence even when the newest list says otherwise', () => {
     expect(key(say(start([oak], { dvFlags: { oak: true } }), 'is there a curfew').state)).toBe('chat.rules.dv');
   });
+  it('a shelter of unknown kind gives no rule and no screening request', () => {
+    const s = say(start([{ ...oak, dvShelter: undefined }]), 'does Oak Commons allow pets').state;
+    expect(key(s)).toBe('chat.rules.dv');
+    expect(last(s).results).toBeUndefined();
+  });
   it('reopening chat forgets the list but not which shelters are DV', () => {
     const opened = reduce(start([dv('Harbor House')], { dvFlags: { dv1: true } }), { type: 'open' }, deps).state;
     const s = reduce(opened, { type: 'open' }, deps).state;
@@ -81,8 +89,9 @@ describe('DV memory, reopening and screening', () => {
     expect(key(say(s, 'does Harbor House allow pets').state)).toBe(key(say(s, 'does Nowhere House allow pets').state));
   });
   it('the screening button knows which groups are open, and that none is', () => {
-    expect(openGroupsAt(start([dv('Harbor House')]).ctx, 'dv1')).toEqual(['DV_SURVIVOR']);
-    expect(openGroupsAt(start([dv('Harbor House', { DV_SURVIVOR: 0 })]).ctx, 'dv1')).toEqual([]);
-    expect(openGroupsAt(start([]).ctx, 'dv1')).toBeUndefined();
+    expect(screeningTarget(start([dv('Harbor House')]).ctx, 'dv1')).toEqual({ name: 'Harbor House', groups: ['DV_SURVIVOR'], counted: true });
+    expect(screeningTarget(start([dv('Harbor House', { DV_SURVIVOR: 0 })]).ctx, 'dv1')).toMatchObject({ groups: [], counted: true });
+    expect(screeningTarget(start([dv('Harbor House', {})]).ctx, 'dv1')).toMatchObject({ groups: [], counted: false }); // no counts is not the same as full
+    expect(screeningTarget(start([]).ctx, 'dv1')).toBeUndefined();
   });
 });

@@ -278,7 +278,7 @@ export function OutreachSearch() {
   const [queuedHolds, setQueuedHolds] = useState<QueuedHold[]>([]);
 
   // DV referral state
-  const [referralModal, setReferralModal] = useState<{ shelterId: string; popType: string } | null>(null);
+  const [referralModal, setReferralModal] = useState<{ shelterId: string; shelterName: string; popType: string } | null>(null);
   const [referralForm, setReferralForm] = useState({ householdSize: 1, urgency: 'STANDARD', specialNeeds: '', callbackNumber: '' });
   const [referralSubmitting, setReferralSubmitting] = useState(false);
   const [myReferrals, setMyReferrals] = useState<ReferralToken[]>([]);
@@ -290,13 +290,13 @@ export function OutreachSearch() {
   // "Request screening" in chat: open the request form for that shelter. The shelter travels in the router
   // state, which is cleared at once, so a reload or Back does not open the form again.
   const navigate = useNavigate();
-  const asked = (location.state as { requestScreening?: { shelterId: string; populationType: string } } | null)?.requestScreening;
+  const asked = (location.state as { requestScreening?: { shelterId: string; shelterName: string; populationType: string } } | null)?.requestScreening;
   useEffect(() => {
     if (!asked) return;
     navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: null });
     if (!isOnline) { setOfflineReferralShelterId(asked.shelterId); return; }
     setReferralError(null);
-    setReferralModal({ shelterId: asked.shelterId, popType: asked.populationType });
+    setReferralModal({ shelterId: asked.shelterId, shelterName: asked.shelterName, popType: asked.populationType });
   }, [asked, isOnline, navigate, location.pathname, location.search, location.hash]);
 
   const fetchBeds = useCallback(async () => {
@@ -1058,6 +1058,12 @@ export function OutreachSearch() {
         aria-label={intl.formatMessage({ id: 'search.resultsRegion' })}
         data-testid="search-results-region"
       >
+      {/* asked for from chat while offline, for a shelter this list does not show */}
+      {offlineReferralShelterId && !isOnline && !filtered.some((r) => r.shelterId === offlineReferralShelterId) && (
+        <div data-testid="offline-referral-msg-page" role="alert" style={{ marginBottom: 10, padding: '10px 14px', borderRadius: 8, backgroundColor: color.warningBg, color: color.warning, fontSize: text.xs, fontWeight: weight.medium }}>
+          <FormattedMessage id="search.referralOfflineNoPhone" />
+        </div>
+      )}
       {!loading && allCountsOld && (
         <OldCountAdvice forWholeList data-testid="old-count-advice-all" />
       )}
@@ -1169,8 +1175,8 @@ export function OutreachSearch() {
                 {Boolean(r.constraints?.maxStayDays) && (<><FormattedMessage id="search.maxStay" />: {r.constraints?.maxStayDays} <FormattedMessage id="search.days" /></>)}
               </div>
             )}
-            {(!allCountsOld || r.dvShelter) && isOldCount(r.dataAgeSeconds) && (
-              <OldCountAdvice ageSeconds={r.dataAgeSeconds} screening={r.dvShelter} data-testid={`old-count-advice-${r.shelterId}`} />
+            {(!allCountsOld || r.dvShelter !== false) && isOldCount(r.dataAgeSeconds) && (
+              <OldCountAdvice ageSeconds={r.dataAgeSeconds} screening={r.dvShelter !== false} data-testid={`old-count-advice-${r.shelterId}`} />
             )}
             {/* Per-population availability pills with hold buttons */}
             {r.availability.length > 0 && (
@@ -1196,7 +1202,7 @@ export function OutreachSearch() {
                         </span>
                       )}
                     </span>
-                    {effectiveAvail > 0 && !r.dvShelter && (
+                    {effectiveAvail > 0 && r.dvShelter === false && (
                       <button
                         data-testid={`hold-bed-${r.shelterId}-${a.populationType}`}
                         onClick={(e) => { e.stopPropagation(); openHoldDialog(r.shelterId, a.populationType, r.shelterName); }}
@@ -1224,7 +1230,7 @@ export function OutreachSearch() {
                           }
                           setOfflineReferralShelterId(null);
                           setReferralError(null);
-                          setReferralModal({ shelterId: r.shelterId, popType: a.populationType });
+                          setReferralModal({ shelterId: r.shelterId, shelterName: r.shelterName, popType: a.populationType });
                         }}
                         style={{
                           padding: '6px 12px', borderRadius: 6, border: 'none',
@@ -1479,6 +1485,9 @@ export function OutreachSearch() {
             <h3 style={{ margin: '0 0 4px', fontSize: text.lg, fontWeight: weight.extrabold, color: color.dvText }}>
               <FormattedMessage id="referral.title" />
             </h3>
+            <p data-testid="referral-shelter" style={{ margin: '0 0 4px', fontSize: text.base, fontWeight: weight.semibold, color: color.text }}>
+              {referralModal.shelterName} · {getPopulationTypeLabel(referralModal.popType, intl)}
+            </p>
             <p style={{ margin: '0 0 16px', fontSize: text.sm, color: color.textTertiary }}>
               <FormattedMessage id="referral.subtitle" />
             </p>

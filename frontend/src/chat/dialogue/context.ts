@@ -12,13 +12,18 @@ export function knownDv(ctx: Context, shelterId?: string): boolean | undefined {
   return flags.includes(false) ? false : undefined;
 }
 
+/** What the screening button needs: the shelter's name, its groups with an open bed, and whether it has any counts at all. */
+export interface ScreeningTarget { name: string; groups: string[]; counted: boolean }
+
 /**
- * The groups with an open bed at a shelter, for the screening button; undefined when no list has the shelter.
+ * The screening target for a shelter on the newest list; undefined when it is not on it.
  * Looked up when the button is drawn: a reply never carries the groups, which would say what kind of shelter it is.
  */
-export function openGroupsAt(ctx: Context, shelterId: string): string[] | undefined {
-  const open = ctx.lastResults.find((o) => o.id === shelterId)?.open;
-  return open && Object.keys(open).filter((g) => open[g] > 0);
+export function screeningTarget(ctx: Context, shelterId: string): ScreeningTarget | undefined {
+  const found = ctx.lastResults.find((o) => o.id === shelterId);
+  if (!found) return undefined;
+  const open = found.open ?? {};
+  return { name: found.name, groups: Object.keys(open).filter((g) => open[g] > 0), counted: Object.keys(open).length > 0 };
 }
 
 export function rememberDv(flags: Record<string, boolean> | undefined, shelters: readonly ShelterOption[]): Record<string, boolean> {

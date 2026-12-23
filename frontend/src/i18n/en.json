@@ -1052,6 +1052,8 @@
   "chat.card.hold": "Hold",
   "chat.card.requestScreening": "Request screening",
   "chat.card.screeningNoBeds": "No beds are open there now.",
+  "chat.card.screeningNoCounts": "No bed counts are listed there, so a request cannot be started here.",
+  "chat.card.noCounts": "No bed counts listed",
   "chat.card.release": "Release",
   "chat.card.expires": "Expires {time}",
   "chat.card.status": "Status: {status}",

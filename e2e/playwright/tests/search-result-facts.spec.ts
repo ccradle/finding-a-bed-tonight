@@ -38,6 +38,8 @@ test.describe('search results: old counts and shelter facts', () => {
     await expect(page.getByTestId(`old-count-advice-${ID(1)}`)).toHaveText(`This count is 20 hours old. ${ADVICE}`);
     await expect(page.getByTestId(`old-count-advice-${ID(2)}`)).toHaveText('This count is 20 hours old. Do not send anyone until a screening request is accepted.');
     for (const n of [2, 3]) await expect(page.getByTestId(`result-facts-${ID(n)}`)).toHaveCount(0);
+    for (const n of [2, 3]) await expect(page.locator(`[data-testid^="hold-bed-${ID(n)}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-testid^="hold-bed-${ID(1)}"]`)).toHaveCount(1);
     await expect(page.getByText('9 Unflagged Way')).toHaveCount(0);
     await expect(page.getByText('21:47')).toHaveCount(0);
   });

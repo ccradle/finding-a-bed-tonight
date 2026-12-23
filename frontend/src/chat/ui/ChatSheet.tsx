@@ -8,7 +8,7 @@ import { isStateChanging } from './chipHelpers';
 import { RecapCardView } from './RecapCard';
 import { ResultCards } from './ResultCards';
 import { listOf } from '../dialogue/lists';
-import { openGroupsAt } from '../dialogue/context';
+import { screeningTarget } from '../dialogue/context';
 import { useSpeechRecognition } from '../voice/useSpeechRecognition';
 import type { BedSearchResult } from '../actions/actions';
 import { color } from '../../theme/colors';
@@ -223,7 +223,7 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
                 <ResultCards
                   message={m}
                   onChip={pickChip}
-                  openGroupsAt={(id) => openGroupsAt(state.ctx, id)}
+                  screeningTarget={(id) => screeningTarget(state.ctx, id)}
                   onNavigate={(url, state) => { onClose(); navigate(url, state ? { state } : undefined); }}
                 />
               ) : null}

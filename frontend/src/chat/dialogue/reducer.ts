@@ -316,8 +316,9 @@ function ruleText(rule: Rule, shelter: ShelterOption, locale: string): Text {
 function ruleAnswer(state: DialogueState, rule: Rule, shelter: ShelterOption): Step {
   const base = { ...state, askedRule: undefined };
   // the newest list and everything chat has seen before must both say it is not a DV shelter
-  if (shelter.dvShelter !== false || knownDv(state.ctx, shelter.id) !== false) {
-    return fixedReply(base, t('chat.rules.dv'), 'rules', intentChips(state.ctx), { results: { referralShelterId: shelter.id } });
+  const dv = shelter.dvShelter === true ? true : knownDv(state.ctx, shelter.id);
+  if (shelter.dvShelter !== false || dv !== false) {
+    return fixedReply(base, t('chat.rules.dv'), 'rules', intentChips(state.ctx), dv === true ? { results: { referralShelterId: shelter.id } } : {}); // no request form for a shelter of unknown kind
   }
   return fixedReply(base, ruleText(rule, shelter, state.ctx.locale), 'rules', intentChips(state.ctx), { after: [{ kind: 'text', text: t('chat.rules.check') }] });
 }

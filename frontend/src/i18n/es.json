@@ -1052,6 +1052,8 @@
   "chat.card.hold": "Reservar",
   "chat.card.requestScreening": "Solicitar evaluación",
   "chat.card.screeningNoBeds": "No hay camas disponibles allí en este momento.",
+  "chat.card.screeningNoCounts": "No hay conteos de camas registrados allí, así que no se puede iniciar una solicitud aquí.",
+  "chat.card.noCounts": "Sin conteo de camas registrado",
   "chat.card.release": "Liberar",
   "chat.card.expires": "Vence {time}",
   "chat.card.status": "Estado: {status}",
