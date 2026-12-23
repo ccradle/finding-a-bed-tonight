@@ -97,6 +97,15 @@ function ordinalInName(text: string, index: number, word: string, rule: RegExp):
   return named(after) || named(before);
 }
 
+/** "The second one": the position a sentence points at, or null. An ordinal inside a name is not one. */
+export function positionIn(text: string): number | null {
+  const pos = text.match(POSITION);
+  if (!pos) return null;
+  const word = pos[1] ?? pos[2];
+  if (pos[2] !== undefined && pos[0].trim() === word && ordinalInName(text, pos.index!, word, /(?!)/)) return null;
+  return ORD.get(word) ?? tableRecognizer.number(word) ?? null;
+}
+
 /**
  * What stands where a shelter's name would: the subject of the question, or what follows "at" / "en".
  * The words that name the rule are taken out first ("accesible en silla de ruedas", "qué documentos piden").

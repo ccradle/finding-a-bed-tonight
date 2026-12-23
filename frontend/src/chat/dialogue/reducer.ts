@@ -17,7 +17,7 @@ import { readSurgeRequest, readUntilAnswer, resolveUntil, REASON_KEYS, REASON_MA
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { isSurgeQuestion, namedWithOrdinal, plain, readRulesQuestion, sameShelter, type Rule, type RulesQuestion } from '../understand/rules';
-import { readGist } from '../understand/gist';
+import { readGist, readListedRule, withoutNames } from '../understand/gist';
 import { readEverydayTask, type EverydayTask } from '../understand/tasks';
 import { isOldCount, oldCountAdvice } from '../../utils/countAge';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
@@ -840,7 +840,8 @@ function everydayTask(state: DialogueState, task: EverydayTask): Step | null {
 /** What the sentence is about by its ideas, carried out by the same code as the strict patterns. */
 function gistTask(state: DialogueState, raw: string): Step | null {
   const mine = intentsForUser(state.ctx.roles, state.ctx.dvAccess);
-  const gist = readGist(raw, {
+  const listed = state.ctx.lastResults.map((o) => o.name);
+  const gist = readGist(withoutNames(raw, listed), {
     outreach: state.ctx.roles.includes('OUTREACH_WORKER'),
     coordinator: mine.includes('update_counts') && state.ctx.myShelters.length > 0,
     admin: state.ctx.roles.includes('COC_ADMIN'),
@@ -1177,7 +1178,9 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       // a count or capacity change that happens to use a topic word ("added 8 bunks so bump our total up 8") is
       // a change, for those who may make one
       const mayCount = intentsForUser(ctx.roles, ctx.dvAccess).includes('update_counts');
-      const topic = mayCount && (readCapacityReport(raw) || readCountReport(raw)) ? null : findTopic(raw);
+      const found = mayCount && (readCapacityReport(raw) || readCountReport(raw)) ? null : findTopic(raw);
+      // "does Oak Commons want a birth certificate" asks about its papers, not where to get one
+      const topic = found?.kind === 'plain' && found.topic === 'otherService' && readListedRule(raw, ctx.lastResults.map((o) => o.name))?.rule === 'papers' ? null : found;
       if (topic) {
         if (topic.kind === 'plain' && !topic.only) {
           // a bed question beside the topic ("can't climb to a top bunk, what's open"): the part that is not
@@ -1196,12 +1199,14 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       if (aboutHolds) return holdQuestion(s, aboutHolds);
       // Everyday questions that one read answers (chat-task-coverage 2.6 to 2.8)
       const everyday = readEverydayTask(raw);
-      const did = everyday && everydayTask(s, everyday);
+      // past holds are an outreach page: for an admin the same words are about holds that never cleared
+      const did = everyday && !(everyday.kind === 'pastHolds' && !ctx.roles.includes('OUTREACH_WORKER')) && everydayTask(s, everyday);
       if (did) return did;
       // The same tasks in wordings no pattern knows. Only with nothing open, and only where no template but the
       // bed search matched: a question or a card that is open is answered first.
-      if ((s.phase.kind === 'idle' || s.phase.kind === 'result') && (candidates.length === 0 || candidates[0].intent === 'search_beds')
-        && !(mayCount && (readCapacityReport(raw) || readCountReport(raw)))) {
+      const loose = (s.phase.kind === 'idle' || s.phase.kind === 'result') && (candidates.length === 0 || candidates[0].intent === 'search_beds')
+        && !(mayCount && (readCapacityReport(raw) || readCountReport(raw)));
+      if (loose) {
         const guess = gistTask(s, raw);
         if (guess) return guess;
       }
@@ -1209,6 +1214,9 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       // before the templates and the question matcher. Answered from the loaded results.
       const aboutRules = readRulesQuestion(raw);
       if (aboutRules) return rulesQuestion(s, aboutRules, raw);
+      // the same in looser words, only for a shelter on the list; the answer refuses DV shelters as always
+      const aboutListed = loose ? readListedRule(raw, ctx.lastResults.map((o) => o.name)) : null;
+      if (aboutListed) return rulesQuestion(s, aboutListed, raw);
       if (askedRule) {
         // the answer to "Which shelter?": a position or a name on the list. Anything else is read as usual.
         const pos = readPosition(raw);

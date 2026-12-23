@@ -132,7 +132,7 @@ const TYPES: Array<[string, string[]]> = [
   ['TRANSITIONAL', [`transitional ${KIND}`, `${LUGAR} (?:transitori[oa]s?|transicional(?:es)?|de transicion)`]],
   ['PERMANENT_SUPPORTIVE', [`permanent supportive(?: ${KIND})?`, 'permanent housing', 'psh', `${LUGAR} (?:de apoyo )?permanentes?`]],
   ['RAPID_REHOUSING', ['rapid re ?housing', 'rrh', 'realojamiento rapido']],
-  ['SUBSTANCE_USE_TREATMENT', [`substance (?:use|abuse) (?:treatment|${KIND})(?: ${KIND})?`, `(?:recovery|rehab|detox) ${KIND}`, '(?:tratamiento|programas?) (?:por|de|para) (?:el )?uso de sustancias', `${LUGAR} de (?:recuperacion|rehabilitacion)`]],
+  ['SUBSTANCE_USE_TREATMENT', [`substance (?:use|abuse) (?:treatment|${KIND})(?: ${KIND})?`, `(?:recovery|rehab|detox|sober living) ${KIND}`, 'sober living', '(?:tratamiento|programas?) (?:por|de|para) (?:el )?uso de sustancias', `${LUGAR} de (?:recuperacion|rehabilitacion)`]],
   ['MENTAL_HEALTH_TREATMENT', [`mental health (?:treatment|${KIND})(?: ${KIND})?`, 'tratamiento de salud mental', `${LUGAR} de salud mental`]],
   ['EMERGENCY', ['emergency (?:shelters?|housing)', '(?:refugios?|albergues?) de emergencia']],
 ];

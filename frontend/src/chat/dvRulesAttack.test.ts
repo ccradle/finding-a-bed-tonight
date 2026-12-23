@@ -207,3 +207,25 @@ describe('hostile wording around a rules question', () => {
     }
   });
 });
+
+// the looser reader for shelters on the list (understand/gist.ts) gives away nothing the strict one does not
+describe('loose wordings about a DV shelter', () => {
+  const LOOSE = ['do they card people at N', 'any steps to get into N? my client uses a chair', 'N max stay', 'how many nights can she be at N before they make her leave', 'is N a dry shelter',
+    'what time do they lock up at N', 'how late can i bring somebody to N', 'can she just walk up to N', 'how do i get somebody on the line at N', 'does N want a birth certificate or anything',
+    'are cats ok at N?', 'hasta que hora reciben gente en N', 'a que hora hay que estar adentro en N', 'cuantas noches dan en N', 'numero de N por favor'];
+  it.each([['as the server sends it', DV], ['with rules that slipped through', DV_LEAKY], ['with no flag', DV_UNFLAGGED]] as const)('on the list, %s: no rule and no number', (_how, shelter) => {
+    for (const q of LOOSE) {
+      for (const ref of [REAL, 'the second one']) {
+        const r = run(ctx({ dvAccess: true, lastResults: [OPEN, shelter] }), [q.replace('N', ref)]);
+        expect(JSON.stringify([r.replies, r.effects]), q).not.toMatch(LEAK);
+      }
+    }
+  });
+  it('not on the list: the same as a shelter that does not exist', () => {
+    for (const q of LOOSE) {
+      const [real, fake] = [REAL, FAKE].map((n) => run(ctx({ dvAccess: true }), [q.replace('N', n)]));
+      const norm = (r: typeof real) => JSON.stringify([r.replies.map(bare), r.effects]).replace(/Harbor|harbor|Walnut|walnut/g, 'X');
+      expect(norm(real), q).toBe(norm(fake));
+    }
+  });
+});

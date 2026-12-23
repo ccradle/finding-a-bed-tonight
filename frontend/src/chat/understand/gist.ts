@@ -8,7 +8,7 @@
  * question or a card is open. Whatever it finds that changes anything still goes through a card and Confirm.
  */
 import type { HoldQuestion } from './holds';
-import { plain } from './rules';
+import { plain, positionIn, type Rule, type RulesQuestion } from './rules';
 import type { AdminTab, EverydayTask } from './tasks';
 import { corrected } from './words';
 
@@ -17,7 +17,7 @@ export type Gist = EverydayTask | { kind: 'hold'; question: HoldQuestion } | { k
 
 const words = (list: string) => new RegExp(`\\b(?:${list})\\b`);
 
-const HOLD = words('holds?|holding|held|reservations?|reserved|reservas?|reservacion(?:es)?|reservad[oa]s?|apartad[oa]s?|apartados|apartamos|apartaron|guardad[oa]s?');
+const HOLD = words('holds?|holding|held|reservations?|reserved|reservas?|reservacion(?:es)?|reservad[oa]s?|apartad[oa]s?|(?:que|camas?|la) aparte|apartamos|apartaron|guardad[oa]s?');
 const A_BED = words('beds?|spot|bunk|camas?|camita');
 const HERE = words('arrived|(?:is|are|s|hes|shes|theyre|just) (?:here|inside|in the building|at the (?:front )?(?:door|desk))|here now|got (?:here|there|in)|walked in|came in|showed up|shown up|made it|check(?:ed|ing) in|dropped (?:him|her|them) off|just dropped|' +
   'llego|llegaron|ha llegado|(?:ya )?esta (?:aqui|ahi|alli|adentro|dentro)|aqui (?:esta|tengo)|(?:lo|la|los) deje|ya entro|se registro|en la (?:puerta|entrada|recepcion)');
@@ -26,7 +26,7 @@ const NOT_HERE = words('not|hasnt|havent|didnt|never|no show|wont|will|gonna|goi
 const LOOKING = words('find|search|look(?:ing)? for|need (?:a|an|one|two|\\d+)|busco|buscar|buscando|encontrar|necesit(?:o|a|amos) (?:una?|dos|\\d+)');
 const PERSON = words('he|she|they|hes|shes|theyre|him|her|them|client|clients|guest|guy|lady|man|woman|person|family|mom|cliente|clienta|clientes|senora?|persona|muchach[oa]|familia|lo|la');
 const CONFIRM = words('confirm|confirms|confirmed|confirmar|confirma|confirmo|confirmen|mark|marca|marcar');
-const NOTE = words('notes?|notas?|comments?|comentarios?|let them know|tell them|told them|heads up|mention|add that|add this|put down|avis\\w*|diles|decirles|agrega\\w*|anad\\w*|anot[ae]\\w*|apunt[ae]\\w*|ponle|ponerle|pon que');
+const NOTE = words('notes?|notas?|comments?|comentarios?|let them know|tell them|told them|heads up|mention|add (?:that|this|to)|leave (?:a |them a )?mess[a-z]*|messages?|put down|mensajes?|avis\\w*|diles|decirles|agrega\\w*|anad\\w*|anot[ae]\\w*|apunt[ae]\\w*|ponle|ponerle|pon que');
 const MORE_TIME = words('more time|longer|extra time|(?:another|extra|\\d+ more|few more|couple more) (?:\\d+ |few |half |couple )*(?:minutes?|mins?|hours?|hrs?)|extend\\w*|push (?:it |that )?back|mas tiempo|(?:otr[oa]s?|unos|unas) (?:\\d+ |media )?(?:minutos?|horas?|rat[oi]t?o?)|\\d+ (?:minutos|horas) mas|un rat(?:o|ito) mas|extender|extiend\\w*|alarg\\w*');
 const PAST = words('last (?:week|month|night|year|time)|yesterday|(?:did|have) i (?:have|had|made?|placed?)|i (?:made|placed|had|used to)|before|earlier|previous(?:ly)?|past|history|older|ayer|anoche|antes|pasad[oa]s?|anterior(?:es)?|historial|hice|hecho|tuve|tenia');
 const MINE = words('i|im|ive|my|mine|me|mi|mis|tengo|yo|mias?');
@@ -46,13 +46,13 @@ const NO_MORE = words('cant|cannot|can not|not|no|no more|stop|stopping|pause\\w
 const AGAIN = words('again|back (?:up|open|on|to|in)|reopen\\w*|re open\\w*|resum\\w*|restart\\w*|start taking|can take|ready (?:to|for)|open (?:us |it |the \\w+ )?(?:back |up)|now (?:open|taking|accepting)|otra vez|de nuevo|de vuelta|nuevamente|ya podemos|ya (?:estamos )?(?:recibiendo|aceptando|abiertos?)|ya abrimos|volv\\w*|reabr\\w*|reanud\\w*');
 const OPENING = words('open\\w*|reopen\\w*|abr\\w*|abiert[oa]s?|reabr\\w*|intakes?');
 
-const REFERRAL = words('refer+[ae]l+s?|referring|refer (?:her|him|them|someone|somebody|a)|screening(?: requests?)?|referid[oa]s?|referencias?|referir\\w*|remision(?:es)?|canalizacion|solicitud(?:es)?');
+const REFERRAL = words('refer+[ae]l+s?|(?:dv|vd) requests?|referring|refer (?:her|him|them|someone|somebody|a)|screening(?: requests?)?|referid[oa]s?|referencias?|referir\\w*|remision(?:es)?|canalizacion|solicitud(?:es)?');
 const DV = words('dv|vd|domestic|abuse|violence|violencia|domestica|safe ?house|maltrato');
 const WAITING = words('pending|waiting|wait|new|open|unanswered|(?:to|need to|gotta|have to) (?:look at|review|answer|screen|check|do|handle)|for (?:me|us)|in (?:the )?(?:queue|line)|queue|came in|come in|pendientes?|esper\\w*|nuev[oa]s?|por (?:revisar|contestar|responder|ver)|(?:de|para) revisar|falt\\w*|sin (?:contestar|responder|revisar)|llegaron|entraron');
 const REPLY = words('hear|heard|word|news|status|happen\\w*|answer\\w*|respon\\w*|repl(?:y|ied)|get back|got back|accepted|approved|denied|declined|turned down|decid\\w*|updates?|go through|went through|where (?:is|are)|looked at|contest\\w*|respuesta|noticias?|aceptaron|acepto|aprob\\w*|rechaz\\w*|paso|supo|sabe|saben|estatus|estado|como va|en que (?:va|quedo)|dijeron');
 const SEND = words('send|sending|make|start|submit|put in|put through|file|fill\\w*|do (?:a|the)|request|get (?:a|her|him|them)|set up|begin|create|refer (?:her|him|them|someone|somebody|a)|referring|mandar\\w*|enviar\\w*|hacer|llenar|pedir|solicitar|meter|iniciar|empezar|referir\\w*|quiero|necesito');
 /** Whether a shelter asks for a referral is one of its rules. */
-const REQUIRED = words('(?:do|does|will) (?:they|he|she|it|we|the|you|i|oak|\\w+ \\w+) (?:\\w+ )?(?:need|require|want|ask)|required?|requires|requirement|without|piden?|exig\\w*|requier\\w*|hace falta|se necesita|necesita (?:una|un|referencia|referido)|sin');
+const REQUIRED = words('(?:do|does|will) (?:they|he|she|it|we|the|you|i|oak|\\w+ \\w+) (?:\\w+ )?(?:need|require|want|ask)|required?|requires|requirement|without|piden?|exig\\w*|requier\\w*|hace falta|se necesita|necesita (?:una|un|referencia|referido)|sin (?:una? )?refer\\w*');
 
 const STUCK = words('stuck|expired|overdue|past due|past their|never|clear(?:ed|ing)?|clean(?:ed|ing)?(?: up)?|linger\\w*|hung|frozen|left ?over|old|stale|didnt (?:clear|release|drop)|still (?:showing|sitting|there)|vencid[oa]s?|expirad[oa]s?|atorad[oa]s?|atascad[oa]s?|colgad[oa]s?|trabad[oa]s?|pegad[oa]s?|sin liberar|no se (?:han )?liber\\w*|limpiar|viej[oa]s?|olvidad[oa]s?');
 const NOT_DONE = words('hasnt|havent|has not|have not|didnt|did not|not|isnt|arent|never|missing|behind|late|overdue|stale|old|out of date|slacking|forgot|no|falt\\w*|atrasad[oa]s?|tarde|pendientes?|viej[oa]s?|desactualizad[oa]s?|sin');
@@ -71,7 +71,7 @@ const SHELTER_RECORD = words('shelters?|site|refugios?|albergues?');
 const CLOSED_FOR_GOOD = words('clos(?:ed|ing)|shut down|cerro|cerraron|cierra');
 
 const NOTHING_FOUND = words('(?:couldnt|could not|cant|cannot|didnt|did not|unable to|wasnt able to) (?:find|get|place|locate)|nothing (?:open|available|anywhere|for|out there|tonight)|no (?:beds?|room|rooms|space|luck|openings?|vacanc\\w*|place|shelters?)|turned (?:us|him|her|them|me) away|(?:every(?:where|thing|one|body)|all)(?:s| is| was| are| were)? full|struck out|' +
-  'no (?:hubo|hay|habia|encontr\\w*|consegui\\w*|pud\\w*|halle|hallamos)|nada (?:disponible|abierto|para)|todo (?:esta |estaba )?lleno|sin (?:cama|lugar)|se quedo (?:afuera|en la calle|sin)');
+  '(?:nobody|no one|noone|none of them) (?:has|had|have)|no (?:(?:le|les|lo|la|los) )?(?:hubo|hay|habia|encontr\\w*|consegui\\w*|pud\\w*|halle|hallamos)|nada (?:disponible|abierto|para)|todo (?:esta |estaba )?lleno|sin (?:cama|lugar)|se quedo (?:afuera|en la calle|sin)');
 const WRITE_IT_DOWN = words('write (?:it|that|this)|log (?:it|that|this)|record(?:ed)?|note (?:it|that|this|down)|count(?:ed|s)?|report(?:ed)?|track\\w*|document\\w*|(?:some(?:one|body)|they|people|you) (?:should|need to|needs to|ought to|gotta) know|let (?:some(?:one|body)|them|you|people) know|for the record|on record|unmet|' +
   'apunt\\w*|anot\\w*|registr\\w*|report\\w*|que (?:conste|quede|sepan|lo sepan|cuente)|cuenten|avis\\w*|deberian saber|para que (?:sepan|cuente|conste)');
 
@@ -80,18 +80,18 @@ const SURGE_ASKED = words('is|are|did|has|have|do|does|any|yet|tonight|today|cal
 const SURGE_WANTED = words('need to|want to|lets|please|going to|should we|how do i|start|begin|activate|declare|end|stop|cancel|turn|quiero|necesito|hay que|vamos a|activar|iniciar|terminar|declarar|desactivar|como (?:activo|declaro|inicio)');
 
 /** A surge question names no shelter: any word outside these may be a name ("is Oak House in the surge"). */
-const SURGE_PLAIN = words('we|they|you|it|its|the|a|an|there|if|know|for|been|in effect|right|now|still|going|happening|status|night|today|tonight|yet|will|be|que|la|el|una?|si|saben?|para|de|por|se|en|noche|ahora|todavia|algun|alguna|and|or|what|whats|que tal|anyone|somebody|county|condado|city|ciudad');
+const SURGE_PLAIN = words('we|they|you|it|its|the|a|an|there|if|know|for|been|in effect|right|now|still|going|happening|status|night|today|tonight|tonite|yet|call|es|o no|will|be|que|la|el|una?|si|saben?|para|de|por|se|en|noche|ahora|todavia|algun|alguna|and|or|what|whats|que tal|anyone|somebody|county|condado|city|ciudad');
 
 /**
  * Without the word "hold", an arrival is read only when nothing else is said: "she is here and needs a bed"
  * is a search, and "her husband is here" is nobody's arrival. Every word must be one of these.
  */
-const ARRIVAL_PLAIN = words('he|she|they|hes|shes|theyre|my|our|the|client|clients|guest|guy|lady|family|mom|person|and|just|now|all|ok|okay|yes|so|has|have|is|are|at|to|in|a|the shelter|shelter|safe|safely|already|finally|him|her|them|i|off|there|mi|el|la|lo|los|las|cliente|clienta|clientes|senora?|familia|persona|muchach[oa]|ya|si|al|en|refugio|bien|por fin|que');
+const ARRIVAL_PLAIN = words('he|she|they|hes|shes|theyre|my|our|the|client|clients|guest|guy|lady|family|mom|person|and|just|now|all|ok|okay|yes|so|has|have|is|are|at|to|in|a|the shelter|shelter|albergue|safe|safely|already|finally|him|her|them|i|off|there|mi|el|la|lo|los|las|cliente|clienta|clientes|senora?|familia|persona|muchach[oa]|ya|si|al|en|refugio|bien|por fin|que');
 /** Asked or planned, so not something to do now. */
-const NOT_NOW = words('when|should|tomorrow|next week|later|may have to|might|if|whether|why|cuando|deberiamos|manana|quizas?|tal vez|por que');
+const NOT_NOW = words('when|should|tomorrow|next week|later|may have to|might|if|whether|why|cuando|deberiamos|(?<!la )manana|quizas?|tal vez|por que');
 /** Somebody else's need, so a search. "I need to add a user" is a task. */
 const NEEDS = words('needs|wants|(?:they|who|people) (?:need|want)|looking|necesitan?|buscan?|quieren?');
-const TAKE_VERB = words('tak(?:e|es|ing)|accept\\w*|admit\\w*|receiv\\w*|intakes?|let(?:ting)?|walk ?ins?|admissions?|recib\\w*|acept\\w*|admit\\w*|ingresos|entradas|no more|any ?more|nadie mas');
+const TAKE_VERB = words('tak(?:e|es|ing)|accept\\w*|admit\\w*|receiv\\w*|intakes?|let(?:ting)?|walk ?ins?|admissions?|recib\\w*|acept\\w*|admit\\w*|ingresos|entradas|no more|any ?more|nadie mas|clos(?:e|ed|ing) (?:the |our )?doors?|cerr\\w* (?:las? )?puertas?');
 const BROKEN = words('heat|heater|water|power|broken|calefaccion|agua|luz|roof|wifi');
 
 /** Words that name one of a shelter's rules or a need. A sentence with one is a rules question or a search. */
@@ -101,7 +101,50 @@ const RULE_WORD = words('ids?|identification|sober|drunk|curfew|pets?|dogs?|cats
 const KNOWN: ReadonlySet<string> = new Set(('holding reservation reservations reserved reserva reservas reservacion apartada apartadas apartado apartados checked inside showed walked confirm confirmar confirma ' +
   'numbers counts updated update submitted reported numeros conteo actualice actualizar nothing changed unchanged everything taking accepting intake intakes anybody people guests huespedes recibir aceptar recibiendo reopen resume ' +
   'referral referrals screening referido referidos referencia referencias pending waiting pendientes pendiente expired overdue stuck vencidas shelters shelter refugio refugios capacity occupied percent ocupadas llenos ' +
-  'account login password contrasena usuario usuarios coordinator utilization report reporte utilizacion export escalations escalation deactivate desactivar client cliente yesterday tonight').split(' '));
+  'wheelchair curfew sobriety documents birth identification identificacion account login password contrasena usuario usuarios coordinator utilization report reporte utilizacion export escalations escalation deactivate desactivar client cliente yesterday tonight').split(' '));
+
+/**
+ * A rule of a shelter that is on the list. A sentence that points at one ("the first one", "Oak Commons") is
+ * about that shelter, so what it asks can be read from looser words than a sentence that names none.
+ */
+const LISTED: Array<[Rule, RegExp]> = [
+  ['papers', words('birth (?:cert\\w*|record)|ss card|social security|documents?|documentation|paperwork|papers|(?:have|has|bring|take|carry) (?:with|along)|(?:need|have|has) to (?:bring|have)|what (?:\\w+ ){0,4}bring|documentos?|documentacion|papeles|acta|llevar|traer|lleve|traiga')],
+  ['id', words('ids?|identification|card (?:people|them|him|her|everyone|you)|drivers? licen[sc]e|identificacion|credencial|licencia')],
+  ['curfew', words('curfew|toque de queda|(?:get|let|come|be) (?:\\w+ )?back (?:in|by)|back in|back by|lock(?:s|ed)? (?:the|up|out)|doors? (?:lock|close|shut)\\w*|(?:stay|be|out) (?:out )?late|in by|estar adentro|regresar|volver|cierran (?:la|las) puertas?')],
+  ['maxStay', words('max(?:imum)? (?:stay|nights?|days?)|(?:how (?:many|long)|limit) (?:\\w+ ){0,5}(?:nights?|days?|weeks?|months?|stay|keep|there)|how many (?:nights?|days?|weeks?|months?)|(?:night|day|time|stay) limit|(?:kick|make|move) (?:\\w+ )?(?:out|leave)|limite de (?:noches|dias|tiempo|estancia)|cuant[oa]s (?:dias|noches|semanas|meses)|cuanto tiempo|maximo|estancia')],
+  ['sobriety', words('sober|sobriety|dry|clean|drunk|drink\\w*|high|drugs?|alcohol|using|breathaly\\w*|sobri[oa]s?|limpi[oa]s?|drogas?|tomad[oa]|borrach[oa]|tomar|bebid[oa]')],
+  ['wheelchair', words('wheel ?chai?i?r?s?|chair|walker|crutches|steps|stairs|ramps?|elevator|accessible|disab\\w*|silla|andador|muletas|escalones|escaleras|rampas?|elevador|accesible|discapacit\\w*')],
+  ['pets', words('pets?|dogs?|cats?|puppy|animals?|mascotas?|perr\\w+|gat[oa]s?|animales')],
+  ['referral', words('refer\\w*|refier\\w*|walk (?:\\w+ )?(?:in|up)|walk ?ins?|just (?:show|come|go|turn)|appointment|(?:llegar|llega|ir) (?:direct\\w*|sin|solo)|directamente|cita|mandar|mande|enviar|envie|remision')],
+  ['intake', words('intakes?|check(?:ed)? ?in|hours|(?:how late|what time|when|too late|until|til|till) (?:\\w+ ){0,5}(?:bring|take|taking|come|get|go|arrive|drop|open|people|in)|open (?:til|till|until|now)|(?:hasta|a|de) que horas?|horarios?|reciben|abren')],
+  ['phone', words('phone|call|number|talk to|speak (?:to|with)|contact|reach|on the line|get (?:a )?hold of|numero|telefono|llam\\w*|hablar|comunic\\w*|contact\\w*')],
+];
+/** The list is being searched or acted on, somebody is in danger, or it is about a service animal, which is never a pet: not a question about a rule. */
+const NOT_ASKED = words('holds?|holding|reserv\\w*|book|release|cancel|beds? (?:for|left|open|free)|needs? a|apart\\w*|guard\\w*|camas? (?:para|libres?)|necesita una?|full|llen[oa]|occupied|updat\\w*|actualiz\\w*|danger\\w*|husband|esposo|marido|bleeding|yesterday|ayer|on the street|en la calle|service|guide|guiding|seeing eye|support|therapy|emotional|comfort|hearing|assistance|servicio|asistencia|apoyo|soporte|terapia|guia|lazarillo|emocional|police|policia');
+const ASKED = words('do|does|did|can|could|is|are|will|would|may|should|must|what|whats|when|how|any|need|needed|needs|que|cual|cuales|cuando|cuant[oa]s?|hay|se puede|puede|pueden|puedo|tiene|tienen|hasta|hace|es|piden|numero|number|dame|give|get|want|van a');
+
+export function readListedRule(raw: string, names: readonly string[]): RulesQuestion | null {
+  const said = plain(raw);
+  const named = names.filter((n) => ` ${said} `.includes(` ${plain(n)} `));
+  if (named.length > 1) return null;
+  const name = named[0];
+  const position = name ? null : positionIn(said);
+  if (!name && !position) return null;
+  const text = corrected(name ? withoutNames(raw, [name]) : said, KNOWN);
+  if (!text || NOT_ASKED.test(text)) return null;
+  // a few words beside a name are a question by themselves: "Oak Commons max stay"
+  if (!/[?¿]/.test(raw) && !ASKED.test(text) && text.split(' ').length > 4) return null;
+  const rule = LISTED.find(([, rx]) => rx.test(text))?.[0];
+  if (!rule) return null;
+  return name ? { rule, name } : { rule, position: position! };
+}
+
+/** The sentence without the names on the list, so that "he made it to Oak Commons" reads as "he made it to". */
+export function withoutNames(raw: string, names: readonly string[]): string {
+  let text = ` ${plain(raw)} `;
+  for (const n of names) text = text.replace(` ${plain(n)} `, ' ');
+  return text.trim();
+}
 
 export function readGist(raw: string, roles: GistRoles): Gist | null {
   const text = corrected(plain(raw), KNOWN);
@@ -126,7 +169,7 @@ export function readGist(raw: string, roles: GistRoles): Gist | null {
     if (has(ACCOUNT, CHANGE_IT) && not(HOLD, OWN_PASSWORD, NUMBERS, NEEDS)) return tab('users');
     if (has(HOLD, STUCK) && not(PLACE_ONE)) return { kind: 'stuckHolds' };
     if (has(SHELTERS, NOT_DONE) && (has(UPDATED) || has(NUMBERS)) && not(HOLD, REFERRAL)) return { kind: 'notUpdated' };
-    if (has(FULLNESS, OVERALL, ASKING) && not(HOLD, GROUP, RULE_WORD, LOOKING) && !counted) return { kind: 'howFull' };
+    if (has(FULLNESS, OVERALL) && (has(ASKING) || /\b(?:percent\w*|porcentaje)\b/.test(text)) && not(HOLD, GROUP, RULE_WORD, LOOKING) && !counted) return { kind: 'howFull' };
     if (has(SHELTER_RECORD) && (has(CHANGE_IT) || has(CLOSED_FOR_GOOD)) && not(HOLD, NUMBERS, A_BED, LOOKING, GROUP, RULE_WORD, TAKE_IN, NEEDS)) return tab('shelters');
   }
 
@@ -143,10 +186,10 @@ export function readGist(raw: string, roles: GistRoles): Gist | null {
     if (has(HOLD) && (has(OURS) || has(ASKING)) && not(PLACE_ONE, LOOKING, MORE_TIME, HERE)) return { kind: 'hold', question: 'shelter' };
     if (!has(HOLD) && !has(RULE_WORD) && !has(LOOKING) && !has(GROUP)) {
       if (has(UPDATED, WHEN_LAST) && (has(NUMBERS) || has(A_BED)) && !/\d|\bphone|telefono/.test(text) && not(UNCHANGED)) return { kind: 'counts' };
-      if (has(UNCHANGED) && (has(NUMBERS) || has(A_BED) || has(EVERYTHING)) && not(BROKEN, NOT_NOW) && !counted) return { kind: 'stillRight' };
+      if (has(UNCHANGED) && (has(NUMBERS) || has(A_BED) || has(EVERYTHING) || /\b(?:no changes?|same as (?:before|last)|sin cambios?)\b/.test(text)) && not(BROKEN, NOT_NOW) && !counted) return { kind: 'stillRight' };
       if (has(AGAIN) && (has(TAKE_IN) || has(OPENING)) && not(NO_MORE, NOT_NOW, BROKEN) && !/^(?:can|do|are) (?:we|you)\b/.test(text) && !counted) return { kind: 'intake', accepting: true };
       if (has(NO_MORE, TAKE_IN, TAKE_VERB) && not(AGAIN, NOT_NOW) && !counted && !/^(?:why|does|do they|por que)\b/.test(text)) return { kind: 'intake', accepting: false };
-      if (has(NUMBERS) && (has(OURS) || has(MINE) || has(ASKING)) && !/\d|\b(?:phone|telefono|numbers? (?:for|of|to)|numeros? (?:de|del|para))\b/.test(text)) return { kind: 'counts' };
+      if (has(NUMBERS) && (has(OURS) || has(MINE) || has(ASKING)) && !/\d|\b(?:phone|telefono|numbers? (?:for|of|to)|numeros? (?:de|del|para) (?!mi|nuestr|camas|el (?:refugio|albergue)))\b/.test(text)) return { kind: 'counts' };
       if (has(FULLNESS, OURS) && has(ASKING) && (has(A_BED) || /\bhow\b|\bque tan\b/.test(text)) && !counted) return { kind: 'counts' };
     }
   }
