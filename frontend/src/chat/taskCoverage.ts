@@ -68,7 +68,7 @@ const rules = { petsAllowed: true, wheelchairAccessible: true, idRequired: true,
 
 /** The screen each role has when the message is typed: a search with two results, a hold, a shelter to run. */
 export function taskContext(role: Task['role'], locale: Lang): Context {
-  const oak = { id: 's1', name: 'Oak Commons', dvShelter: false, county: 'Wake', open: { SINGLE_ADULT: 4 }, ageSeconds: 600, rules };
+  const oak = { id: 's1', name: 'Oak Commons', dvShelter: false, county: 'Wake', open: { SINGLE_ADULT: 4 }, ageSeconds: 600, rules, phone: '919-555-0100' };
   return {
     roles: ROLES[role], dvAccess: true, locale, online: true, counties: ['Wake', 'Person'],
     populations: ['SINGLE_ADULT', 'FAMILY_WITH_CHILDREN', 'WOMEN_ONLY', 'VETERAN'],

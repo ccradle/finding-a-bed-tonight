@@ -22,6 +22,8 @@ export interface ShelterOption {
    * DV-flagged shelter: chat gives no rules for those (shelter-facts-in-answers D6).
    */
   rules?: ShelterRules | null;
+  /** never kept for a shelter that is, or may be, a DV shelter */
+  phone?: string;
 }
 /** A shelter's stored rules as search returns them. A field that is absent is not stored. */
 export interface ShelterRules {
@@ -120,7 +122,7 @@ export interface RecapCard { intent: IntentName; lines: Text[] }
  */
 export type Note =
   | { kind: 'used'; populations: string[]; county?: string; features: string[]; types?: string[] }
-  | { kind: 'unused'; words: string[] }
+  | { kind: 'unused'; words: string[]; /** the search found nothing */ empty?: true }
   | { kind: 'total'; population: string; n: number; atLeast: boolean }
   | { kind: 'text'; text: Text };
 

@@ -17,6 +17,7 @@ import { readSurgeRequest, readUntilAnswer, resolveUntil, REASON_KEYS, REASON_MA
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { isSurgeQuestion, namedWithOrdinal, plain, readRulesQuestion, sameShelter, type Rule, type RulesQuestion } from '../understand/rules';
+import { readEverydayTask, type EverydayTask } from '../understand/tasks';
 import { isOldCount, oldCountAdvice } from '../../utils/countAge';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
@@ -38,7 +39,7 @@ export function initialState(ctx: Context): DialogueState {
 // Chips
 
 function intentChips(ctx: Context): Chip[] {
-  return intentsForUser(ctx.roles, ctx.dvAccess).map((intent) => ({ kind: 'intent', intent, text: t(`chat.intent.${intent}`) }));
+  return intentsForUser(ctx.roles, ctx.dvAccess).filter((intent) => INTENTS[intent].menu !== false).map((intent) => ({ kind: 'intent', intent, text: t(`chat.intent.${intent}`) }));
 }
 const cancelChip: Chip = { kind: 'cancel', text: t('chat.chip.cancel') };
 const confirmChip: Chip = { kind: 'confirm', text: t('chat.chip.confirm') };
@@ -57,8 +58,10 @@ function groupsAt(ctx: Context, shelterId?: string): string[] {
   return (open.length > 0 ? open : listed).map(([p]) => p);
 }
 
+/** About a shelter the user runs, picked from their own list. */
+const ownShelters = (intent: IntentName) => intent === 'update_counts' || intent === 'my_counts';
 /** Holds come from search results only; a coordinator's own list may contain DV shelters and has no open-bed data. */
-const shelterList = (intent: IntentName, ctx: Context) => (intent === 'update_counts' ? ctx.myShelters : ctx.lastResults);
+const shelterList = (intent: IntentName, ctx: Context) => (ownShelters(intent) ? ctx.myShelters : ctx.lastResults);
 
 function slotChips(intent: IntentName, slot: SlotName, ctx: Context, slots: Slots): Chip[] {
   switch (slot) {
@@ -71,7 +74,7 @@ function slotChips(intent: IntentName, slot: SlotName, ctx: Context, slots: Slot
     case 'shelter': {
       const list = shelterList(intent, ctx);
       // a search offers shelters to hold at, never shelters to update: no "Search first" for a count change
-      if (list.length === 0) return intent === 'update_counts' ? [] : [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }];
+      if (list.length === 0) return ownShelters(intent) ? [] : [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }];
       return list.slice(0, 8).map((s) => ({ kind: 'slot', slot, value: s.id, text: { key: 'chat.literal', values: { text: s.name } } }));
     }
     case 'reservation':
@@ -108,7 +111,8 @@ function openFormUrl(intent: IntentName, slots: Slots): string {
   if (slots.shelterTypes) q.set('types', slots.shelterTypes.join(','));
   const qs = q.toString() ? `?${q.toString()}` : '';
   switch (intent) {
-    case 'update_counts': return `/coordinator${slots.shelterId ? `?shelter=${slots.shelterId}` : ''}`;
+    case 'not_updated': case 'how_full': return '/admin#shelters';
+    case 'my_counts': case 'update_counts': return `/coordinator${slots.shelterId ? `?shelter=${slots.shelterId}` : ''}`;
     case 'my_holds': case 'release_hold': return '/outreach/my-holds';
     case 'unmet_demand': return '/admin#analytics';
     case 'bed_maintenance': return '/bed-maintenance';
@@ -300,6 +304,7 @@ function ruleText(rule: Rule, shelter: ShelterOption, locale: string): Text {
       if (papers.length > 0) return t('chat.rules.papers.set', { ...name, text: written(papers.join(', ')) });
       return t(r.idRequired === true ? 'chat.rules.papers.idOnly' : 'chat.rules.papers.none', name);
     }
+    case 'phone': return t(shelter.phone ? 'chat.rules.phone.set' : 'chat.rules.phone.none', name);
     default: { const never: never = rule; return never; }
   }
 }
@@ -315,6 +320,8 @@ function ruleAnswer(state: DialogueState, rule: Rule, shelter: ShelterOption): S
   if (shelter.dvShelter !== false || dv !== false) {
     return fixedReply(base, t('chat.rules.dv'), 'rules', intentChips(state.ctx), dv === true ? { results: { referralShelterId: shelter.id } } : {}); // no request form for a shelter of unknown kind
   }
+  // the number is a call link under the reply (chat-task-coverage D4)
+  if (rule === 'phone') return fixedReply(base, ruleText(rule, shelter, state.ctx.locale), 'rules', intentChips(state.ctx), shelter.phone ? { results: { phone: shelter.phone } } : {});
   return fixedReply(base, ruleText(rule, shelter, state.ctx.locale), 'rules', intentChips(state.ctx), { after: [{ kind: 'text', text: t('chat.rules.check') }] });
 }
 
@@ -510,9 +517,10 @@ function topicReply(state: DialogueState, hit: NonNullable<ReturnType<typeof fin
 /** Search slots for a question; what a matching template understood (shelter types, a DV group) is kept. */
 function searchSlots(q: QuestionSearch, template?: Slots): Slots {
   const features = [...new Set([...(template?.features ?? []), ...q.features])];
+  const types = template?.shelterTypes ?? q.types;
   return {
     asked: true,
-    ...(template?.shelterTypes ? { shelterTypes: template.shelterTypes } : {}),
+    ...(types.length ? { shelterTypes: types } : {}),
     population: q.population ?? template?.population,
     ...(q.population && q.also.length ? { alsoPopulations: q.also } : {}),
     county: q.county ?? template?.county,
@@ -538,7 +546,7 @@ function searchNotes(slots: Slots, results: unknown, found: number): Pick<Messag
   // said for every search that has a filter, however it was worded: the user can check what was asked (D11)
   if (populations.length || slots.county || features.length || types.length) before.push({ kind: 'used', populations, ...(slots.county ? { county: slots.county } : {}), features, ...(types.length ? { types } : {}) });
   if (slots.topicNote) before.push({ kind: 'text', text: t(`chat.topic.${slots.topicNote}`) });
-  if (slots.unused?.length) before.push({ kind: 'unused', words: slots.unused });
+  if (slots.unused?.length) before.push({ kind: 'unused', words: slots.unused, ...(rows.length === 0 ? { empty: true } : {}) });
   if (slots.howMany) {
     const sums = new Map<string, number>();
     for (const r of rows) for (const g of r.groups ?? []) sums.set(g.populationType, (sums.get(g.populationType) ?? 0) + g.open);
@@ -568,7 +576,7 @@ const ASK_LABEL: Record<string, Record<string, string>> = {
 /** Chat asks instead of guessing. The answer chips fill the group of the same search. */
 function questionAsk(state: DialogueState, q: Extract<Question, { kind: 'ask' }>): Step {
   const ctx = state.ctx;
-  const slots: Slots = { ...(q.keep.county ? { county: q.keep.county } : {}), ...(q.keep.features.length ? { features: q.keep.features } : {}) };
+  const slots: Slots = { ...(q.keep.county ? { county: q.keep.county } : {}), ...(q.keep.features.length ? { features: q.keep.features } : {}), ...(q.keep.types.length ? { shelterTypes: q.keep.types } : {}) };
   const options: Chip[] = q.options
     ? q.options.map((value): Chip => ({ kind: 'slot', slot: 'population', value, text: t(ASK_LABEL[q.about]?.[value] ?? `chat.population.${value}`) }))
     : slotChips('search_beds', 'population', ctx, slots);
@@ -608,7 +616,8 @@ function advance(state: DialogueState, intent: IntentName, slots: Slots): Step {
   // nothing known to release: look the holds up, which also says so when there are none
   if (intent === 'release_hold' && !slots.reservationId && ctx.myHolds.length === 0 && ctx.online) return advance(state, 'my_holds', {});
   // auto-fill: a coordinator with exactly one shelter; a user with exactly one hold
-  if (!slots.shelterId && intent === 'update_counts' && ctx.myShelters.length === 1) {
+  // counts asked for by a name that is not the user's own shelter: ask which, never show another one's in its place
+  if (!slots.shelterId && ownShelters(intent) && ctx.myShelters.length === 1 && !(intent === 'my_counts' && slots.shelter)) {
     slots = { ...slots, shelterId: ctx.myShelters[0].id, shelterName: ctx.myShelters[0].name };
   }
   if (!slots.reservationId && intent === 'release_hold' && ctx.myHolds.length === 1 && !slots.reservation && slots.ordinal === undefined) {
@@ -644,7 +653,7 @@ function advance(state: DialogueState, intent: IntentName, slots: Slots): Step {
 function bindContext(state: DialogueState, parsed: ParsedIntent): { slots: Slots; ambiguousSlot?: { slot: SlotName; options: string[] } } {
   const ctx = state.ctx;
   const slots: Slots = { ...parsed.slots };
-  if (parsed.intent === 'place_hold' || parsed.intent === 'update_counts') {
+  if (parsed.intent === 'place_hold' || ownShelters(parsed.intent)) {
     const list = shelterList(parsed.intent, ctx);
     if (slots.ordinal !== undefined && list[slots.ordinal - 1]) {
       slots.shelterId = list[slots.ordinal - 1].id; slots.shelterName = list[slots.ordinal - 1].name;
@@ -702,6 +711,27 @@ function handleParsed(state: DialogueState, parsed: ParsedIntent): Step {
   }
   const step = advance({ ...state, missStreak: 0 }, parsed.intent, slots);
   return { state: step.state, effects: [metric, ...step.effects] };
+}
+
+/**
+ * One read, with the same role check as typed commands. Null when the sentence means something else for this
+ * role: "how many beds do we have open" from an outreach worker is a bed search.
+ */
+function everydayTask(state: DialogueState, task: EverydayTask): Step | null {
+  const mine = intentsForUser(state.ctx.roles, state.ctx.dvAccess);
+  const run = (intent: IntentName, slots: Slots = {}) => handleParsed(setPhase(state, { kind: 'idle' }), { intent, lang: state.ctx.locale, slots, bound: 1, textSlots: 0, mode: 'strict', template: '' });
+  switch (task.kind) {
+    case 'referralStatus': return run('my_referrals');
+    case 'pastHolds': {
+      const page = '/outreach/my-holds';
+      const s = idleReply({ ...state, missStreak: 0 }, t('chat.holdInfo.openPast'), { openInForm: page, reply: 'open' });
+      return { state: s, effects: [{ type: 'metric', intent: 'open_form', outcome: 'matched' }, { type: 'openForm', url: page }] };
+    }
+    case 'counts': return mine.includes('my_counts') ? run('my_counts', task.shelter ? { shelter: task.shelter } : {}) : null;
+    case 'howFull': return mine.includes('how_full') ? run('how_full') : mine.includes('my_counts') ? run('my_counts') : null;
+    case 'notUpdated': return mine.includes('not_updated') ? run('not_updated') : null;
+    default: { const never: never = task; return never; }
+  }
 }
 
 function handleMiss(state: DialogueState, raw: string): Step {
@@ -827,8 +857,8 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       // The user's shelters arrive a moment after the chat opens. A count change typed before that was asked
       // "Which shelter?" with none to pick: ask again now that they are here (or use the only one).
       const ph = state.phase;
-      if (event.patch.myShelters?.length && ctx.myShelters.length === 0 && ph.kind === 'fillingSlot' && ph.intent === 'update_counts' && ph.slot === 'shelter' && !ph.slots.shelterId) {
-        return advance(setPhase(next, { kind: 'idle' }), 'update_counts', ph.slots);
+      if (event.patch.myShelters?.length && ctx.myShelters.length === 0 && ph.kind === 'fillingSlot' && ownShelters(ph.intent) && ph.slot === 'shelter' && !ph.slots.shelterId) {
+        return advance(setPhase(next, { kind: 'idle' }), ph.intent, ph.slots);
       }
       return { state: next, effects: [] };
     }
@@ -976,6 +1006,10 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       // "can you hold a bed for 3 hours" is answered and never starts a hold.
       const aboutHolds = readHoldQuestion(raw);
       if (aboutHolds) return holdQuestion(s, aboutHolds);
+      // Everyday questions that one read answers (chat-task-coverage 2.6 to 2.8)
+      const everyday = readEverydayTask(raw);
+      const did = everyday && everydayTask(s, everyday);
+      if (did) return did;
       // Rules of a listed shelter (shelter-facts-in-answers D7): after the danger, location and topic checks,
       // before the templates and the question matcher. Answered from the loaded results.
       const aboutRules = readRulesQuestion(raw);
@@ -1058,7 +1092,7 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         if (asked?.kind === 'ask') return questionAsk(s, asked);
         if (asked?.kind === 'search') {
           if (candidates.length === 0) return questionSearch(s, asked);
-          if (asked.population) return questionSearch(s, { ...asked, unused: [] }, candidates[0].slots);
+          if (asked.population || asked.types.length) return questionSearch(s, { ...asked, unused: [] }, candidates[0].slots);
         }
         if (asked?.kind === 'setAside' && candidates.length === 0) return fixedReply(s, t('chat.info.nothingChanged'), 'info', intentChips(ctx));
       }

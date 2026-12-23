@@ -338,7 +338,7 @@ function NoteLine({ note }: { note: Note }) {
       line = intl.formatMessage({ id: 'chat.reply.used' }, { what: list(parts) });
       break;
     }
-    case 'unused': line = intl.formatMessage({ id: 'chat.reply.unused' }, { words: list(note.words) }); break;
+    case 'unused': line = intl.formatMessage({ id: note.empty ? 'chat.reply.unusedEmpty' : 'chat.reply.unused' }, { words: list(note.words.map((w) => `"${w}"`)) }); break;
     case 'total': line = intl.formatMessage({ id: 'chat.reply.total' }, { n: note.n, atLeast: note.atLeast ? 'yes' : 'no', group: intl.formatMessage({ id: `chat.population.${note.population}` }) }); break;
     default: line = tx(note.text);
   }

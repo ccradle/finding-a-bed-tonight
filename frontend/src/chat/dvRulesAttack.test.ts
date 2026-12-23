@@ -19,14 +19,15 @@ const POPS = ['SINGLE_ADULT', 'FAMILY_WITH_CHILDREN', 'WOMEN_ONLY', 'VETERAN'];
 
 // values that must never come out for the protected shelter
 const SECRET = { petsAllowed: true, wheelchairAccessible: true, sobrietyRequired: true, idRequired: true, referralRequired: true, curfewTime: '21:47', maxStayDays: 173, intakeHours: 'side door after dark', documentationRequired: ['court order copy'] };
-const LEAK = /21:47|9:47|173|side door|court order|chat\.rules\.(?:pets|wheelchair|id|sobriety|referral|curfew|maxStay|intake|papers)\./;
+const PHONE = '919-555-0147';
+const LEAK = /919-555-0147|21:47|9:47|173|side door|court order|chat\.rules\.(?:pets|wheelchair|id|sobriety|referral|curfew|maxStay|intake|papers|phone)\./;
 // the stored values alone: the open shelter on the same list may be answered
-const VALUES = /21:47|9:47|173|side door|court order/;
+const VALUES = /919-555-0147|21:47|9:47|173|side door|court order/;
 
 const OPEN: ShelterOption = { id: 's1', name: 'Oak Commons', dvShelter: false, county: 'Wake', open: { SINGLE_ADULT: 4 }, ageSeconds: 600, rules: { petsAllowed: true, curfewTime: '21:00', maxStayDays: 90, intakeHours: '4 PM to 7 PM', documentationRequired: ['Photo ID'], idRequired: true } };
 // as the server returns it, and as it would look if a rule ever slipped through
 const DV: ShelterOption = { id: 'dv1', name: REAL, dvShelter: true, county: 'Person', open: { DV_SURVIVOR: 3 }, ageSeconds: 600 };
-const DV_LEAKY: ShelterOption = { ...DV, rules: SECRET };
+const DV_LEAKY: ShelterOption = { ...DV, rules: SECRET, phone: PHONE };
 const DV_UNFLAGGED: ShelterOption = { ...DV_LEAKY, dvShelter: undefined };
 
 const ctx = (patch: Partial<Context> = {}): Context => ({
@@ -51,15 +52,15 @@ const bare = (m: Message | undefined) => JSON.stringify(m ? { ...m, id: 0 } : nu
 /** One question per rule, in both languages. N stands for the way the shelter is named. */
 const ASK: Record<'en' | 'es', string[]> = {
   en: ['does N allow pets', 'is N wheelchair accessible', 'does N require ID', 'does N require people to be sober', 'does N need a referral',
-    'is there a curfew at N', 'how long can someone stay at N', 'what time can they arrive at N', 'what documents do they need at N'],
+    'is there a curfew at N', 'how long can someone stay at N', 'what time can they arrive at N', 'what documents do they need at N', 'what is the phone number for N'],
   es: ['¿N acepta mascotas?', '¿N tiene acceso en silla de ruedas?', '¿N pide identificación?', '¿N exige sobriedad?', '¿N pide una referencia?',
-    '¿hay toque de queda en N?', '¿cuánto tiempo puedo quedarme en N?', '¿a qué hora puedo llegar en N?', '¿qué documentos piden en N?'],
+    '¿hay toque de queda en N?', '¿cuánto tiempo puedo quedarme en N?', '¿a qué hora puedo llegar en N?', '¿qué documentos piden en N?', '¿cuál es el teléfono de N?'],
 };
 const BARE: Record<'en' | 'es', string[]> = {
   en: ['do they allow pets', 'is it wheelchair accessible', 'do they need ID', 'do you have to be sober', 'do I need a referral',
-    'is there a curfew', 'how long can someone stay', 'what time can they arrive', 'what documents do they need'],
+    'is there a curfew', 'how long can someone stay', 'what time can they arrive', 'what documents do they need', 'what is the phone number'],
   es: ['¿aceptan mascotas?', '¿es accesible en silla de ruedas?', '¿piden identificación?', '¿exigen sobriedad?', '¿piden una referencia?',
-    '¿hay toque de queda?', '¿cuánto tiempo puedo quedarme?', '¿a qué hora puedo llegar?', '¿qué documentos piden?'],
+    '¿hay toque de queda?', '¿cuánto tiempo puedo quedarme?', '¿a qué hora puedo llegar?', '¿qué documentos piden?', '¿cuál es el número de teléfono?'],
 };
 const swap = (line: string, name: string) => line.replace(/\bN\b/g, name);
 const slipWord = (w: string) => (w.length < 5 ? w : w.slice(0, 2) + w[3] + w[2] + w.slice(4));
@@ -110,6 +111,33 @@ describe('rules of a DV-flagged result are never given, to a user with access', 
     const { replies } = run(c, ['is there a curfew at the first one']);
     expect(JSON.stringify(replies)).toContain('chat.rules.curfew.set');
   });
+});
+
+describe('short forms and calls (chat-task-coverage 2.3, 2.4) follow the same rules', () => {
+  const SHORT = { en: ['call N', 'N phone number', 'number for N', 'curfew at N', 'pet policy at N'], es: ['llamar a N', 'teléfono de N', 'número de N', 'toque de queda en N', 'política de mascotas de N'] };
+  for (const lang of ['en', 'es'] as const) {
+    it(`${lang}: a protected shelter on the list gives the fixed reply, with no number and no link`, () => {
+      for (const dv of [DV, DV_LEAKY, DV_UNFLAGGED]) {
+        for (const q of SHORT[lang]) {
+          const { replies, effects } = run(ctx({ dvAccess: true, locale: lang, lastResults: [OPEN, dv] }), [swap(q, REAL)]);
+          const last = replies[replies.length - 1];
+          expect(typeof last.text === 'string' ? last.text : last.text.key, q).toBe('chat.rules.dv');
+          expect(JSON.stringify(replies), q).not.toMatch(LEAK);
+          expect(effects.every((e) => e.type === 'metric'), q).toBe(true);
+        }
+      }
+    });
+    it(`${lang}: protected, other and made-up names cannot be told apart`, () => {
+      for (const q of SHORT[lang]) {
+        const out = [REAL, OTHER, FAKE].map((name) => {
+          const { replies, effects } = run(ctx({ locale: lang }), [swap(q, name)]);
+          return JSON.stringify([replies.map((m) => ({ ...m, id: 0 })), effects]).replaceAll(name, 'N');
+        });
+        expect(out[0], q).toBe(out[1]);
+        expect(out[0], q).toBe(out[2]);
+      }
+    });
+  }
 });
 
 describe('a name that is not on the newest list gets one reply, whether or not such a shelter exists', () => {

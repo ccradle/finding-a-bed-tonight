@@ -4,7 +4,7 @@
  */
 export type IntentName =
   | 'search_beds' | 'place_hold' | 'release_hold' | 'my_holds' | 'my_referrals'
-  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'help' | 'cancel' | 'open_form';
+  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'my_counts' | 'not_updated' | 'how_full' | 'help' | 'cancel' | 'open_form';
 
 export type Lang = 'en' | 'es';
 
@@ -20,6 +20,8 @@ export interface IntentDef {
   confirm: boolean;
   /** roles whose chip menu shows this intent (server stays the authority) */
   roles: readonly Role[];
+  /** false: understood when typed and listed in Help, with no button of its own */
+  menu?: false;
 }
 
 const ALL: readonly Role[] = ['OUTREACH_WORKER', 'COORDINATOR', 'COC_ADMIN'];
@@ -37,6 +39,10 @@ export const INTENTS: Record<IntentName, IntentDef> = {
   // tenant-wide only; a surge for one area is set up in the form (chat-capacity-and-surge D5)
   surge_start:   { name: 'surge_start',   required: ['reason', 'until'],       optional: [],         confirm: true,  roles: ['COC_ADMIN'] },
   surge_end:     { name: 'surge_end',     required: [],                        optional: [],         confirm: true,  roles: ['COC_ADMIN'] },
+  // one read each (chat-task-coverage 2.7, 2.8)
+  my_counts:     { name: 'my_counts',     required: ['shelter'],               optional: [],         confirm: false, roles: ['COORDINATOR', 'COC_ADMIN'], menu: false },
+  not_updated:   { name: 'not_updated',   required: [],                        optional: [],         confirm: false, roles: ['COC_ADMIN'], menu: false },
+  how_full:      { name: 'how_full',      required: [],                        optional: [],         confirm: false, roles: ['COC_ADMIN'], menu: false },
   help:          { name: 'help',          required: [],                        optional: [],         confirm: false, roles: ALL },
   cancel:        { name: 'cancel',        required: [],                        optional: [],         confirm: false, roles: ALL },
   open_form:     { name: 'open_form',     required: [],                        optional: [],         confirm: false, roles: ALL },

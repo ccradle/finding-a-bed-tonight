@@ -1,0 +1,114 @@
+import { test, expect, type Page } from '../fixtures/auth.fixture';
+import AxeBuilder from '@axe-core/playwright';
+
+/**
+ * chat-task-coverage, round 1: phone numbers, current counts, shelters without a recent count, how full the
+ * CoC is, kinds of shelter and unused words. Every answer is supplied by the test: nothing shared is read or changed.
+ * `coordinatorPage` signs in the seed CoC admin; `dvCoordinatorPage` signs in a coordinator.
+ */
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+const H = 3600;
+const ID = (n: number) => `00000000-0000-4000-8000-00000000003${n}`;
+
+type Row = Record<string, unknown>;
+const row = (n: number, name: string, age: number | null, extra: Row = {}): Row => ({
+  shelterId: ID(n), shelterName: name, address: '1 Test St, TestCity, NC', phone: '919-555-0100', county: 'Wake',
+  availability: [{ populationType: 'SINGLE_ADULT', bedsTotal: 20, bedsOccupied: 15, bedsOnHold: 1, bedsAvailable: 4, acceptingNewGuests: true, overflowBeds: 0 }],
+  ...(age == null ? {} : { dataAgeSeconds: age }), dataFreshness: age == null ? 'UNKNOWN' : age >= 8 * H ? 'STALE' : 'FRESH',
+  constraints: { petsAllowed: false, wheelchairAccessible: false, sobrietyRequired: false, idRequired: false, referralRequired: false },
+  surgeActive: false, dvShelter: false, shelterType: 'EMERGENCY', requiresVerificationCall: false, ...extra,
+});
+
+async function openChat(page: Page) {
+  await page.getByTestId('chat-trigger').click();
+  await expect(page.getByTestId('chat-sheet')).toBeVisible();
+  await expect(page.getByTestId('chat-msg-bot').first()).toBeVisible();
+}
+async function say(page: Page, text: string) {
+  const before = await page.getByTestId('chat-msg-bot').count();
+  await page.getByTestId('chat-input').fill(text);
+  await page.getByTestId('chat-send').click();
+  await expect.poll(() => page.getByTestId('chat-msg-bot').count(), { timeout: 10_000 }).toBeGreaterThan(before);
+  await expect(page.getByTestId('chat-working')).toHaveCount(0, { timeout: 10_000 });
+}
+const lastBot = (page: Page) => page.getByTestId('chat-msg-bot').last();
+async function expectNoAxeViolations(page: Page, label: string) {
+  await expect(page.getByTestId('chat-sheet')).toHaveCSS('opacity', '1');
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))); // colours fade on a theme change: check the settled state
+    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).include('[data-testid="chat-sheet"]').analyze();
+    expect(results.violations, `${label}, ${scheme}: ${results.violations.map((v) => `[${v.id}] ${v.description} ×${v.nodes.length}`).join('\n')}`).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+}
+
+const shelter = (n: number, name: string, open: number | null, age: number | null) => ({
+  shelter: { id: ID(n), name, dvShelter: false, active: true },
+  availabilitySummary: open === null ? null : { totalBedsAvailable: open, populationTypesServed: 1, lastUpdated: null, dataAgeSeconds: age, dataFreshness: 'FRESH' },
+});
+async function searchable(page: Page, rows: Row[]): Promise<Row[]> {
+  const sent: Row[] = [];
+  await page.route('**/api/v1/queries/beds', (route) => { sent.push(route.request().postDataJSON() as Row); return route.fulfill({ json: { results: rows, totalCount: rows.length } }); });
+  await page.route('**/api/v1/surge-events', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: [] }) : route.fallback()));
+  await page.goto('/outreach');
+  await openChat(page);
+  return sent;
+}
+async function withShelters(page: Page, list: unknown[]) {
+  await page.route('**/api/v1/shelters', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: list }) : route.fallback()));
+}
+
+test.describe('chat: everyday questions', () => {
+  test('a kind of shelter limits the search, and an unused word is explained', async ({ outreachPage: page }) => {
+    const sent = await searchable(page, [row(1, 'Oak Commons', 600)]);
+    await say(page, 'What transitional housing is available?');
+    expect(sent.at(-1)).toMatchObject({ shelterTypes: ['TRANSITIONAL'] });
+    await expect(lastBot(page)).not.toContainText('I could not');
+    await say(page, 'beds for a man with a trampoline');
+    await expect(lastBot(page)).toContainText('I could not filter by "trampoline", so this list is not limited to that.');
+    expect(JSON.stringify(sent)).not.toContain('trampoline');
+  });
+
+  test('a phone number is a link; a DV shelter gives none', async ({ outreachPage: page }) => {
+    await searchable(page, [row(1, 'Oak Commons', 600), row(2, 'Harbor House', 600, { dvShelter: true, phone: '919-555-0147' })]);
+    await say(page, 'open beds');
+    await say(page, 'what is the phone number for Oak Commons');
+    await expect(lastBot(page).getByTestId('chat-result-phone')).toHaveAttribute('href', 'tel:919-555-0100');
+    await expectNoAxeViolations(page, 'phone answer');
+    await say(page, 'call Harbor House');
+    await expect(lastBot(page).getByTestId('chat-result-phone')).toHaveCount(0);
+    await expect(page.getByTestId('chat-sheet')).not.toContainText('0147');
+  });
+
+  test('a coordinator reads their current counts', async ({ dvCoordinatorPage: page }) => {
+    await withShelters(page, [shelter(1, 'Oak Commons', 4, 600)]);
+    await page.route(`**/api/v1/shelters/${ID(1)}`, (route) => route.fulfill({ json: {
+      shelter: { id: ID(1), name: 'Oak Commons' },
+      availability: [{ populationType: 'SINGLE_ADULT', bedsTotal: 20, bedsOccupied: 15, bedsOnHold: 1, bedsAvailable: 4, acceptingNewGuests: true, overflowBeds: 0, dataAgeSeconds: 9 * H }],
+    } }));
+    await page.goto('/coordinator');
+    await openChat(page);
+    await say(page, 'what are my current counts');
+    await expect(lastBot(page)).toContainText('Oak Commons: counts as last reported.');
+    await expect(lastBot(page).getByTestId('chat-results-counts').getByRole('listitem')).toContainText('4 open, 15 occupied of 20, 1 on hold');
+    await expectNoAxeViolations(page, 'current counts');
+  });
+
+  test('an admin sees who has not reported and how full it is, at phone width', async ({ coordinatorPage: page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await withShelters(page, [shelter(1, 'Oak Commons', 4, 600), shelter(2, 'Pine Ridge Mission', 0, 20 * H), shelter(3, 'Maple House', null, null)]);
+    await page.goto('/coordinator');
+    await openChat(page);
+    await say(page, 'which shelters have not updated');
+    await expect(lastBot(page)).toContainText('2 shelters have no count from the last 8 hours.');
+    await expect(lastBot(page).getByTestId('chat-results-old-counts').getByRole('listitem')).toContainText(['Maple House', 'Pine Ridge Mission']);
+    await expectNoAxeViolations(page, 'shelters without a recent count');
+    await say(page, 'how full are we tonight');
+    await expect(lastBot(page)).toContainText('4 beds are open across 2 shelters with counts. One of them has none open. One shelter has never reported. 2 counts are old or of unknown age.');
+    const over = await page.getByTestId('chat-sheet').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(over).toBeLessThanOrEqual(0);
+    await lastBot(page).getByTestId('chat-open-shelters').click();
+    await expect(page).toHaveURL(/\/admin#shelters$/);
+  });
+});

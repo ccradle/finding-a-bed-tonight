@@ -10,6 +10,7 @@ import type { IntentName } from '../parser/intents';
 import { knownDv } from '../dialogue/context';
 import { applyChange, applyCount, isCapacity, problemIn, resultOf } from '../dialogue/counts';
 import type { ActiveSurge, Context, Event, HoldOption, ShelterOption, ShelterRules, Slots, Snapshot } from '../dialogue/types';
+import { OLD_COUNT_SECONDS, withOldCounts } from '../../utils/countAge';
 import { surgeOnNow, type SurgeNow, type SurgeRow } from '../understand/rules';
 
 // ---- wire shapes (mirrors of the page-level interfaces; nullable where the API is) ----
@@ -28,8 +29,12 @@ interface BedSearchResponse { results: BedSearchResult[]; totalCount: number }
 export interface Reservation {
   id: string; shelterId: string; shelterName: string | null; populationType: string; status: string; expiresAt: string | null;
 }
-interface ShelterListItem { shelter: { id: string; name: string; dvShelter?: boolean; active?: boolean } }
-interface ShelterDetail { shelter: { id: string; name: string }; availability?: Array<Snapshot & { bedsAvailable: number }> }
+interface ShelterListItem { shelter: { id: string; name: string; dvShelter?: boolean; active?: boolean }; availabilitySummary?: { totalBedsAvailable: number | null; dataAgeSeconds: number | null } | null }
+interface ShelterDetail { shelter: { id: string; name: string }; availability?: Array<Snapshot & { bedsAvailable: number; dataAgeSeconds?: number | null }> }
+/** One group's counts as last reported (chat-task-coverage 2.7). */
+export interface CountRow { populationType: string; open: number; occupied: number; total: number; held: number; ageSeconds: number | null }
+/** A shelter whose count is old or of unknown age (chat-task-coverage 2.8). */
+export interface OldCountRow { id: string; name: string; ageSeconds: number | null }
 export interface DemandData { totalSearches: number; zeroResultSearches: number; zeroResultRate: number }
 export interface ReferralToken { id: string; shelterId: string; shelterName?: string; status: string; urgency: string; populationType: string; expiresAt: string }
 
@@ -44,8 +49,8 @@ export const toShelterOption = (r: BedSearchRow): ShelterOption => ({
   id: r.shelterId, name: r.shelterName, dvShelter: r.dvShelter, county: r.county,
   open: Object.fromEntries(r.groups.map((g) => [g.populationType, g.open])),
   ageSeconds: r.dataAgeSeconds ?? null,
-  // rules are kept only for a shelter the server marked as not DV
-  ...(r.dvShelter === false ? { rules: r.constraints ?? null } : {}),
+  // rules and the phone number are kept only for a shelter the server marked as not DV
+  ...(r.dvShelter === false ? { rules: r.constraints ?? null, ...(r.phone?.trim() ? { phone: r.phone.trim() } : {}) } : {}),
 });
 
 /** Same arithmetic as the search page: temporary beds count only while a surge is active. */
@@ -113,6 +118,12 @@ export async function fetchMyHolds(): Promise<HoldOption[]> {
 export async function fetchMyShelters(): Promise<ShelterOption[]> {
   const rows = await api.get<ShelterListItem[]>('/api/v1/shelters');
   return (rows ?? []).filter((r) => r.shelter.active !== false).map((r) => ({ id: r.shelter.id, name: r.shelter.name, dvShelter: r.shelter.dvShelter }));
+}
+
+async function activeShelters() {
+  const rows = await api.get<ShelterListItem[]>('/api/v1/shelters');
+  return (rows ?? []).filter((r) => r.shelter.active !== false)
+    .map((r) => ({ shelter: { ...r.shelter, active: true }, availabilitySummary: r.availabilitySummary ?? null }));
 }
 
 /** Current snapshots for one shelter, keyed by populationType (single source of truth for update_counts). */
@@ -225,6 +236,23 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
           snapshots[change.unit] = next;
         }
         return { type: 'executed', intent, summary: { key: 'chat.result.updated', values: { shelter: slots.shelterName ?? '', n: applied.length } }, results: applied, patch: { snapshots } };
+      }
+      case 'my_counts': {
+        const detail = await api.get<ShelterDetail>(`/api/v1/shelters/${slots.shelterId}`);
+        const rows = (detail.availability ?? []).map((a): CountRow => ({ populationType: a.populationType, open: a.bedsAvailable, occupied: a.bedsOccupied, total: a.bedsTotal, held: a.bedsOnHold, ageSeconds: a.dataAgeSeconds ?? null }));
+        return { type: 'executed', intent, summary: { key: rows.length ? 'chat.result.myCounts' : 'chat.result.myCountsNone', values: { shelter: detail.shelter.name } }, results: rows };
+      }
+      // Both read the shelter list this admin already sees on the Shelters tab, and nothing else (D9).
+      case 'not_updated': {
+        const active = await activeShelters();
+        const rows = withOldCounts(active).map((r): OldCountRow => ({ id: r.shelter.id, name: r.shelter.name, ageSeconds: r.availabilitySummary?.dataAgeSeconds ?? null }));
+        return { type: 'executed', intent, summary: { key: active.length ? 'chat.result.notUpdated' : 'chat.result.noShelters', values: { n: rows.length, hours: OLD_COUNT_SECONDS / 3600 } }, results: rows };
+      }
+      case 'how_full': {
+        const active = await activeShelters();
+        const reported = active.flatMap((r) => (typeof r.availabilitySummary?.totalBedsAvailable === 'number' ? [r.availabilitySummary.totalBedsAvailable] : []));
+        const values = { open: reported.reduce((sum, n) => sum + Math.max(0, n), 0), shelters: reported.length, full: reported.filter((n) => n <= 0).length, unreported: active.length - reported.length, old: withOldCounts(active).length, hours: OLD_COUNT_SECONDS / 3600 };
+        return { type: 'executed', intent, summary: { key: active.length ? 'chat.result.howFull' : 'chat.result.noShelters', values }, results: [] };
       }
       case 'surge_start': {
         // the same request as the admin panel's form; a surge for the whole CoC, with no area

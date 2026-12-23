@@ -7,8 +7,8 @@
 import { prepare, SERVICE_ANIMALS } from './words';
 import { ORDINALS, tableRecognizer } from '../parser/recognizers';
 
-export type Rule = 'pets' | 'serviceAnimal' | 'wheelchair' | 'id' | 'sobriety' | 'referral' | 'curfew' | 'maxStay' | 'intake' | 'papers';
-export const RULES: readonly Rule[] = ['pets', 'serviceAnimal', 'wheelchair', 'id', 'sobriety', 'referral', 'curfew', 'maxStay', 'intake', 'papers'];
+export type Rule = 'pets' | 'serviceAnimal' | 'wheelchair' | 'id' | 'sobriety' | 'referral' | 'curfew' | 'maxStay' | 'intake' | 'papers' | 'phone';
+export const RULES: readonly Rule[] = ['pets', 'serviceAnimal', 'wheelchair', 'id', 'sobriety', 'referral', 'curfew', 'maxStay', 'intake', 'papers', 'phone'];
 
 /** `name` is what the user typed where a shelter's name would be; it is compared with the newest results only. */
 export interface RulesQuestion { rule: Rule; position?: number; name?: string }
@@ -46,6 +46,19 @@ const PATTERNS: Array<[Rule, RegExp]> = [
   ['wheelchair', /\b(?:wheel ?chairs?|accessible|accessibility|disability|disabilities|disabled|handicap\w*|ramps?|ada|sillas? de ruedas|accesibles?|accesibilidad|discapacidad|discapacidades|discapacitad[oa]s?|rampas?)\b/],
   ['pets', /\b(?:pets?|dogs?|cats?|animals?|puppy|puppies|kitten|mascotas?|perr[oa]s?|perrit[oa]s?|gat[oa]s?|animales)\b/],
 ];
+
+/**
+ * A shelter's phone number (chat-task-coverage D4). "Phone" by itself is not enough: "can he charge his phone"
+ * asks for something else. Calling a person or an emergency line is not this question either.
+ */
+const NOT_A_SHELTER = '(?:me|us|him|her|them|it|my|his|your|a|an|911|988|211|police|ambulance|taxi|cab|uber|mi|su|un|una|policia|ambulancia|off|back)';
+const CALL = new RegExp(`^(?:please |por favor |can i |can you |could i |how do i |how can i |i want to |i need to |quiero |necesito |puedo |como puedo |como )?(?:call|phone|ring|llamar|llama|llame) (?:to |al? )?(?!${NOT_A_SHELTER}\\b)(.+)$`);
+const PHONE = new RegExp('\\b(?:phone|telephone|contact|cell) (?:number|no|#)|\\b(?:phone|telephone) (?:for|of|at)\\b|\\b(?:numero|num) (?:de telefono|de contacto|telefonico)\\b|\\btelefono (?:de|del|para)\\b|\\bcual es (?:el|su) telefono\\b' +
+  '|^(?:the |whats the |what is the |give me the |get me the |i need the |do you have the |dame el |cual es el |necesito el |tienes el |el )?(?:number|numero) (?:for|to|of|del?|para)\\b(?! (?:beds?|camas?|shelters?|refugios?|people|personas|holds?|reservas?|open|guests?|huespedes|families|familias)\\b)');
+const OWN_PHONE = /\b(?:my|your|his|her|their|mi|tu|callback|client|cliente|clientes|clients) (?:phone|telephone|cell|contact|number|telefono|numero)\b/;
+
+/** A rule and a shelter with no question word: "curfew at Oak Commons", "pet policy for the first one". */
+const SHORT = /^(?:the |el |la )?(?:curfew|max(?:imum)? stay|longest stay|length of stay|intake hours|check ?in (?:time|hours)|(?:id|pets?|sobriety|referral|alcohol) (?:policy|rules?|requirements?)|wheelchair access|toque de queda|hora limite|horario de (?:ingreso|entrada|admision)|estancia maxima|(?:politica|reglas?|requisitos?) de (?:mascotas|identificacion|sobriedad|referencia|referencias)) (?:at|for|of|in|en|de|del|al|para) (.+)$/;
 
 const ORD = new Map<string, number>(Object.entries(ORDINALS).flatMap(([n, forms]) => forms.map((f): [string, number] => [f, Number(n)])));
 // the shared table stops at five; a longer list is still a list of positions, never of names
@@ -120,12 +133,38 @@ export function namedWithOrdinal<T extends { name: string }>(raw: string, list: 
   return hits.filter((o) => plain(o.name).length === longest);
 }
 
+const OWN_REFERRAL = /\b(?:my|our|mis?|nuestras?) (?:dv )?(?:referrals?|referencias?|screening requests?)\b/;
+export const aboutOwnReferral = (text: string): boolean => OWN_REFERRAL.test(text);
+
+/** Whose number is asked for: a position on the list, a name, or nothing in particular ("call the shelter"). */
+function readPhone(text: string): RulesQuestion | null {
+  const call = CALL.exec(text);
+  if ((!call && !PHONE.test(text)) || OWN_PHONE.test(text)) return null;
+  const target = call ? call[1]
+    : /\b(?:number|phone|telephone|numero|telefono|telefonico|contacto) (?:for|of|to|at|del?|en|para|al?) (?!telefono\b|contacto\b)(.+)$/.exec(text)?.[1]
+      ?? /^(?:the |whats the |whats |what is the |what is |give me the |give me |cual es el )?(.+?) (?:phone|telephone|contact|cell)\b/.exec(text)?.[1]
+      ?? '';
+  const pos = target.match(POSITION);
+  if (pos) {
+    const word = pos[1] ?? pos[2];
+    const n = ORD.get(word) ?? tableRecognizer.number(word);
+    const partOfName = pos[2] !== undefined && pos[0].trim() === word && ordinalInName(target, pos.index!, word, /(?!)/);
+    if (!partOfName && n) return { rule: 'phone', position: n };
+  }
+  const words = target.split(' ').filter((w) => w && !GENERIC.has(w) && !/^(?:phone|telephone|number|contact|telefono|numero|line|front|desk)$/.test(w));
+  return words.some((w) => w.length >= 3) ? { rule: 'phone', name: words.join(' ') } : { rule: 'phone' };
+}
+
 /** The rule a sentence asks about and how it refers to a shelter, or null when it is not a rules question. */
 export function readRulesQuestion(raw: string): RulesQuestion | null {
   const text = plain(raw);
   if (!text || text.split(' ').length < 2) return null;
   if (SEARCH.test(text)) return null;
-  if (!ASKS.test(text) && !/[?¿]/.test(raw)) return null;
+  // "is my referral accepted" is about the user's own request, never about a shelter's rule
+  if (aboutOwnReferral(text)) return null;
+  const phone = readPhone(text);
+  if (phone) return phone;
+  if (!ASKS.test(text) && !SHORT.test(text) && !/[?¿]/.test(raw)) return null;
   let hit = PATTERNS.find(([, rx]) => rx.test(text));
   if (SERVICE_ANIMAL.test(text) && (!hit || hit[0] === 'pets')) {
     if (!MAY_COME.test(text)) return null;
@@ -141,7 +180,9 @@ export function readRulesQuestion(raw: string): RulesQuestion | null {
     if (spelled) return { rule: hit[0], name: spelled };
     if (n !== null && n !== undefined && n >= 1) return { rule: hit[0], position: n };
   }
-  const name = nameIn(text, hit[1]);
+  // "politica de mascotas de Oak Commons": what follows the rule is the shelter
+  const tail = SHORT.exec(text)?.[1].split(' ').filter((w) => !GENERIC.has(w) && !/^\d+$/.test(w)) ?? [];
+  const name = nameIn(text, hit[1]) ?? (tail.some((w) => w.length >= 3) ? tail.join(' ') : undefined);
   return name ? { rule: hit[0], name } : { rule: hit[0] };
 }
 

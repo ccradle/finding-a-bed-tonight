@@ -8,7 +8,7 @@ import { OldCountAdvice } from '../../components/OldCountAdvice';
 import { isOldCount } from '../../utils/countAge';
 import { listOf } from '../dialogue/lists';
 import type { ScreeningTarget } from '../dialogue/context';
-import { toShelterOption, type BedSearchRow, type ReferralToken, type DemandData } from '../actions/actions';
+import { toShelterOption, type BedSearchRow, type ReferralToken, type DemandData, type CountRow, type OldCountRow } from '../actions/actions';
 import type { Period } from '../parser/recognizers';
 import { color } from '../../theme/colors';
 import { text, weight } from '../../theme/typography';
@@ -46,6 +46,12 @@ function ScreeningButtons({ shelterId, target, onNavigate }: { shelterId: string
   );
 }
 
+/** A shelter's number, to tap or to read out. Never rendered for a DV shelter. */
+function CallLink({ phone }: { phone: string }) {
+  const intl = useIntl();
+  return <a href={`tel:${phone}`} data-testid="chat-result-phone" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: color.primaryText, fontWeight: weight.semibold }}>{intl.formatMessage({ id: 'search.call' })} {phone}</a>;
+}
+
 /** Everything stored about a listed shelter, from the results already loaded. Never rendered for a DV shelter. */
 function Details({ row, id }: { row: BedSearchRow; id: string }) {
   const intl = useIntl();
@@ -65,7 +71,7 @@ function Details({ row, id }: { row: BedSearchRow; id: string }) {
     <div id={id} data-testid="chat-result-details" style={{ marginTop: 8, fontSize: text.sm, color: color.text, overflowWrap: 'anywhere' }}>
       <ul style={{ margin: 0, paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
       <p style={{ margin: '6px 0 0', color: color.textSecondary }}>{say('chat.rules.check')}</p>
-      {row.phone ? <a href={`tel:${row.phone}`} data-testid="chat-result-phone" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: color.primaryText, fontWeight: weight.semibold }}>{say('search.call')} {row.phone}</a> : null}
+      {row.phone ? <CallLink phone={row.phone} /> : null}
     </div>
   );
 }
@@ -209,6 +215,49 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
           </li>
         ))}
       </ul>
+    );
+  }
+
+  if (key === 'chat.rules.phone.set') {
+    return <CallLink phone={(r as { phone: string }).phone} />;
+  }
+
+  if (key === 'chat.result.myCounts' && Array.isArray(r)) {
+    const rows = r as CountRow[];
+    return (
+      <ul data-testid="chat-results-counts" style={listStyle}>
+        {rows.map((c) => (
+          <li key={c.populationType} style={cardStyle}>
+            <div style={{ fontWeight: weight.semibold, color: color.text }}>{intl.formatMessage({ id: `chat.population.${c.populationType}` })}</div>
+            <div style={{ fontSize: text.sm, color: color.text, marginTop: 4 }}>{intl.formatMessage({ id: 'chat.card.counts' }, { open: c.open, occupied: c.occupied, total: c.total, held: c.held })}</div>
+            <div style={{ marginTop: 4 }}><DataAge dataAgeSeconds={c.ageSeconds} /></div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  if ((key === 'chat.result.notUpdated' || key === 'chat.result.howFull') && Array.isArray(r)) {
+    const rows = r as OldCountRow[];
+    return (
+      <>
+        {rows.length > 0 ? (
+          <ul data-testid="chat-results-old-counts" style={listStyle}>
+            {rows.slice(0, all ? rows.length : FIRST).map((o) => (
+              <li key={o.id} style={cardStyle}>
+                <div style={{ fontWeight: weight.semibold, color: color.text }}>{o.name}</div>
+                <div style={{ marginTop: 4 }}><DataAge dataAgeSeconds={o.ageSeconds} /></div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {rows.length > FIRST && !all ? (
+            <button type="button" style={secondaryBtn} data-testid="chat-results-show-all" onClick={() => setAll(true)}>{intl.formatMessage({ id: 'chat.results.showAll' })}</button>
+          ) : null}
+          <button type="button" style={secondaryBtn} data-testid="chat-open-shelters" onClick={() => onNavigate('/admin#shelters')}>{intl.formatMessage({ id: 'chat.card.openShelters' })}</button>
+        </div>
+      </>
     );
   }
 
