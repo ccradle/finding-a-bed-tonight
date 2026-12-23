@@ -80,12 +80,12 @@ describe('reply shape (D7)', () => {
     expect(reply.before!.map((n) => (n.kind === 'text' ? n.text.key : n.kind))).toEqual(['used', 'chat.topic.bunk']);
   });
 
-  it('a search from a button says nothing extra', () => {
+  it('a search from a button says what was searched, and nothing else', () => {
     let state = reduce(initialState(ctx()), { type: 'open' }, { grammar: g }).state;
     state = reduce(state, { type: 'chip', chip: { kind: 'search', drop: 'county', slots: { population: 'FAMILY_WITH_CHILDREN' }, text: { key: 'chat.chip.allCounties' } } }, { grammar: g }).state;
     const done = reduce(state, { type: 'executed', intent: 'search_beds', summary: { key: 'chat.result.search', values: { n: 1 } }, results: [row('a', [['FAMILY_WITH_CHILDREN', 1]])] }, { grammar: g });
     const reply = done.state.messages[done.state.messages.length - 1];
-    expect(reply.before).toBeUndefined();
+    expect(reply.before).toEqual([{ kind: 'used', populations: ['FAMILY_WITH_CHILDREN'], features: [] }]);
     expect(reply.after).toBeUndefined();
   });
 });

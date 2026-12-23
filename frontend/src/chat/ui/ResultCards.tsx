@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import type { Chip, Message, HoldOption } from '../dialogue/types';
 import { DataAge } from '../../components/DataAge';
+import { RuleTags } from '../../components/RuleTags';
+import { clockTime } from '../../utils/clock';
 import { OldCountAdvice } from '../../components/OldCountAdvice';
 import { isOldCount } from '../../utils/countAge';
 import { listOf } from '../dialogue/lists';
@@ -44,6 +46,30 @@ function ScreeningButtons({ shelterId, target, onNavigate }: { shelterId: string
   );
 }
 
+/** Everything stored about a listed shelter, from the results already loaded. Never rendered for a DV shelter. */
+function Details({ row, id }: { row: BedSearchRow; id: string }) {
+  const intl = useIntl();
+  const say = (key: string) => intl.formatMessage({ id: key });
+  const c = row.constraints;
+  const papers = (c?.documentationRequired ?? []).map((d) => String(d).trim()).filter(Boolean);
+  const lines = c ? [
+    say(c.petsAllowed ? 'search.rule.pets.yes' : 'search.rule.pets.no'),
+    say(c.wheelchairAccessible ? 'search.rule.wheelchair.yes' : 'search.rule.wheelchair.no'),
+    say(c.idRequired ? 'search.rule.id.yes' : 'search.rule.id.no'),
+    say(c.referralRequired ? 'search.rule.referral.yes' : 'search.rule.referral.no'),
+    say(c.sobrietyRequired ? 'search.rule.sobriety.yes' : 'search.rule.sobriety.no'),
+    c.intakeHours?.trim() ? intl.formatMessage({ id: 'chat.card.intake' }, { text: c.intakeHours.trim() }) : say('chat.card.noIntake'),
+    papers.length > 0 ? intl.formatMessage({ id: 'chat.card.papers' }, { text: papers.join(', ') }) : say('chat.card.noPapers'),
+  ] : [say('chat.card.noRules')];
+  return (
+    <div id={id} data-testid="chat-result-details" style={{ marginTop: 8, fontSize: text.sm, color: color.text, overflowWrap: 'anywhere' }}>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+      <p style={{ margin: '6px 0 0', color: color.textSecondary }}>{say('chat.rules.check')}</p>
+      {row.phone ? <a href={`tel:${row.phone}`} data-testid="chat-result-phone" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: color.primaryText, fontWeight: weight.semibold }}>{say('search.call')} {row.phone}</a> : null}
+    </div>
+  );
+}
+
 export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
   message: Message;
   onChip: (chip: Chip) => void;
@@ -53,6 +79,11 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
 }) {
   const intl = useIntl();
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) => setOpen((was) => { const now = new Set(was); if (!now.delete(id)) now.add(id); return now; });
+  const used = message.before?.find((n) => n.kind === 'used');
+  const filters = used?.kind === 'used' ? used.features : [];
+  const uid = useId();
   const nextRef = useRef<HTMLLIElement>(null);
   // the button that was pressed is gone: continue at the first newly shown card
   useEffect(() => { if (all) nextRef.current?.focus(); }, [all]);
@@ -96,21 +127,31 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
                 {s.requiresVerificationCall ? <span>{intl.formatMessage({ id: 'chat.card.callFirst' })}</span> : null}
               </div>
               {/* rules are never shown for a DV-flagged shelter (D6) */}
+              {s.dvShelter === false ? <RuleTags rules={s.constraints} filters={filters} data-testid="chat-result-tags" /> : null}
               {s.dvShelter === false && (s.constraints?.curfewTime || s.constraints?.maxStayDays) ? (
                 <div data-testid="chat-result-facts" style={{ marginTop: 4, fontSize: text.sm, color: color.textSecondary }}>
-                  {[s.constraints.curfewTime ? `${intl.formatMessage({ id: 'search.curfew' })}: ${s.constraints.curfewTime}` : '',
+                  {[s.constraints.curfewTime ? `${intl.formatMessage({ id: 'search.curfew' })}: ${clockTime(s.constraints.curfewTime, intl.locale)}` : '',
                     s.constraints.maxStayDays ? `${intl.formatMessage({ id: 'search.maxStay' })}: ${s.constraints.maxStayDays} ${intl.formatMessage({ id: 'search.days' })}` : ''].filter(Boolean).join(' · ')}
                 </div>
               ) : null}
               {(!allOld || s.dvShelter !== false) && isOldCount(s.dataAgeSeconds) ? <OldCountAdvice ageSeconds={s.dataAgeSeconds} screening={s.dvShelter !== false} data-testid="chat-old-count-advice" /> : null}
               {s.dvShelter ? (
                 <ScreeningButtons shelterId={s.shelterId} target={{ name: s.shelterName, groups: s.groups.filter((g) => g.open > 0).map((g) => g.populationType), counted: s.groups.length > 0 }} onNavigate={onNavigate} />
-              ) : holdable && s.dvShelter === false ? (
-                <div style={{ marginTop: 8 }}>
-                  <button type="button" style={secondaryBtn} data-testid="chat-result-hold" onClick={() => onChip({ kind: 'hold', shelter: toShelterOption(s), text: { key: 'chat.card.hold' } })}>
-                    {intl.formatMessage({ id: 'chat.card.hold' })}
-                  </button>
-                </div>
+              ) : s.dvShelter === false ? (
+                <>
+                  <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {holdable ? (
+                      <button type="button" style={secondaryBtn} data-testid="chat-result-hold" onClick={() => onChip({ kind: 'hold', shelter: toShelterOption(s), text: { key: 'chat.card.hold' } })}>
+                        {intl.formatMessage({ id: 'chat.card.hold' })}
+                      </button>
+                    ) : null}
+                    <button type="button" style={secondaryBtn} data-testid="chat-result-details-toggle" aria-expanded={open.has(s.shelterId)} aria-controls={`${uid}-${s.shelterId}`}
+                      aria-label={intl.formatMessage({ id: 'chat.card.detailsFor' }, { shelter: s.shelterName })} onClick={() => toggle(s.shelterId)}>
+                      {intl.formatMessage({ id: 'chat.card.details' })}
+                    </button>
+                  </div>
+                  {open.has(s.shelterId) ? <Details row={s} id={`${uid}-${s.shelterId}`} /> : null}
+                </>
               ) : null}
             </li>
           );

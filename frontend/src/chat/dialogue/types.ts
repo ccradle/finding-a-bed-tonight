@@ -119,7 +119,7 @@ export interface RecapCard { intent: IntentName; lines: Text[] }
  * the UI turns it into words. `unused` carries the user's own words and is rendered as text only.
  */
 export type Note =
-  | { kind: 'used'; populations: string[]; county?: string; features: string[] }
+  | { kind: 'used'; populations: string[]; county?: string; features: string[]; types?: string[] }
   | { kind: 'unused'; words: string[] }
   | { kind: 'total'; population: string; n: number; atLeast: boolean }
   | { kind: 'text'; text: Text };

@@ -952,8 +952,8 @@ export function CoordinatorDashboard() {
                 backgroundColor: 'transparent', border: 'none', cursor: 'pointer',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   <div style={{ fontSize: text.lg, fontWeight: weight.bold, color: color.text, marginBottom: 3 }}>
                     {s.name}
                     {isInactive && (
@@ -976,13 +976,13 @@ export function CoordinatorDashboard() {
                       padding: '4px 10px', borderRadius: 8, fontSize: text.base, fontWeight: weight.extrabold,
                       backgroundColor: summary.totalBedsAvailable > 0 ? color.successBg : color.errorBg,
                       color: summary.totalBedsAvailable > 0 ? color.success : color.error,
-                    }}>{summary.totalBedsAvailable} avail</span>
+                    }}><FormattedMessage id="coord.badge.available" values={{ n: summary.totalBedsAvailable }} /></span>
                   )}
                   {s.dvShelter && isExpanded && pendingReferrals.length > 0 && (
                     <span data-testid={`referral-badge-${s.id}`} style={{
                       padding: '4px 10px', borderRadius: 8, fontSize: text.xs, fontWeight: weight.extrabold,
                       backgroundColor: color.dvBg, color: color.dvText,
-                    }}>{pendingReferrals.length} referral{pendingReferrals.length > 1 ? 's' : ''}</span>
+                    }}><FormattedMessage id="coord.badge.referrals" values={{ n: pendingReferrals.length }} /></span>
                   )}
                   {/* T-47: DV shelter indicator on collapsed cards — expands to show details */}
                   {s.dvShelter && !isExpanded && (

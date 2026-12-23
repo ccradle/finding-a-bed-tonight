@@ -66,4 +66,16 @@ test.describe('Coordinator Dashboard', () => {
     // This is an observational test — we verify the UI renders without error
     await expect(coordinatorPage.locator('main')).not.toContainText(/failed|error/i);
   });
+
+  test('on a small phone, every shelter card fits, and its badge is in the reader\'s language', async ({ coordinatorPage: page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto('/coordinator');
+    const badges = page.locator('[data-testid^="avail-badge-"]');
+    await expect(badges.first()).toHaveText(/^\d+ avail$/);
+    const right = await badges.evaluateAll((all) => Math.max(...all.map((e) => e.parentElement!.getBoundingClientRect().right)));
+    expect(right).toBeLessThanOrEqual(320);
+    await page.evaluate(() => localStorage.setItem('fabt_locale', 'es'));
+    await page.reload();
+    await expect(badges.first()).toHaveText(/^\d+ disp\.$/);
+  });
 });

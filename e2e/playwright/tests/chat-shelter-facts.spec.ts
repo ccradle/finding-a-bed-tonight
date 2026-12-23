@@ -61,12 +61,56 @@ test.describe('chat: shelter facts in answers', () => {
     await searchInChat(page, [row(1, 'Oak Commons', 10 * 60, { constraints: RULES }), row(2, 'Pine Ridge Mission', 20 * H), row(3, 'Maple House', 30 * 60, { constraints: undefined })]);
 
     const cards = page.getByTestId('chat-result-bed');
-    await expect(cards.nth(0).getByTestId('chat-result-facts')).toHaveText('Curfew: 21:00 · Max Stay: 90 days');
+    await expect(cards.nth(0).getByTestId('chat-result-facts')).toHaveText(/^Curfew: 9:00\sPM · Max Stay: 90 days$/);
     await expect(cards.nth(1).getByTestId('chat-result-facts')).toHaveCount(0);
     await expect(cards.nth(1).getByTestId('chat-old-count-advice')).toHaveText('This count is 20 hours old. Check with the shelter before sending anyone.');
     await expect(cards.nth(0).getByTestId('chat-old-count-advice')).toHaveCount(0);
     await expect(page.getByTestId('chat-old-count-advice-all')).toHaveCount(0);
     await expectNoAxeViolations(page, 'cards with facts and advice');
+  });
+
+  test('a pets search says what was searched, why each shelter matched, and what could stop someone at the door', async ({ outreachPage: page }) => {
+    await searchInChat(page, [
+      row(1, 'Oak Commons', 10 * 60, { constraints: { ...RULES, referralRequired: true, documentationRequired: ['Photo ID'] } }),
+      row(2, 'Pine Ridge Mission', 10 * 60, { constraints: { petsAllowed: true, wheelchairAccessible: false, sobrietyRequired: false, idRequired: false, referralRequired: false } }),
+      row(3, 'Maple House', 10 * 60, { constraints: undefined }),
+    ]);
+    const requests: string[] = [];
+    await say(page, 'Are there shelters that accept pets?');
+    await expect(lastBot(page)).toContainText('Searched: pets allowed.');
+    const cards = lastBot(page).getByTestId('chat-result-bed');
+    await expect(cards.nth(0).getByTestId('chat-result-tags').getByRole('listitem')).toHaveText(['✓ Pets allowed', 'ID required', 'Referral required']);
+    await expect(cards.nth(1).getByTestId('chat-result-tags').getByRole('listitem')).toHaveText(['✓ Pets allowed']);
+    await expect(cards.nth(2).getByTestId('chat-result-tags')).toHaveCount(0);
+
+    page.on('request', (r) => { if (r.url().includes('/api/v1/shelters') || r.url().includes('/queries/')) requests.push(r.url()); });
+    const toggle = cards.nth(0).getByRole('button', { name: 'Details for Oak Commons' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const details = cards.nth(0).getByTestId('chat-result-details');
+    await expect(details).toContainText('No sobriety requirement listed');
+    await expect(details).toContainText('Papers required: Photo ID');
+    await expect(details).toContainText('<img src=x'); // a shelter's own text is shown as text
+    expect(await page.evaluate(() => (window as unknown as { __hit?: number }).__hit)).toBeUndefined();
+    await expect(details.getByTestId('chat-result-phone')).toHaveAttribute('href', 'tel:919-555-0100');
+    await cards.nth(2).getByTestId('chat-result-details-toggle').click();
+    await expect(cards.nth(2).getByTestId('chat-result-details')).toContainText('No rules are listed for this shelter.');
+    expect(requests).toEqual([]);
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await page.getByTestId('chat-sheet').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await expectNoAxeViolations(page, 'tags and open details');
+    await toggle.click();
+    await expect(details).toHaveCount(0);
+  });
+
+  test('a DV result, or one of unknown kind, has no tags, details or phone even if the answer carried them', async ({ dvOutreachPage: page }) => {
+    const leaky = { ...RULES, referralRequired: true };
+    await searchInChat(page, [row(1, 'Protected', 10 * 60, { dvShelter: true, constraints: leaky }), row(2, 'No Flag', 10 * 60, { dvShelter: undefined, constraints: leaky })]);
+    await say(page, 'Are there shelters that accept pets?');
+    for (const id of ['chat-result-tags', 'chat-result-details-toggle', 'chat-result-facts', 'chat-result-phone']) await expect(page.getByTestId(id)).toHaveCount(0);
+    await expect(page.getByTestId('chat-sheet')).not.toContainText('919-555-0100');
   });
 
   test('when every count is old the advice is said once above the list', async ({ outreachPage: page }) => {

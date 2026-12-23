@@ -331,6 +331,7 @@ function NoteLine({ note }: { note: Note }) {
     case 'used': {
       const parts = [
         ...note.populations.map((p) => intl.formatMessage({ id: `chat.population.${p}` })),
+        ...(note.types ?? []).map((ty) => intl.formatMessage({ id: `shelter.type.${ty}` })),
         ...(note.county ? [intl.formatMessage({ id: 'chat.reply.county' }, { county: note.county })] : []),
         ...note.features.map((f) => intl.formatMessage({ id: `chat.need.${f}` })),
       ];

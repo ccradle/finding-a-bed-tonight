@@ -4,6 +4,7 @@
  * form, report a metric). No network, no DOM, no i18n lookups here.
  */
 import { INTENTS, intentsForUser, type IntentName } from '../parser/intents';
+import { clockTime } from '../../utils/clock';
 import { isDangerSignal, isLocationQuestion } from '../understand/safety';
 import { findTopic } from '../understand/topics';
 import { readHoldQuestion, type HoldQuestion } from '../understand/holds';
@@ -280,12 +281,6 @@ const CUT = 200;
 /** Text written by a shelter or a community: one line, cut, and in quotes so it is never read as a message key. */
 const written = (text: string): string => { const one = text.replace(/\s+/g, ' ').trim(); return quoted(one.length > CUT ? `${one.slice(0, CUT)}…` : one); };
 
-function clock(hhmm: string, locale: string): string {
-  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm);
-  if (!m) return hhmm;
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, Number(m[1]), Number(m[2])));
-}
-
 /** What is stored, and nothing more: a "no" or an empty field is "not listed", never "not required" (D4). */
 function ruleText(rule: Rule, shelter: ShelterOption, locale: string): Text {
   const r = shelter.rules ?? {};
@@ -297,7 +292,7 @@ function ruleText(rule: Rule, shelter: ShelterOption, locale: string): Text {
     case 'id': return t(r.idRequired === true ? 'chat.rules.id.yes' : 'chat.rules.id.no', name);
     case 'sobriety': return t(r.sobrietyRequired === true ? 'chat.rules.sobriety.yes' : 'chat.rules.sobriety.no', name);
     case 'referral': return t(r.referralRequired === true ? 'chat.rules.referral.yes' : 'chat.rules.referral.no', name);
-    case 'curfew': return r.curfewTime ? t('chat.rules.curfew.set', { ...name, time: clock(r.curfewTime, locale) }) : t('chat.rules.curfew.none', name);
+    case 'curfew': return r.curfewTime ? t('chat.rules.curfew.set', { ...name, time: clockTime(r.curfewTime, locale) }) : t('chat.rules.curfew.none', name);
     case 'maxStay': return typeof r.maxStayDays === 'number' && r.maxStayDays > 0 ? t('chat.rules.maxStay.set', { ...name, days: r.maxStayDays }) : t('chat.rules.maxStay.none', name);
     case 'intake': return r.intakeHours?.trim() ? t('chat.rules.intake.set', { ...name, text: written(r.intakeHours) }) : t('chat.rules.intake.none', name);
     case 'papers': {
@@ -530,17 +525,18 @@ function searchSlots(q: QuestionSearch, template?: Slots): Slots {
 }
 
 /**
- * Lines of a question search's reply (D7). Before the count: what was searched, the sentence about a topic
+ * Lines of a search's reply (D7). Before the count: what was searched, the sentence about a topic
  * chat holds nothing on, the user's words that were not used, and totals for "how many". After it: notes.
  * Totals add up only the rows the server returned to this user; "at least" when it found more than it returned.
  */
 function searchNotes(slots: Slots, results: unknown, found: number): Pick<Message, 'before' | 'after'> {
-  if (!slots.asked) return {};
   const rows = Array.isArray(results) ? (results as Array<{ groups?: Array<{ populationType: string; open: number }> }>) : [];
   const before: Note[] = [];
   const populations = slots.population ? [slots.population, ...(slots.alsoPopulations ?? [])] : [];
   const features = slots.features ?? [];
-  if (populations.length || slots.county || features.length) before.push({ kind: 'used', populations, ...(slots.county ? { county: slots.county } : {}), features });
+  const types = slots.shelterTypes ?? [];
+  // said for every search that has a filter, however it was worded: the user can check what was asked (D11)
+  if (populations.length || slots.county || features.length || types.length) before.push({ kind: 'used', populations, ...(slots.county ? { county: slots.county } : {}), features, ...(types.length ? { types } : {}) });
   if (slots.topicNote) before.push({ kind: 'text', text: t(`chat.topic.${slots.topicNote}`) });
   if (slots.unused?.length) before.push({ kind: 'unused', words: slots.unused });
   if (slots.howMany) {

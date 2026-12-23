@@ -240,7 +240,7 @@ test.describe('chat command interface', () => {
     expect(holds).toBe(1);
     await expect(page.getByTestId('chat-chip-confirm')).toHaveCount(0);
     await expectNoAxeViolations(page, 'refused hold');
-    await page.getByTestId('chat-sheet').getByRole('button', { name: 'Charlie House' }).click();
+    await page.getByTestId('chat-sheet').getByRole('button', { name: 'Charlie House', exact: true }).click();
     await expect(page.getByTestId('chat-recap').last()).toContainText('Charlie House');
   });
 

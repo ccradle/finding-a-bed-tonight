@@ -5,6 +5,8 @@ import { api, ApiError } from '../services/api';
 import { enqueueAction, type ReplayResult } from '../services/offlineQueue';
 import { markNotificationsActedByPayload } from '../services/notificationMarkActed';
 import { DataAge } from '../components/DataAge';
+import { RuleTags } from '../components/RuleTags';
+import { clockTime } from '../utils/clock';
 import { OldCountAdvice } from '../components/OldCountAdvice';
 import { isOldCount } from '../utils/countAge';
 import { text, weight, leading } from '../theme/typography';
@@ -1077,7 +1079,7 @@ export function OutreachSearch() {
             data-testid={`shelter-card-${r.shelterName.toLowerCase().replace(/\s+/g, '-')}`}
             onClick={() => openDetail(r.shelterId)}
             style={{
-              display: 'block', width: '100%', textAlign: 'left', padding: '18px 20px',
+              display: 'block', width: '100%', boxSizing: 'border-box', textAlign: 'left', padding: '18px 20px',
               marginBottom: 10, borderRadius: 14, border: `2px solid ${isFull ? color.errorBorder : color.border}`,
               backgroundColor: isFull ? color.bg : color.bg, cursor: 'pointer',
               transition: 'border-color 0.12s, box-shadow 0.12s',
@@ -1159,7 +1161,7 @@ export function OutreachSearch() {
                 ) : null}
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {r.phone && <span style={{ fontSize: text.base, color: color.primaryText, fontWeight: weight.semibold }}>📞 {r.phone}</span>}
               </div>
@@ -1168,9 +1170,12 @@ export function OutreachSearch() {
                 <DataAge dataAgeSeconds={r.dataAgeSeconds} />
               </div>
             </div>
+            {r.dvShelter === false && (
+              <RuleTags rules={r.constraints} filters={[...(petsAllowed ? ['petsAllowed'] : []), ...(wheelchairAccessible ? ['wheelchairAccessible'] : [])]} data-testid={`result-tags-${r.shelterId}`} />
+            )}
             {r.dvShelter === false && Boolean(r.constraints?.curfewTime || r.constraints?.maxStayDays) && (
               <div data-testid={`result-facts-${r.shelterId}`} style={{ marginTop: 6, fontSize: text.sm, color: color.textSecondary }}>
-                {r.constraints?.curfewTime && (<><FormattedMessage id="search.curfew" />: {r.constraints.curfewTime}</>)}
+                {r.constraints?.curfewTime && (<><FormattedMessage id="search.curfew" />: {clockTime(r.constraints.curfewTime, intl.locale)}</>)}
                 {r.constraints?.curfewTime && r.constraints.maxStayDays ? ' · ' : null}
                 {Boolean(r.constraints?.maxStayDays) && (<><FormattedMessage id="search.maxStay" />: {r.constraints?.maxStayDays} <FormattedMessage id="search.days" /></>)}
               </div>
@@ -1400,7 +1405,7 @@ export function OutreachSearch() {
                 </div>
                 {selectedShelter.constraints.curfewTime && (
                   <div style={{ marginTop: 12, fontSize: text.base, color: color.textTertiary, fontWeight: weight.medium }}>
-                    ⏰ <FormattedMessage id="search.curfew" />: {selectedShelter.constraints.curfewTime}
+                    ⏰ <FormattedMessage id="search.curfew" />: {clockTime(selectedShelter.constraints.curfewTime, intl.locale)}
                   </div>
                 )}
                 {selectedShelter.constraints.maxStayDays && (
