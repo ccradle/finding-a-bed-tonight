@@ -104,7 +104,7 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release commit.**
+- [x] **Rehearsal within 72 h, twice, green, on the release commit.** Run 1 (2026-12-23, on `4f7e8a7`) failed `EDGE_VALVE_LOG` with the line present in the saved log: the check used `grep -q`, which stops at the first match, and `pipefail` then reported the closed pipe as a miss. Run 2 passed. The checks were corrected (`cceae5c`); runs 3 and 4 are the two that count: both `REHEARSAL PASS`, 21 smoke tests passed and 2 skipped.
 - [x] **Backend suite** — no file under `backend/src` changed since v0.70.0 (1,779 tests, 0 failures there); CI runs it again on the release commit.
 - [x] **Frontend** — 1,908 unit tests passed and 2 skipped, the 13-test repeated-word sweep, lint, type check, build; chat chunk 78,054 of 81,920 bytes; no lookbehind pattern in any bundle.
 - [x] **Browser suites through nginx, local** — the whole suite before the review fixes: 505 passed, 0 failed, 44 skipped. Chat, DV, search and coordinator specs after them: 163 passed, 6 skipped.
@@ -113,13 +113,13 @@ systemctl is-active fabt-db-backup.timer                                        
 - [x] **Chat score** — task set floor unchanged (98%); held-back set 2: 66% (v0.70.0: 35%); set 3: 68% (v0.70.0: 28%), each scored once on frozen code.
 - [x] **Legal-language scan** — 0 flagged in tracked files.
 - [x] **Native Spanish and DV advocacy reviews, or the operator's decision to ship before them** (operator, 2026-12-23: ship at this score).
-- [ ] **Release PR merged; CI green on main** — pom `0.71.0`, CHANGELOG `[v0.71.0]`, this runbook.
-- [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.70.0) — the backend recreate is one forced tenant re-login.
-- [ ] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.71.0.jar`.
-- [ ] **Git tag + GitHub release** — notes lead with "Chat understands everyday wording; one forced re-login".
-- [ ] **SSH access confirmed** (single scripted session from the laptop; run the build and recreate so that a dropped session does not matter).
-- [ ] **VM: before-values** — bundle hash (`index-Ch4V3Vs3.js` on 2026-12-23 21:43Z); `docker logs fabt-backend --since 24h 2>&1 | grep -c '"level":"ERROR"'` (0 then); active alerts (0 then); the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Release PR merged; CI green on main** — pom `0.71.0`, CHANGELOG `[v0.71.0]`, this runbook.
+- [x] **Re-login notice** (operator waiver, as for v0.60.0–v0.70.0) — the backend recreate is one forced tenant re-login.
+- [x] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.71.0.jar`.
+- [x] **Git tag + GitHub release** — notes lead with "Chat understands everyday wording; one forced re-login".
+- [x] **SSH access confirmed** (single scripted session from the laptop; run the build and recreate so that a dropped session does not matter).
+- [x] **VM: before-values** — bundle hash (`index-Ch4V3Vs3.js` on 2026-12-23 21:43Z); `docker logs fabt-backend --since 24h 2>&1 | grep -c '"level":"ERROR"'` (0 then); active alerts (0 then); the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -220,7 +220,27 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-_To be filled in at deploy._
+Deployed 2026-12-23 by the release session from the laptop, as scripts run detached on the VM.
+
+| Step | Result |
+|---|---|
+| CI | PR #334 green on `cceae5c`; merged as `0ddc5e8` (same tree); main CI and E2E green before the tag |
+| Before | v0.70.0, bundle `index-Ch4V3Vs3.js`, 0 alerts, 0 errors in 24 h, 43 GB free |
+| Last-good tags | `fabt-backend:v0.70.0-lastgood` `c0e68fa50898`, `fabt-frontend:v0.70.0-lastgood` `61d4d4110e36` |
+| Build | 23:11:08Z to 23:12:23Z; one JAR, `0.71.0`; backend `064829600af8`, frontend `0218f27ed346` |
+| Recreate | backend UP 23:18:30Z; nginx configuration valid |
+| §6.1 | version `0.71` / build `0.71.0`; bundle `index-BiJNeC0g.js`; HWM 104; 33 rules; 80 chat metric series; 0 alerts; 0 errors; 33 of 33 groups accepting |
+| §6.2 smoke | 23 of 23 on the first attempt |
+| §6.3 outreach | "do they card people at the first one" answered that shelter's ID rule. "ok she just walked in" showed the card for the account's own active hold; it was not confirmed. **"the first one max stay" got "I did not catch that"** (see below) |
+| §6.3 DV | with DV results listed, a walk-up question and a request for a number by position both got "Ask during the screening request", with no rule, number or address |
+| §6.3 coordinator | "same as before, no changes tonight" asked which shelter (the demo coordinator has several); "we cant take him back" started no card |
+| §6.3 admin | "how full are we" answered; "any holds stuck from last night" opened Bed Maintenance |
+
+**Deviations.**
+- The first launch of the deploy script did nothing: it was sent over the session's standard input together with the command that started it, and arrived empty. Nothing ran on the VM. The script was then copied as a file and its checksum compared before it was started. The build and the recreate ran as two scripts, with a wait between them of about five minutes during which the site stayed on v0.70.0; the second script checked the tag, that `latest` was the v0.71.0 image, and both last-good tags before recreating. For the next runbook: copy the script as a file and compare checksums by their first field.
+- §6.3 named "the first one max stay" as an example that answers. It does not: with a position and no question word, a sentence of more than four words is not read as a question. "first one max stay", "max stay at the first one" and the same words with a shelter's name do answer. A miss with buttons, not a wrong answer; fixed after this release.
+
+The native Spanish and outside DV advocacy reviews were not done before this release.
 
 ---
 
