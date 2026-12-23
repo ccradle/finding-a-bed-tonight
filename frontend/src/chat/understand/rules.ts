@@ -29,7 +29,7 @@ const SEARCH = new RegExp([
 
 // A service or support animal is never answered with the pets rule. Asked whether one may come, chat says
 // that no such rule is listed; in any other sentence the words are left to the rest of chat.
-const SERVICE_ANIMAL = new RegExp(`\\b(?:(?:service|therapy|emotional support|support|comfort|hearing|signal|alert|guide|assistance) (?:animals?|dogs?|cats?|pets?|pupp(?:y|ies))|(?:animal|animales|perr[oa]s?|gat[oa]s?|mascotas?) de (?:servicio|asistencia|apoyo|soporte|terapia|alerta|senal)(?: emocional)?|${SERVICE_ANIMALS.join('|')})\\b`);
+const SERVICE_ANIMAL = new RegExp(`\\b(?:(?:are|is|my|an?|bring|allow|accept|take) support pets?|support (?:animals?|dogs?|cats?)|(?:service|therapy|emotional support|comfort|hearing|signal|alert|guide|assistance) (?:animals?|dogs?|cats?|pets?|pupp(?:y|ies))|(?:animal|animales|perr[oa]s?|gat[oa]s?|mascotas?) de (?:servicio|asistencia|apoyo|soporte|terapia|alerta|senal)(?: emocional)?|${SERVICE_ANIMALS.join('|')})\\b`);
 const MAY_COME = /\b(?:allow\w*|accept\w*|takes?|permit\w*|let|lets|bring|welcome|ok|okay|can|could|may|aceptan?|admiten?|puedo|puede|pueden|podemos|llevar|traer|entrar|entra)\b/;
 
 const ASKS = /\b(?:do|does|did|can|could|is|are|will|would|may|should|must|what|whats|when|how|allowed?|accept\w*|takes?|permit\w*|required?|requires|needs?|permiten?|aceptan?|admiten?|puedo|puede|pueden|podemos|hay|habra|tienen?|tengo|cual|cuando|cuanto|cuantos|cuantas|que|es|son|se espera|necesito|necesita|piden|pide|requieren?|exigen?|debo|debe)\b/;

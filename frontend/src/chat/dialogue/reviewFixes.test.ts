@@ -61,6 +61,7 @@ describe('service and support animals are never answered with the pets rule', ()
     expect(readRulesQuestion('do they allow dogs')?.rule).toBe('pets');
     expect(readRulesQuestion('¿esa acepta perros?')?.rule).toBe('pets'); // "esa" is "that one"
     expect(readRulesQuestion('do they allow companion animals')?.rule).toBe('pets');
+    expect(readRulesQuestion('do they support pets')?.rule).toBe('pets');
     expect(readRulesQuestion('is there a curfew if I have a guide dog')?.rule).toBe('curfew');
     expect(readRulesQuestion('beds for a man with a service dog')).toBeNull();
   });

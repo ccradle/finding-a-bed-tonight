@@ -3,6 +3,8 @@ package org.fabt.shared.cache;
 import java.util.UUID;
 
 import org.fabt.shared.web.TenantContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -16,6 +18,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * cache's lifetime. Each kind of caller has its own entry.</p>
  */
 public final class AvailabilityCacheKeys {
+
+    private static final Logger log = LoggerFactory.getLogger(AvailabilityCacheKeys.class);
 
     private static final String WITHOUT_DV_ACCESS = "latest";
     private static final String WITH_DV_ACCESS = "latest-dv-access";
@@ -44,7 +48,12 @@ public final class AvailabilityCacheKeys {
                 @Override
                 public void afterCommit() {
                     // the commit can come after the caller's tenant scope has ended (batch steps)
-                    TenantContext.runWithContext(tenantId, userId, dvAccess, () -> evictBoth(cacheService));
+                    try {
+                        TenantContext.runWithContext(tenantId, userId, dvAccess, () -> evictBoth(cacheService));
+                    } catch (RuntimeException e) {
+                        // the count is saved: an error here would report a failure, and a retry would write it twice
+                        log.warn("Saved bed counts not cleared after commit; they expire within a minute", e);
+                    }
                 }
             });
         }
