@@ -45,13 +45,37 @@ public record BedSearchResult(
             int overflowBeds
     ) {}
 
+    /**
+     * A shelter's stored rules. The whole summary is null when the shelter
+     * has no rules row: "nothing stored" must not read as "no ID needed"
+     * (shelter-facts-in-answers D4).
+     *
+     * <p>The last four fields are present only when stored, and are never
+     * sent for a DV shelter, whoever asks: curfew and intake hours say when
+     * people come and go (design D6). Nothing marks that they were left out,
+     * so a DV shelter looks like a shelter that stored none.
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record ConstraintsSummary(
             boolean petsAllowed,
             boolean wheelchairAccessible,
             boolean sobrietyRequired,
             boolean idRequired,
-            boolean referralRequired
+            boolean referralRequired,
+            /** Curfew as HH:mm, the time guests must be back. */
+            String curfewTime,
+            Integer maxStayDays,
+            /** Free text written by the shelter: when people can arrive. */
+            String intakeHours,
+            /** Free text written by the shelter: papers a guest must bring. */
+            List<String> documentationRequired
     ) {
+        public ConstraintsSummary(boolean petsAllowed, boolean wheelchairAccessible, boolean sobrietyRequired,
+                                  boolean idRequired, boolean referralRequired) {
+            this(petsAllowed, wheelchairAccessible, sobrietyRequired, idRequired, referralRequired,
+                    null, null, null, null);
+        }
+
         public int barrierCount() {
             int count = 0;
             if (sobrietyRequired) count++;

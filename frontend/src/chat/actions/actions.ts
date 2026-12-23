@@ -9,7 +9,8 @@ import { api, ApiError } from '../../services/api';
 import type { IntentName } from '../parser/intents';
 import { knownDv } from '../dialogue/context';
 import { applyChange, applyCount, isCapacity, problemIn, resultOf } from '../dialogue/counts';
-import type { ActiveSurge, Context, Event, HoldOption, ShelterOption, Slots, Snapshot } from '../dialogue/types';
+import type { ActiveSurge, Context, Event, HoldOption, ShelterOption, ShelterRules, Slots, Snapshot } from '../dialogue/types';
+import { surgeOnNow, type SurgeNow, type SurgeRow } from '../understand/rules';
 
 // ---- wire shapes (mirrors of the page-level interfaces; nullable where the API is) ----
 export interface BedSearchResult {
@@ -17,6 +18,8 @@ export interface BedSearchResult {
   availability: Array<{ populationType: string; bedsAvailable: number; bedsTotal: number; bedsOnHold: number; overflowBeds: number }>;
   dataAgeSeconds: number | null; dataFreshness: string; distanceMiles: number | null;
   dvShelter: boolean; requiresVerificationCall: boolean; shelterType: string | null; county: string | null;
+  /** absent when the shelter has no stored rules */
+  constraints?: ShelterRules | null;
 }
 /** Beds a worker can hold for one population; `temporary` is the surge share already included in `open`. */
 export interface OpenGroup { populationType: string; open: number; temporary: number }
@@ -40,6 +43,9 @@ const SEARCH_LIMIT = 100;
 export const toShelterOption = (r: BedSearchRow): ShelterOption => ({
   id: r.shelterId, name: r.shelterName, dvShelter: r.dvShelter, county: r.county,
   open: Object.fromEntries(r.groups.map((g) => [g.populationType, g.open])),
+  ageSeconds: r.dataAgeSeconds ?? null,
+  // rules are kept only for a shelter the server marked as not DV
+  ...(r.dvShelter === false ? { rules: r.constraints ?? null } : {}),
 });
 
 /** Same arithmetic as the search page: temporary beds count only while a surge is active. */
@@ -69,6 +75,11 @@ export async function fetchActiveSurge(): Promise<ActiveSurge | null> {
   const rows = await api.get<Array<{ id: string; status: string; reason: string; activatedAt: string }>>('/api/v1/surge-events');
   const hit = (rows ?? []).find((s) => s.status === 'ACTIVE');
   return hit ? { id: hit.id, reason: hit.reason, activatedAt: hit.activatedAt } : null;
+}
+/** Whether a surge is on now, for "is tonight a White Flag night?". A failed read is an error, never "no". */
+export async function fetchSurgeNow(now: () => number = Date.now): Promise<SurgeNow | null> {
+  const rows = await api.get<SurgeRow[]>('/api/v1/surge-events');
+  return surgeOnNow(rows ?? [], now());
 }
 const toHold = (r: Reservation): HoldOption => ({ id: r.id, shelterId: r.shelterId, shelterName: r.shelterName ?? r.shelterId.slice(0, 8), populationType: r.populationType, expiresAt: r.expiresAt ?? '' });
 

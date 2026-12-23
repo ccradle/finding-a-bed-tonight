@@ -220,15 +220,28 @@ public class BedSearchService {
             String freshness = DataFreshness.fromAgeSeconds(dataAgeSeconds).name();
 
             // Build constraints summary
-            ConstraintsSummary constraintsSummary = constraints != null
-                    ? new ConstraintsSummary(
-                    constraints.isPetsAllowed(),
-                    constraints.isWheelchairAccessible(),
-                    constraints.isSobrietyRequired(),
-                    constraints.isIdRequired(),
-                    constraints.isReferralRequired()
-            )
-                    : new ConstraintsSummary(false, false, false, false, false);
+            // Null when nothing is stored, so no screen turns "no rules row"
+            // into "no ID needed" (shelter-facts D4). Curfew, longest stay,
+            // intake hours and papers are left out for DV shelters, whoever
+            // asks, with nothing to mark the omission (D6).
+            ConstraintsSummary constraintsSummary = null;
+            if (constraints != null) {
+                boolean dv = shelter.isDvShelter();
+                AcceptsFeloniesEvaluator.ListedFacts listed = dv
+                        ? new AcceptsFeloniesEvaluator.ListedFacts(null, null)
+                        : acceptsFeloniesEvaluator.readListedFacts(constraints);
+                constraintsSummary = new ConstraintsSummary(
+                        constraints.isPetsAllowed(),
+                        constraints.isWheelchairAccessible(),
+                        constraints.isSobrietyRequired(),
+                        constraints.isIdRequired(),
+                        constraints.isReferralRequired(),
+                        dv || constraints.getCurfewTime() == null ? null
+                                : constraints.getCurfewTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                        dv ? null : constraints.getMaxStayDays(),
+                        listed.intakeHours(),
+                        listed.documentationRequired());
+            }
 
             // Redact location data for DV shelters — FVPSA compliance.
             // Address shared verbally during warm handoff only.
@@ -264,7 +277,8 @@ public class BedSearchService {
                             .mapToInt(a -> a.bedsAvailable() + (surgeActive ? a.overflowBeds() : 0)).sum();
                     return totalAvail > 0 ? 0 : 1; // available first
                 })
-                .thenComparing(r -> r.constraints().barrierCount())
+                // No stored rules ranks as no barriers, as before.
+                .thenComparing(r -> r.constraints() == null ? 0 : r.constraints().barrierCount())
                 .thenComparing(r -> {
                     int totalAvail = r.availability().stream()
                             .mapToInt(a -> a.bedsAvailable() + (surgeActive ? a.overflowBeds() : 0)).sum();

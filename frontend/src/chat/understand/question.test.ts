@@ -102,6 +102,25 @@ describe('needs, as whole phrases before the negation check (D4 step 2)', () => 
     expect(q.features).toEqual([]);
     expect(q.unused).toEqual(['afraid of dogs']);
   });
+
+  it('a service animal is not a pet: the words are reported and the pets filter is not applied', () => {
+    const cases: Array<[string, string]> = [
+      ['beds for a man with a service dog', 'service dog'],
+      ['find beds with a service dog', 'service dog'],
+      ['any beds that take service animals?', 'service animals'],
+      ['beds for a single adult with a guide dog', 'guide dog'],
+      ['camas para un hombre con perro de servicio', 'perro de servicio'],
+      ['hay camas para una mujer con perro guía', 'perro guía'],
+    ];
+    for (const [text, words] of cases) {
+      const q = search(text);
+      expect(q.features, text).toEqual([]);
+      expect(q.unused, text).toContain(words);
+    }
+    // a pet is still a pet
+    expect(search('beds for a man with a dog').features).toEqual(['petsAllowed']);
+    expect(search('camas para un hombre con perro').features).toEqual(['petsAllowed']);
+  });
 });
 
 describe('gate: what is never a search (D4 step 1)', () => {

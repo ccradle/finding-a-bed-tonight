@@ -1,0 +1,182 @@
+import { test, expect, type Page } from '../fixtures/auth.fixture';
+import AxeBuilder from '@axe-core/playwright';
+
+/**
+ * shelter-facts-in-answers, group 6: rules questions, facts and old-count advice on chat cards, the
+ * Confirm card, and "is a surge on?". The search and surge answers are supplied by the test, so no
+ * shared data is read or changed, and nothing here confirms a hold.
+ */
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+const SEARCH = '/api/v1/queries/beds';
+const H = 3600;
+const ID = (n: number) => `00000000-0000-4000-8000-00000000002${n}`;
+
+type Row = Record<string, unknown>;
+const row = (n: number, name: string, age: number | null, extra: Row = {}): Row => ({
+  shelterId: ID(n), shelterName: name, address: '1 Test St, TestCity, NC', phone: '919-555-0100', county: 'Wake',
+  availability: [{ populationType: 'SINGLE_ADULT', bedsTotal: 20, bedsOccupied: 15, bedsOnHold: 1, bedsAvailable: 4, acceptingNewGuests: true, overflowBeds: 0 }],
+  ...(age == null ? {} : { dataAgeSeconds: age }), dataFreshness: age == null ? 'UNKNOWN' : age >= 8 * H ? 'STALE' : 'FRESH',
+  constraints: { petsAllowed: false, wheelchairAccessible: false, sobrietyRequired: false, idRequired: false, referralRequired: false },
+  surgeActive: false, dvShelter: false, shelterType: 'EMERGENCY', requiresVerificationCall: false, ...extra,
+});
+const RULES = { petsAllowed: true, wheelchairAccessible: true, sobrietyRequired: false, idRequired: true, referralRequired: false, curfewTime: '21:00', maxStayDays: 90, intakeHours: '4 PM to 7 PM <img src=x onerror="window.__hit=1"> {shelter}', documentationRequired: ['Photo ID'] };
+
+async function openChat(page: Page) {
+  await page.getByTestId('chat-trigger').click();
+  await expect(page.getByTestId('chat-sheet')).toBeVisible();
+  await expect(page.getByTestId('chat-msg-bot').first()).toBeVisible();
+}
+async function say(page: Page, text: string) {
+  const before = await page.getByTestId('chat-msg-bot').count();
+  await page.getByTestId('chat-input').fill(text);
+  await page.getByTestId('chat-send').click();
+  await expect.poll(() => page.getByTestId('chat-msg-bot').count(), { timeout: 10_000 }).toBeGreaterThan(before);
+  await expect(page.getByTestId('chat-working')).toHaveCount(0, { timeout: 10_000 });
+}
+/** Open the search page with the test's rows, open chat and run one search in it. */
+async function searchInChat(page: Page, rows: Row[], surge: unknown[] | 'fail' = []) {
+  await page.route(`**${SEARCH}`, (route) => route.fulfill({ json: { results: rows, totalCount: rows.length } }));
+  await page.route('**/api/v1/surge-events', (route) =>
+    route.request().method() !== 'GET' ? route.fallback() : surge === 'fail' ? route.fulfill({ status: 500, json: { error: 'x' } }) : route.fulfill({ json: surge }));
+  await page.goto('/outreach');
+  await expect(page.getByTestId('chat-trigger')).toBeVisible();
+  await openChat(page);
+  await say(page, 'What beds are available for men?');
+  await expect(page.getByTestId('chat-result-bed')).toHaveCount(rows.length);
+}
+const lastBot = (page: Page) => page.getByTestId('chat-msg-bot').last();
+async function expectNoAxeViolations(page: Page, label: string) {
+  await expect(page.getByTestId('chat-sheet')).toHaveCSS('opacity', '1');
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))); // colours fade on a theme change: check the settled state
+    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).include('[data-testid="chat-sheet"]').analyze();
+    expect(results.violations, `${label}, ${scheme}: ${results.violations.map((v) => `[${v.id}] ${v.description} ×${v.nodes.length}`).join('\n')}`).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+}
+
+test.describe('chat: shelter facts in answers', () => {
+  test('cards show curfew and longest stay, and advice beside an old count', async ({ outreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60, { constraints: RULES }), row(2, 'Pine Ridge Mission', 20 * H), row(3, 'Maple House', 30 * 60, { constraints: undefined })]);
+
+    const cards = page.getByTestId('chat-result-bed');
+    await expect(cards.nth(0).getByTestId('chat-result-facts')).toHaveText('Curfew: 21:00 · Max Stay: 90 days');
+    await expect(cards.nth(1).getByTestId('chat-result-facts')).toHaveCount(0);
+    await expect(cards.nth(1).getByTestId('chat-old-count-advice')).toHaveText('This count is 20 hours old. Check with the shelter before sending anyone.');
+    await expect(cards.nth(0).getByTestId('chat-old-count-advice')).toHaveCount(0);
+    await expect(page.getByTestId('chat-old-count-advice-all')).toHaveCount(0);
+    await expectNoAxeViolations(page, 'cards with facts and advice');
+  });
+
+  test('when every count is old the advice is said once above the list', async ({ outreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 3 * 24 * H), row(2, 'Pine Ridge Mission', null)]);
+    await expect(page.getByTestId('chat-old-count-advice-all')).toHaveCount(1);
+    await expect(page.getByTestId('chat-old-count-advice')).toHaveCount(0);
+  });
+
+  test('a rules question is answered from the list: no request but the turn counter', async ({ outreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60, { constraints: RULES }), row(2, 'Pine Ridge Mission', 10 * 60)]);
+    const requests: string[] = [];
+    page.on('request', (r) => { if (r.url().includes('/api/')) requests.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+
+    await say(page, "what's the curfew at the first one");
+    await expect(lastBot(page)).toHaveAttribute('data-reply', 'rules');
+    await expect(lastBot(page)).toContainText('Oak Commons: curfew is 9:00 PM. That is when guests must be back.');
+    await expect(lastBot(page)).toContainText('Rules can change. Check with the shelter.');
+
+    await say(page, 'do they need ID at pine ridge mission');
+    await expect(lastBot(page)).toContainText('Pine Ridge Mission: no ID requirement is listed.');
+
+    // several shelters and none named: chat asks which, and the button answers
+    await say(page, 'how long can I stay');
+    await expect(lastBot(page)).toContainText('Which shelter?');
+    await page.getByTestId(`chat-chip-rule-${ID(1)}`).click();
+    await expect(lastBot(page)).toContainText('Oak Commons: the longest stay is 90 days.');
+
+    // a name that is not on the list
+    await say(page, 'does Harbor House allow pets');
+    await expect(lastBot(page)).toContainText('I can answer about shelters in your latest results.');
+    await expectNoAxeViolations(page, 'rules replies');
+
+    await page.waitForTimeout(500);
+    expect(requests.filter((r) => r !== 'POST /api/v1/metrics/chat-turn')).toEqual([]);
+    expect(requests.some((r) => /\/api\/v1\/shelters\//.test(r))).toBe(false);
+    expect(requests.length).toBeGreaterThan(0);
+  });
+
+  test('text written by a shelter is shown as text', async ({ outreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60, { constraints: RULES })]);
+    await say(page, 'what time can they arrive');
+    await expect(lastBot(page)).toContainText('intake hours, as listed by the shelter: “4 PM to 7 PM <img src=x onerror="window.__hit=1"> {shelter}”');
+    await expect(page.getByTestId('chat-sheet').locator('img[src="x"]')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __hit?: number }).__hit)).toBeUndefined();
+  });
+
+  test('Spanish', async ({ outreachPage: page }) => {
+    await page.addInitScript(() => localStorage.setItem('fabt_locale', 'es'));
+    await page.route(`**${SEARCH}`, (route) => route.fulfill({ json: { results: [row(1, 'Oak Commons', 20 * H, { constraints: RULES })], totalCount: 1 } }));
+    await page.goto('/outreach');
+    await openChat(page);
+    await say(page, '¿Qué camas hay para hombres?');
+    await expect(page.getByTestId('chat-old-count-advice')).toContainText('Este conteo tiene 20 horas.');
+    await say(page, '¿Se espera que las personas estén sobrias?');
+    await expect(lastBot(page)).toContainText('Oak Commons: no figura requisito de sobriedad.');
+    await say(page, '¿hay toque de queda?');
+    await expect(lastBot(page)).toContainText('Oak Commons: toque de queda:');
+  });
+
+  test('the Confirm card of a hold shows the advice for an old count, and Confirm stays available', async ({ outreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 20 * H)]);
+    await page.getByTestId('chat-result-hold').click();
+    await expect(page.getByTestId('chat-recap')).toContainText('This count is 20 hours old. Check with the shelter before sending anyone.');
+    await expect(page.getByTestId('chat-confirm')).toBeEnabled();
+    await expectNoAxeViolations(page, 'confirm card with advice');
+    await page.getByTestId('chat-recap-cancel').click();
+  });
+
+  test('"is tonight a White Flag night?": on, with the reason as text', async ({ outreachPage: page }) => {
+    const since = new Date(Date.now() - 3 * H * 1000).toISOString();
+    const until = new Date(Date.now() + 9 * H * 1000).toISOString();
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60)], [{ id: ID(9), status: 'ACTIVE', reason: 'White Flag <b>cold</b>', activatedAt: since, scheduledEnd: until }]);
+    await say(page, 'is tonight a White Flag night?');
+    await expect(lastBot(page)).toHaveAttribute('data-reply', 'whiteFlag');
+    await expect(lastBot(page)).toContainText('A surge is on here since');
+    await expect(lastBot(page)).toContainText('due to end');
+    await expect(lastBot(page)).toContainText('Reason entered by your community: “White Flag <b>cold</b>”');
+  });
+
+  test('a surge whose planned end has passed is not on, and none is not "no shelter is open"', async ({ outreachPage: page }) => {
+    const ended = new Date(Date.now() - 30 * 1000).toISOString();
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60)], [{ id: ID(9), status: 'ACTIVE', reason: 'Cold', activatedAt: new Date(Date.now() - 9 * H * 1000).toISOString(), scheduledEnd: ended }]);
+    await say(page, 'is code blue in effect');
+    await expect(lastBot(page)).toContainText('No surge is switched on in this system right now. That does not tell you which shelters are open.');
+  });
+
+  test('when the surge cannot be read, chat says it could not check', async ({ outreachPage: page }) => {
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60)], 'fail');
+    await say(page, 'is a surge on');
+    await expect(lastBot(page)).toContainText('I could not check whether a surge is on.');
+  });
+
+  test('a DV-flagged result: no rules on its card, and one reply for every rules question', async ({ dvOutreachPage: page }) => {
+    // as if a rule had slipped through: chat must still show and say nothing of it
+    await searchInChat(page, [row(1, 'Oak Commons', 10 * 60, { constraints: RULES }), row(2, 'Protected Shelter', 20 * H, { dvShelter: true, address: undefined, constraints: { ...RULES, curfewTime: '21:47', maxStayDays: 173 } })]);
+    const dvCard = page.getByTestId('chat-result-bed').nth(1);
+    await expect(dvCard.getByTestId('chat-result-facts')).toHaveCount(0);
+    await expect(dvCard).not.toContainText('21:47');
+    // the old-count advice does appear
+    await expect(dvCard.getByTestId('chat-old-count-advice')).toBeVisible();
+
+    const replies: string[] = [];
+    for (const q of ["what's the curfew at the second one", 'does the second one allow pets', 'how long can someone stay at Protected Shelter']) {
+      await say(page, q);
+      await expect(lastBot(page)).toHaveAttribute('data-reply', 'rules');
+      await expect(lastBot(page).getByTestId('chat-result-screening')).toBeVisible();
+      replies.push((await lastBot(page).innerText()).trim());
+    }
+    expect(new Set(replies).size).toBe(1);
+    expect(replies[0]).toContain('Ask during the screening request.');
+    expect(replies[0]).not.toMatch(/21:47|9:47|173|pets|curfew/i);
+  });
+});

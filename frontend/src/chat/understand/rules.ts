@@ -1,0 +1,140 @@
+/**
+ * Questions about a listed shelter's rules, and about whether a surge is on
+ * (shelter-facts-in-answers D7, D8). Strict patterns over the folded sentence, in English and
+ * Spanish. Nothing here reads shelter data: the reader says which rule was asked about and how the
+ * shelter was referred to, and the reducer looks only at the newest results of the conversation.
+ */
+import { prepare } from './words';
+import { ORDINALS, tableRecognizer } from '../parser/recognizers';
+
+export type Rule = 'pets' | 'wheelchair' | 'id' | 'sobriety' | 'referral' | 'curfew' | 'maxStay' | 'intake' | 'papers';
+export const RULES: readonly Rule[] = ['pets', 'wheelchair', 'id', 'sobriety', 'referral', 'curfew', 'maxStay', 'intake', 'papers'];
+
+/** `name` is what the user typed where a shelter's name would be; it is compared with the newest results only. */
+export interface RulesQuestion { rule: Rule; position?: number; name?: string }
+
+/** The sentence as the patterns read it; shelter names are compared in the same form. */
+export function plain(raw: string): string {
+  return prepare(raw).replace(/\bi'd\b/g, 'i would').replace(/'/g, '').replace(/[^a-z0-9# ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// A sentence that asks for beds or for shelters with a feature is a search, not a rules question.
+const SEARCH = new RegExp([
+  '\\b(?:which|what (?:shelters?|places?)|find|search|looking for|look for|beds?|open tonight|available|cuales?|que (?:refugios?|albergues?|lugares?)|busco|buscar|buscando|camas?|disponibles?)\\b',
+  '\\b(?:any|some|algun|alguna|algunos|algunas) (?:place|places|shelter|shelters|where|one|spot|lugar|lugares|refugio|refugios|albergue|albergues)\\b',
+  '\\b(?:anywhere|anyplace|someplace|somewhere)\\b',
+  '\\b(?:shelters?|places?|somewhere|one|ones|refugios?|albergues?|lugar|lugares) (?:that|which|where|who|que|donde)\\b',
+  '^(?:i need|we need|need|i want|necesito|necesitamos|quiero) (?:an? |un |una )?(?:shelter|place|spot|room|refugio|albergue|lugar)\\b',
+].join('|'));
+
+// A service animal is not a pet: those words are left to the rest of chat.
+const SERVICE_ANIMAL = /\b(?:service (?:animal|dog)s?|emotional support|support animal|animal(?:es)? de (?:servicio|apoyo)|perro de (?:servicio|apoyo|asistencia))\b/;
+
+const ASKS = /\b(?:do|does|did|can|could|is|are|will|would|may|should|must|what|whats|when|how|allowed?|accept\w*|takes?|permit\w*|required?|requires|needs?|permiten?|aceptan?|admiten?|puedo|puede|pueden|podemos|hay|habra|tienen?|tengo|cual|cuando|cuanto|cuantos|cuantas|que|es|son|se espera|necesito|necesita|piden|pide|requieren?|exigen?|debo|debe)\b/;
+const TIME_ASKED = '(?:what time|at what time|when|what hours|what are the hours|hours|a que hora|cuando|horario|que horas?|hora)';
+
+const PATTERNS: Array<[Rule, RegExp]> = [
+  ['curfew', new RegExp(`\\b(?:curfews?|toques? de queda|hora limite)\\b|\\b${TIME_ASKED}\\b.*\\b(?:be back|get back|come back|back by|back in|in by|return|doors? (?:close|closes|lock|locks)|lock the doors?|lockout|volver|regresar|cierran|cierra)\\b|\\b(?:have to|must|need to|tengo que|hay que|debo) (?:be |get |come )?(?:back|in) by\\b`)],
+  ['intake', new RegExp(`\\b(?:intake hours|check ?in (?:time|hours)|hora(?:rio)? de (?:entrada|ingreso|admision|registro)|horas de (?:entrada|ingreso|admision))\\b|\\b${TIME_ASKED}\\b.*\\b(?:check ?in|checkin|intake|arrive|arrival|get there|show up|doors? open|opens?|start taking|line up|entrada|ingreso|admision|llegar|entrar|abren|abre|registro)\\b`)],
+  ['maxStay', /\b(?:how long|how many (?:days|nights|weeks|months))\b.*\b(?:stay|stays|live|remain|be there|keep (?:me|us|him|her|them))\b|\b(?:length of stay|max(?:imum)? stay|longest stay|stay limit|time limit)\b|\b(?:cuanto tiempo|cuantos dias|cuantas noches|cuantas semanas|cuantos meses)\b.*\b(?:quedar\w*|estar|permanecer|vivir|estancia)\b|\b(?:estancia maxima|limite de (?:estancia|tiempo)|tiempo maximo)\b/],
+  ['papers', /\b(?:what|que|cuales?)\b.*\b(?:bring|traer|llevar)\b|\b(?:documents?|documentation|paperwork|papers|documentos?|documentacion|papeles)\b/],
+  ['id', /\b(?:id|ids|i d|photo id|identification|drivers? licen[sc]e|identificacion|cedula|licencia de conducir)\b/],
+  ['sobriety', /\b(?:sober|sobriety|drunk|drinking|been drinking|alcohol|breathalyzer|breathalyze|drug test|drug tests|intoxicated|under the influence|sobri[oa]s?|sobriedad|borrach[oa]s?|tomad[oa]s?|prueba de (?:drogas|alcohol)|alcoholimetro)\b/],
+  ['referral', /\b(?:referral|referrals|referred|walk ?ins?|just show up|without (?:a )?(?:referral|appointment)|appointment|referencia|referencias|referid[oa]s?|remision|derivacion|sin cita|cita previa)\b/],
+  ['wheelchair', /\b(?:wheel ?chairs?|accessible|accessibility|disability|disabilities|disabled|handicap\w*|ramps?|ada|sillas? de ruedas|accesibles?|accesibilidad|discapacidad|discapacidades|discapacitad[oa]s?|rampas?)\b/],
+  ['pets', /\b(?:pets?|dogs?|cats?|animals?|puppy|puppies|kitten|mascotas?|perr[oa]s?|perrit[oa]s?|gat[oa]s?|animales)\b/],
+];
+
+const ORD = new Map<string, number>(Object.entries(ORDINALS).flatMap(([n, forms]) => forms.map((f): [string, number] => [f, Number(n)])));
+// the shared table stops at five; a longer list is still a list of positions, never of names
+for (const [n, forms] of Object.entries({ 6: 'sixth 6th sexto sexta', 7: 'seventh 7th septimo septima', 8: 'eighth 8th octavo octava', 9: 'ninth 9th noveno novena', 10: 'tenth 10th decimo decima' })) {
+  for (const f of forms.split(' ')) if (!ORD.has(f)) ORD.set(f, Number(n));
+}
+const ORD_WORDS = [...ORD.keys()].sort((a, b) => b.length - a.length).join('|');
+const NUM = '(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)';
+const THING = '(?: one| option| shelter| place| refugio| albergue| opcion| lugar)?';
+const POSITION = new RegExp(`(?:^| )(?:(?:number|num|numero|nro|#) ?(${NUM})|(${ORD_WORDS})${THING})(?= |$)`);
+
+// Words that refer to no shelter in particular. A shelter reference made only of these is not a name.
+const GENERIC = new Set(('what when how which who why que cual cuales cuando cuanto cuanta cuantos cuantas como donde quien por para de del al y o and or to for with con sin no not just only also ' +
+  'a an the this that these those it its they them their there here you your we our us i my me he she his her him one ones any all each every some ' +
+  'shelter shelters place places program programs overnight guest guests client clients person people someone anyone anybody everybody everyone family families kid kids child children woman women man men ' +
+  'pet pets dog dogs cat cats animal animals night nights day days tonight today now morning evening time times door doors ' +
+  'el la los las un una unos unas este esta ese esa estos estas esos esas aqui alli alla ahi ustedes usted ellos ellas nosotros yo mi mis su sus nos se lo le les ' +
+  'refugio refugios albergue albergues lugar lugares programa programas persona personas gente alguien familia familias nino ninos mujer mujeres hombre hombres ' +
+  'mascota mascotas perro perros gato gatos animales noche noches dia dias hoy ahora manana tarde puerta puertas please por favor').split(' '));
+
+const VERB = '(?:allow|allows|accept|accepts|take|takes|have|has|require|requires|need|needs|permit|permits|let|lets|ask|asks|open|opens|close|closes|pet friendly|wheelchair|accessible)';
+const VERB_ES = '(?:acepta|aceptan|permite|permiten|admite|admiten|tiene|tienen|requiere|requieren|pide|piden|exige|exigen|abre|abren|cierra|cierran|es|son)';
+const SUBJECT = new RegExp(`^(?:does|do|will|can|could|is|are|did|would) (.+?) ${VERB}\\b`);
+const SUBJECT_ES = new RegExp(`^(?:y |and )?(.+?) ${VERB_ES}\\b`);
+const PLACE = /\b(?:at|en) (.+)$/;
+
+/**
+ * What stands where a shelter's name would: the subject of the question, or what follows "at" / "en".
+ * The words that name the rule are taken out first ("accesible en silla de ruedas", "qué documentos piden").
+ */
+function nameIn(text: string, rule: RegExp): string | undefined {
+  const without = (part: string) => part.replace(new RegExp(rule.source, 'g'), ' ').replace(/\s+/g, ' ').trim();
+  const parts = [text.match(SUBJECT)?.[1], without(text).match(PLACE)?.[1], text.match(SUBJECT_ES)?.[1]];
+  for (const part of parts) {
+    if (!part) continue;
+    const words = without(part).split(' ').filter((w) => w && !GENERIC.has(w) && !ORD.has(w) && !/^\d+$/.test(w));
+    if (words.length > 0 && words.some((w) => w.length >= 3)) return words.join(' ');
+  }
+  return undefined;
+}
+
+/** The rule a sentence asks about and how it refers to a shelter, or null when it is not a rules question. */
+export function readRulesQuestion(raw: string): RulesQuestion | null {
+  const text = plain(raw);
+  if (!text || text.split(' ').length < 2) return null;
+  if (SEARCH.test(text) || SERVICE_ANIMAL.test(text)) return null;
+  if (!ASKS.test(text) && !/[?¿]/.test(raw)) return null;
+  const hit = PATTERNS.find(([, rx]) => rx.test(text));
+  if (!hit) return null;
+  const pos = text.match(POSITION);
+  if (pos) {
+    const word = pos[1] ?? pos[2];
+    const n = ORD.get(word) ?? tableRecognizer.number(word);
+    if (n !== null && n !== undefined && n >= 1) return { rule: hit[0], position: n };
+  }
+  const name = nameIn(text, hit[1]);
+  return name ? { rule: hit[0], name } : { rule: hit[0] };
+}
+
+const SURGE_WORD = '(?:white flag|code blue|code purple|cold weather (?:shelter|night|alert|emergency)|weather emergency|surge|bandera blanca|codigo azul|codigo morado|emergencia (?:de |por )?(?:frio|clima|invierno|calor)|refugio (?:de|por) (?:frio|clima frio|invierno)|emergencia de refugios?|emergencia activa|activa (?:la|una|alguna) emergencia)';
+// Only filler may stand between the question words and the surge words: "is Oak House in the surge" is not this question.
+const FILL = '(?:(?:it|this|that|tonight|today|now|currently|still|a|an|the|there|any|we|in|under|on|going to be|el|la|un|una|esta noche|hoy|ahora|todavia|algun|alguna|en|bajo) )*';
+const SURGE_ASK = new RegExp([
+  `^(?:is|are|do we have|have we got|will there be|whats|what is) ${FILL}${SURGE_WORD}(?: night| alert| status)?(?: (?:on|active|activated|in effect|open|happening|called|declared|tonight|today|now|right now|here|still on))*$`,
+  `^(?:es|hay|esta|estamos|tenemos|sigue|se activo|activaron) ${FILL}(?:activa |activo |en )?${SURGE_WORD}(?: (?:activa|activo|activada|esta noche|hoy|ahora|aqui|todavia))*$`,
+  `^${SURGE_WORD}(?: night)? (?:tonight|today|now|on|active|in effect|status|esta noche|hoy|ahora|activa|activo)$`,
+].join('|'));
+const SURGE_SEARCH = /\b(?:beds?|bed|shelters? (?:for|with|that)|for an?|camas?|para (?:un|una))\b/;
+// starting or ending one is a command, read elsewhere
+const SURGE_COMMAND = /^(?:start|begin|activate|declare|open|end|stop|close|deactivate|turn (?:on|off)|inicia|iniciar|activa|activar|declara|declarar|termina|terminar|desactiva|desactivar|cierra|cerrar)\b/;
+
+/** "Is tonight a White Flag night?": a question about whether a surge is on, not a search and not a command. */
+export function isSurgeQuestion(raw: string): boolean {
+  const text = plain(raw);
+  if (!text || SURGE_SEARCH.test(text) || SURGE_COMMAND.test(text)) return false;
+  return SURGE_ASK.test(text);
+}
+
+export interface SurgeRow { status: string; reason?: string | null; activatedAt?: string | null; scheduledEnd?: string | null }
+export interface SurgeNow { reason: string; activatedAt: string; scheduledEnd?: string }
+
+/**
+ * The surge that is on at `nowMs`, or null. A surge whose planned end has passed is not on, even while
+ * its status still says active: the job that closes it runs once a minute (D8).
+ */
+export function surgeOnNow(rows: readonly SurgeRow[], nowMs: number): SurgeNow | null {
+  for (const r of rows) {
+    if (r.status !== 'ACTIVE') continue;
+    const end = r.scheduledEnd ? new Date(r.scheduledEnd).getTime() : NaN;
+    if (r.scheduledEnd && !Number.isNaN(end) && end <= nowMs) continue;
+    return { reason: r.reason ?? '', activatedAt: r.activatedAt ?? '', ...(r.scheduledEnd ? { scheduledEnd: r.scheduledEnd } : {}) };
+  }
+  return null;
+}

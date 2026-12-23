@@ -8,12 +8,25 @@ import type { ParsedIntent, ParsedSlots } from '../parser/parser';
 import type { Period } from '../parser/recognizers';
 import type { CountReport } from '../understand/counts';
 import type { CapacityReport } from '../understand/capacity';
+import type { Rule, SurgeNow } from '../understand/rules';
 
 /** A shelter the user can refer to by name or ordinal: last search results or the coordinator's shelters. */
 export interface ShelterOption {
   id: string; name: string; dvShelter?: boolean; county?: string | null;
   /** beds open per populationType as of the last search; only used to suggest alternatives, never to refuse a hold */
   open?: Record<string, number>;
+  /** age of the count when it was listed, in seconds; null when the time of the last report is not known */
+  ageSeconds?: number | null;
+  /**
+   * The rules the search returned for this shelter; null when it has no stored rules. Never kept for a
+   * DV-flagged shelter: chat gives no rules for those (shelter-facts-in-answers D6).
+   */
+  rules?: ShelterRules | null;
+}
+/** A shelter's stored rules as search returns them. A field that is absent is not stored. */
+export interface ShelterRules {
+  petsAllowed?: boolean; wheelchairAccessible?: boolean; sobrietyRequired?: boolean; idRequired?: boolean; referralRequired?: boolean;
+  curfewTime?: string; maxStayDays?: number; intakeHours?: string; documentationRequired?: string[];
 }
 /** One of the user's active holds. */
 export interface HoldOption { id: string; shelterId: string; shelterName: string; populationType: string; expiresAt: string }
@@ -53,6 +66,8 @@ export interface Slots extends ParsedSlots {
   childAgeNote?: boolean;
   /** a topic chat holds nothing on (D16): its sentence comes before the count */
   topicNote?: string;
+  /** a hold started from a card: the age of that card's count, for the advice on the Confirm card */
+  countAge?: number | null;
 }
 
 export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period' | 'reason' | 'until';
@@ -85,6 +100,8 @@ export type Chip =
   /** card buttons: they carry what they act on, so an older card never acts on a newer list */
   | { kind: 'hold'; shelter: ShelterOption; text: Text }
   | { kind: 'release'; reservationId: string; text: Text }
+  /** which listed shelter a rules question is about */
+  | { kind: 'rule'; rule: Rule; shelterId: string; text: Text }
   /** one of two readings of a coordinator report (D14) */
   | { kind: 'counts'; counts: CountChange[]; text: Text }
   /** repeat a search that found nothing, with one filter dropped */
@@ -93,7 +110,7 @@ export type Chip =
   | { kind: 'search'; drop: 'county' | 'population' | 'shelterTypes' | 'features'; slots: Slots; text: Text };
 
 /** Fixed replies that are not the result of an action (chat-natural-questions D2, D3, D13 to D16). */
-export type ReplyMark = 'safety' | 'location' | 'urgent' | 'topic' | 'topicStop' | 'info' | 'follow' | 'change' | 'open' | `ask:${string}`;
+export type ReplyMark = 'safety' | 'location' | 'urgent' | 'topic' | 'topicStop' | 'info' | 'follow' | 'change' | 'open' | 'rules' | 'whiteFlag' | `ask:${string}`;
 
 export interface RecapCard { intent: IntentName; lines: Text[] }
 
@@ -158,6 +175,8 @@ export interface DialogueState {
   missStreak: number;
   nextId: number;
   ctx: Context;
+  /** chat asked which shelter a rules question is about: the next message may name it */
+  askedRule?: Rule;
 }
 
 export type Event =
@@ -171,6 +190,8 @@ export type Event =
   /** `surge`: whether a surge is active, when that could be read; temporary beds are changed only during one */
   | { type: 'counts'; shelterId: string; snapshots: Record<string, Snapshot>; moved?: boolean; surge?: boolean }
   | { type: 'surge'; active: ActiveSurge | null; failed?: boolean }
+  /** the answer to "is a surge on?"; `failed` when it could not be read */
+  | { type: 'surgeNow'; surge: SurgeNow | null; failed?: boolean }
   | { type: 'countsFailed'; shelterId: string }
   /** `demo`: the server's own sentence when the demo site blocks a change */
   | { type: 'failed'; status?: number; retryAfterSeconds?: number; demo?: string; /** counts read again after a refused count change */ current?: Record<string, Snapshot>; /** an earlier part of the same change was applied */ partial?: boolean };
@@ -179,6 +200,7 @@ export type Effect =
   | { type: 'execute'; intent: IntentName; slots: Slots }
   | { type: 'loadCounts'; shelterId: string }
   | { type: 'loadSurge' }
+  | { type: 'checkSurge' }
   | { type: 'openForm'; url: string }
   | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'partial' | 'miss' | 'fallback' };
 

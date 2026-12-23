@@ -15,13 +15,15 @@ import { readCapacityReport, type CapacityReport } from '../understand/capacity'
 import { readSurgeRequest, readUntilAnswer, resolveUntil, REASON_KEYS, REASON_MAX, REASON_TEXT, type SurgeRequest, type Until } from '../understand/surge';
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
+import { isSurgeQuestion, plain, readRulesQuestion, type Rule, type RulesQuestion } from '../understand/rules';
+import { isOldCount, oldCountAdvice } from '../../utils/countAge';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
 import { POPULATION_LABEL_KEYS } from '../lexicon/lexicon';
 import { fold, levenshtein } from '../parser/text';
 import { resolvePeriod } from '../parser/recognizers';
 import { nearestIntents } from './suggest';
 import { knownDv, mergeContext, rememberDv } from './context';
-import type { Chip, Context, DialogueState, Effect, Event, Message, Note, Phase, RecapCard, SlotName, Slots, Text } from './types';
+import type { Chip, Context, DialogueState, Effect, Event, Message, Note, Phase, RecapCard, ShelterOption, SlotName, Slots, Text } from './types';
 
 export interface Deps { grammar: Grammar; /** the clock, for end times; tests set it */ now?: () => Date }
 
@@ -160,6 +162,10 @@ function recap(intent: IntentName, slots: Slots, ctx: Context): RecapCard {
     lines.push(t('chat.recap.hold', { shelter }));
     // the UI translates values that are themselves message keys (see useChatText)
     if (slots.population) lines.push(t('chat.recap.for', { population: `chat.population.${slots.population}` }));
+    // an old count: its age and the advice, on the card that Confirm sits on. The hold is not blocked (D5).
+    const listed = ctx.lastResults.find((s) => s.id === slots.shelterId)?.ageSeconds;
+    const age = slots.countAge !== undefined ? slots.countAge : listed;
+    if (age !== undefined && isOldCount(age)) { const advice = oldCountAdvice(age); lines.push(t(advice.id, advice.values)); }
   } else if (intent === 'release_hold') {
     const h = ctx.myHolds.find((x) => x.id === slots.reservationId);
     lines.push(t('chat.recap.release', { shelter: h?.shelterName ?? shelter }));
@@ -260,11 +266,104 @@ function locationReply(state: DialogueState): Step {
  * A fixed reply that changes nothing. While a question or a Confirm card is open it stays open:
  * its card and chips are shown again under the reply, so the user can still answer or confirm.
  */
-function fixedReply(state: DialogueState, text: Text, reply: Message['reply'], chips: Chip[]): Step {
+function fixedReply(state: DialogueState, text: Text, reply: Message['reply'], chips: Chip[], extra: Partial<Message> = {}): Step {
   const open = state.phase.kind !== 'idle' && state.phase.kind !== 'result';
   const prev = open ? [...state.messages].reverse().find((m) => m.from === 'bot' && m.chips?.length) : undefined;
-  const s = push({ ...state, missStreak: 0 }, { from: 'bot', text, chips: prev?.chips ?? chips, card: prev?.card, openInForm: prev?.openInForm ?? '/outreach', reply });
+  const s = push({ ...state, missStreak: 0 }, { from: 'bot', text, chips: prev?.chips ?? chips, card: prev?.card, openInForm: prev?.openInForm ?? '/outreach', reply, ...extra });
   return { state: s, effects: [helpMetric] };
+}
+
+// ---------------------------------------------------------------------------
+// Rules of a listed shelter, and whether a surge is on (shelter-facts-in-answers D6 to D8)
+
+const CUT = 200;
+/** Text written by a shelter or a community: one line, cut, and in quotes so it is never read as a message key. */
+const written = (text: string): string => { const one = text.replace(/\s+/g, ' ').trim(); return quoted(one.length > CUT ? `${one.slice(0, CUT)}…` : one); };
+
+function clock(hhmm: string, locale: string): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm);
+  if (!m) return hhmm;
+  return new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, Number(m[1]), Number(m[2])));
+}
+
+/** What is stored, and nothing more: a "no" or an empty field is "not listed", never "not required" (D4). */
+function ruleText(rule: Rule, shelter: ShelterOption, locale: string): Text {
+  const r = shelter.rules ?? {};
+  const name = { shelter: shelter.name };
+  switch (rule) {
+    case 'pets': return t(r.petsAllowed === true ? 'chat.rules.pets.yes' : 'chat.rules.pets.no', name);
+    case 'wheelchair': return t(r.wheelchairAccessible === true ? 'chat.rules.wheelchair.yes' : 'chat.rules.wheelchair.no', name);
+    case 'id': return t(r.idRequired === true ? 'chat.rules.id.yes' : 'chat.rules.id.no', name);
+    case 'sobriety': return t(r.sobrietyRequired === true ? 'chat.rules.sobriety.yes' : 'chat.rules.sobriety.no', name);
+    case 'referral': return t(r.referralRequired === true ? 'chat.rules.referral.yes' : 'chat.rules.referral.no', name);
+    case 'curfew': return r.curfewTime ? t('chat.rules.curfew.set', { ...name, time: clock(r.curfewTime, locale) }) : t('chat.rules.curfew.none', name);
+    case 'maxStay': return typeof r.maxStayDays === 'number' && r.maxStayDays > 0 ? t('chat.rules.maxStay.set', { ...name, days: r.maxStayDays }) : t('chat.rules.maxStay.none', name);
+    case 'intake': return r.intakeHours?.trim() ? t('chat.rules.intake.set', { ...name, text: written(r.intakeHours) }) : t('chat.rules.intake.none', name);
+    case 'papers': {
+      const papers = (r.documentationRequired ?? []).map((d) => String(d).trim()).filter(Boolean);
+      if (papers.length > 0) return t('chat.rules.papers.set', { ...name, text: written(papers.join(', ')) });
+      return t(r.idRequired === true ? 'chat.rules.papers.idOnly' : 'chat.rules.papers.none', name);
+    }
+    default: { const never: never = rule; return never; }
+  }
+}
+
+/**
+ * The answer for one listed shelter. For a shelter that is not known to be outside the DV programme,
+ * the reply is one sentence, the same for every rule, with the screening button (D6).
+ */
+function ruleAnswer(state: DialogueState, rule: Rule, shelter: ShelterOption): Step {
+  const base = { ...state, askedRule: undefined };
+  if (shelter.dvShelter !== false) {
+    return fixedReply(base, t('chat.rules.dv'), 'rules', intentChips(state.ctx), { results: { referralShelterId: shelter.id } });
+  }
+  return fixedReply(base, ruleText(rule, shelter, state.ctx.locale), 'rules', intentChips(state.ctx), { after: [{ kind: 'text', text: t('chat.rules.check') }] });
+}
+
+/** One reply for any name that is not on the newest list: the same whether such a shelter exists or not. */
+function ruleNotListed(state: DialogueState): Step {
+  return fixedReply({ ...state, askedRule: undefined }, t('chat.rules.notListed'), 'rules', fixedChips());
+}
+
+function sameShelter(name: string, want: string): boolean {
+  const n = plain(name);
+  return n === want || (want.length >= 4 && n.includes(want)) || (n.length >= 4 && want.includes(n));
+}
+
+/**
+ * A rules question (D7). The shelter is a position on the newest list, a name on it, the shelter of the
+ * hold that is open, or the only result. It is answered from the results already loaded: no request.
+ */
+function rulesQuestion(state: DialogueState, q: RulesQuestion): Step {
+  const ctx = state.ctx;
+  const list = ctx.lastResults;
+  const noList = (): Step => fixedReply({ ...state, askedRule: undefined }, t('chat.rules.noList'), 'rules', [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }, ...intentChips(ctx)]);
+  const which = (options: ShelterOption[]): Step => {
+    const chips: Chip[] = [...options.slice(0, 8).map((s): Chip => ({ kind: 'rule', rule: q.rule, shelterId: s.id, text: { key: 'chat.literal', values: { text: s.name } } })), cancelChip];
+    const s = push({ ...state, missStreak: 0 }, { from: 'bot', text: t('chat.rules.which'), chips, openInForm: '/outreach', reply: 'rules' });
+    return { state: { ...s, askedRule: q.rule }, effects: [helpMetric] };
+  };
+  if (q.position) {
+    if (list.length === 0) return noList();
+    if (q.position > list.length) return fixedReply({ ...state, askedRule: undefined }, t('chat.follow.pastEnd.search', { n: list.length }), 'rules', intentChips(ctx));
+    return ruleAnswer(state, q.rule, list[q.position - 1]);
+  }
+  if (q.name) {
+    const hits = list.filter((o) => sameShelter(o.name, q.name!));
+    if (hits.length === 1) return ruleAnswer(state, q.rule, hits[0]);
+    return hits.length > 1 ? which(hits) : ruleNotListed(state);
+  }
+  const ph = state.phase;
+  const held = 'slots' in ph && ph.intent === 'place_hold' && ph.slots.shelterId ? list.find((o) => o.id === ph.slots.shelterId) : undefined;
+  if (held) return ruleAnswer(state, q.rule, held);
+  if (list.length === 0) return noList();
+  return list.length === 1 ? ruleAnswer(state, q.rule, list[0]) : which(list);
+}
+
+/** "Is tonight a White Flag night?" (D8): read now, and never answered "no" when it could not be read. */
+function surgeQuestion(state: DialogueState): Step {
+  if (!state.ctx.online) return fixedReply(state, t('chat.whiteFlag.unknown'), 'whiteFlag', intentChips(state.ctx));
+  return { state: { ...state, missStreak: 0 }, effects: [helpMetric, { type: 'checkSurge' }] };
 }
 
 /**
@@ -738,18 +837,24 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
 
     case 'chip': {
       const chip = event.chip;
+      // "Which shelter?" ends with any other button
+      if (state.askedRule && chip.kind !== 'rule') return reduce({ ...state, askedRule: undefined }, event, deps);
       switch (chip.kind) {
         case 'cancel': return { state: idleReply(state, t('chat.cancelled')), effects: [] };
         case 'openForm': return { state: idleReply(state, t('chat.openingForm')), effects: [{ type: 'openForm', url: chip.url }] };
         case 'searchFirst': return advance({ ...state, missStreak: 0 }, 'search_beds', {});
         case 'search': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
         case 'searchAnyway': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
+        case 'rule': {
+          const shelter = ctx.lastResults.find((o) => o.id === chip.shelterId);
+          return shelter ? ruleAnswer(state, chip.rule, shelter) : ruleNotListed(state);
+        }
         case 'hold': {
           const { shelter } = chip;
           // the card came from a search in this chat, so its DV flag counts too
           const next = { ...state, missStreak: 0, ctx: { ...ctx, dvFlags: rememberDv(ctx.dvFlags, [shelter]) } };
           const groups = groupsAt({ ...ctx, lastResults: [shelter] }, shelter.id);
-          const step = advance(next, 'place_hold', { shelterId: shelter.id, shelterName: shelter.name, ...(groups.length > 0 ? { groups } : {}) });
+          const step = advance(next, 'place_hold', { shelterId: shelter.id, shelterName: shelter.name, ...(groups.length > 0 ? { groups } : {}), ...(shelter.ageSeconds !== undefined ? { countAge: shelter.ageSeconds } : {}) });
           return { state: step.state, effects: [{ type: 'metric', intent: 'place_hold', outcome: 'matched' }, ...step.effects] };
         }
         case 'counts': {
@@ -815,7 +920,9 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
     case 'utterance': {
       const raw = event.text.trim();
       if (!raw) return { state, effects: [] };
-      let s = push(state, { from: 'user', text: raw });
+      // "Which shelter?" is open for this one message only
+      const askedRule = state.askedRule;
+      let s = push({ ...state, askedRule: undefined }, { from: 'user', text: raw });
       // A confirmation answered in words.
       if (s.phase.kind === 'confirming') {
         const v = fold(raw);
@@ -868,6 +975,20 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       // "can you hold a bed for 3 hours" is answered and never starts a hold.
       const aboutHolds = readHoldQuestion(raw);
       if (aboutHolds) return holdQuestion(s, aboutHolds);
+      // Rules of a listed shelter (shelter-facts-in-answers D7): after the danger, location and topic checks,
+      // before the templates and the question matcher. Answered from the loaded results.
+      const aboutRules = readRulesQuestion(raw);
+      if (aboutRules) return rulesQuestion(s, aboutRules);
+      if (askedRule) {
+        // the answer to "Which shelter?": a position or a name on the list. Anything else is read as usual.
+        const pos = readPosition(raw);
+        if (pos && !pos.ask) return rulesQuestion(s, { rule: askedRule, position: pos.n });
+        const want = plain(raw);
+        const hits = want.length >= 3 ? ctx.lastResults.filter((o) => sameShelter(o.name, want)) : [];
+        if (hits.length === 1) return ruleAnswer(s, askedRule, hits[0]);
+      }
+      // Whether a surge is on (D8): a question, never a command.
+      if (isSurgeQuestion(raw)) return surgeQuestion(s);
       // Starting or ending a surge: strict patterns, before the templates.
       const surge = readSurgeRequest(raw);
       if (surge) return surgeRequest(s, surge, deps);
@@ -1022,6 +1143,16 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
       return { state: askConfirm(next, ph.intent, slots, moved ? t('chat.counts.moved') : undefined), effects: [] };
     }
 
+    case 'surgeNow': {
+      const chips = intentChips(ctx);
+      if (event.failed) return fixedReply(state, t('chat.whiteFlag.unknown'), 'whiteFlag', chips);
+      const on = event.surge;
+      if (!on) return fixedReply(state, t('chat.whiteFlag.off'), 'whiteFlag', chips);
+      const since = when(on.activatedAt, ctx.locale);
+      const text = on.scheduledEnd ? t('chat.whiteFlag.onUntil', { since, until: when(on.scheduledEnd, ctx.locale) }) : t('chat.whiteFlag.on', { since });
+      const reason = on.reason.trim();
+      return fixedReply(state, text, 'whiteFlag', chips, reason ? { after: [{ kind: 'text', text: t('chat.whiteFlag.reason', { reason: written(reason) }) }] } : {});
+    }
     case 'surge': {
       const ph = state.phase;
       if (ph.kind !== 'loadingSurge') return { state, effects: [] };

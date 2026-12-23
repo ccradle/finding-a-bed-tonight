@@ -44,6 +44,31 @@ As often as things change. Two to four times per day is a good rhythm: once in t
 
 ---
 
+## What Does the Age Beside My Count Mean?
+
+Every count shows how long ago a person last reported it. Outreach workers see the same age on search results and in chat.
+
+| Label | Age of the last report |
+|---|---|
+| Fresh | Under 2 hours |
+| Aging | 2 to 8 hours |
+| Stale | 8 hours or more |
+| Unknown | No report time is recorded |
+
+Ages over 48 hours are shown in days ("Updated 3 days ago").
+
+**The age counts from the last report by a person.** A hold that is placed, released or that expires changes the number of open beds but does not make the count look newer.
+
+**What workers see when a count is old.** Beside a count that is 8 hours old or more, or of unknown age, the search page and the chat show a sentence: "This count is 20 hours old. Check with the shelter before sending anyone." The same sentence appears before a worker confirms a hold. The hold is not blocked. Expect a phone call when your count is old.
+
+**If nothing changed, say so in one tap.** Open your shelter card and press **Counts are still right**. It reads your counts again and, if they match what is on your screen, reports them as checked now, so the age starts again from zero.
+
+- If the counts changed since you opened the card (a hold was placed, another coordinator saved), nothing is sent. The card shows the new numbers so you can check them and press the button again.
+- The button is switched off while you have unsaved edits. Save or undo them first.
+- It needs a connection. It is not queued while you are offline.
+
+---
+
 ## What About Bed Holds?
 
 When an outreach worker finds a bed at your shelter, they can place a hold on it. This means they are bringing someone to you. The default hold lasts 90 minutes. If the person does not arrive, the hold expires automatically and the bed becomes available again.
@@ -97,6 +122,10 @@ Yes. The speech-bubble button in the header opens a chat panel that does the sam
 - **The chat does not give an address, directions or distance for any shelter**, and says so when asked. The search page shows the contact details each shelter shares.
 - **If a message describes danger at home**, the chat does not search. It replies with the emergency number and the National Domestic Violence Hotline, and points to the search page.
 
+**Questions about a shelter on the list.** After a search, a worker can ask "do they accept pets?", "what's the curfew at the second one?", "how long can someone stay at Oak Commons?" or "¿piden identificación?". The chat answers from the results already on screen, names the shelter, and ends with "Rules can change. Check with the shelter." When several shelters are listed and none is named, it asks which one. When a rule is not stored it says "not listed"; it does not say the rule does not apply. For a DV shelter it gives no rule and points to the screening request.
+
+**"Is tonight a White Flag night?"** The chat says whether a surge is switched on in the system right now, since when, and its planned end and reason if they were entered. When none is on it says so, and adds that this does not tell you which shelters are open. If it cannot check, it says that; it does not answer "no".
+
 **Voice.** On browsers that support it, a microphone button lets you speak one command instead of typing it. If your browser does recognition on the device, that is what is used. If it cannot, the button says so, because audio would go to your browser maker's speech service. The microphone is turned off whenever safety-shelter information is on screen.
 
 **Offline.** You can still open the chat and search when the connection drops. Buttons that would change something are greyed out until you are back online, with a line saying why.
@@ -108,6 +137,13 @@ Yes. The speech-bubble button in the header opens a chat panel that does the sam
 Yes. From your dashboard, expand your shelter card and tap **Edit Details**. You can update your shelter's phone number, hours, and operational information — the things that change week to week.
 
 Structural details like your shelter's name, address, and DV status are managed by your CoC administrator. If those need to change, contact them.
+
+**Check your curfew and longest stay.** Search results and chat now show a shelter's curfew and longest stay, and the chat answers questions about pets, wheelchair access, ID, sobriety, referral, curfew, longest stay, intake hours and required papers from what you entered. Two things to know:
+
+- **An unticked box reads as "not listed", not as "no".** If "ID required" is not ticked, workers see "No ID requirement listed" and are told to check with you. If a rule applies at your shelter, tick it.
+- **Intake hours and required papers are shown word for word**, marked "as listed by the shelter", and cut at 200 characters. Keep them short and current.
+
+For a DV shelter, none of these rules is shown on search results or given in chat.
 
 ---
 

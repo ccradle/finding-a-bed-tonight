@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import type { Chip, Message, HoldOption } from '../dialogue/types';
 import { DataAge } from '../../components/DataAge';
+import { OldCountAdvice } from '../../components/OldCountAdvice';
+import { isOldCount } from '../../utils/countAge';
 import { listOf } from '../dialogue/lists';
 import { toShelterOption, type BedSearchRow, type ReferralToken, type DemandData } from '../actions/actions';
 import type { Period } from '../parser/recognizers';
@@ -40,8 +42,11 @@ export function ResultCards({ message, onChip, onNavigate }: {
     const total = message.list ? found.length : Math.max(found.length, Number(typeof message.text === 'string' ? 0 : message.text.values?.n ?? 0));
     const rows = all ? found : found.slice(0, FIRST);
     if (rows.length === 0) return null;
+    // said once above the list when every count on it is old, so it is not skipped card after card (D5)
+    const allOld = found.length > 1 && found.every((s) => isOldCount(s.dataAgeSeconds));
     return (
       <>
+      {allOld ? <OldCountAdvice forWholeList data-testid="chat-old-count-advice-all" /> : null}
       <ol data-testid="chat-results-beds" start={first} style={listStyle} aria-label={intl.formatMessage({ id: 'chat.intent.search_beds' })}>
         {rows.map((s, i) => {
           const holdable = s.groups.some((g) => g.open > 0);
@@ -63,6 +68,14 @@ export function ResultCards({ message, onChip, onNavigate }: {
                 <DataAge dataAgeSeconds={s.dataAgeSeconds} />
                 {s.requiresVerificationCall ? <span>{intl.formatMessage({ id: 'chat.card.callFirst' })}</span> : null}
               </div>
+              {/* rules are never shown for a DV-flagged shelter (D6) */}
+              {s.dvShelter === false && (s.constraints?.curfewTime || s.constraints?.maxStayDays) ? (
+                <div data-testid="chat-result-facts" style={{ marginTop: 4, fontSize: text.sm, color: color.textSecondary }}>
+                  {[s.constraints.curfewTime ? `${intl.formatMessage({ id: 'search.curfew' })}: ${s.constraints.curfewTime}` : '',
+                    s.constraints.maxStayDays ? `${intl.formatMessage({ id: 'search.maxStay' })}: ${s.constraints.maxStayDays} ${intl.formatMessage({ id: 'search.days' })}` : ''].filter(Boolean).join(' · ')}
+                </div>
+              ) : null}
+              {!allOld && isOldCount(s.dataAgeSeconds) ? <OldCountAdvice ageSeconds={s.dataAgeSeconds} data-testid="chat-old-count-advice" /> : null}
               {s.dvShelter ? (
                 <div style={{ marginTop: 8 }}>
                   <button type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach')}>
@@ -167,7 +180,7 @@ export function ResultCards({ message, onChip, onNavigate }: {
     );
   }
 
-  if (key === 'chat.dv.referralRequired') {
+  if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv') {
     return (
       <div style={{ marginTop: 8 }}>
         <button type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach')}>

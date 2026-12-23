@@ -120,13 +120,19 @@ test.describe('Notification Bell', () => {
     //
     // See task #123 for the full triage. The empty-state assertion
     // is preserved as the load-bearing check.
+    // Wait for the list to load before opening the panel. On a fast stack the panel opened first,
+    // the drain loop below saw no rows and stopped, and the rows arrived afterwards.
+    const listLoaded = outreachPage.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/v1\/notifications\?/.test(r.url()));
     await outreachPage.goto('/outreach');
     await expect(outreachPage.locator('main')).toBeVisible();
+    await listLoaded;
 
     await outreachPage.locator('[data-testid="notification-bell-button"]').click();
 
     const panel = outreachPage.locator('[data-testid="notification-panel"]');
     await expect(panel).toBeVisible();
+    // either the rows or the empty-state text: the list has rendered
+    await expect(panel.getByRole('button', { name: /Dismiss notification|Descartar/i }).first().or(panel.getByText(/No notifications|Sin notificaciones/))).toBeVisible();
 
     // Drain whatever notifications happen to be in the user's list.
     // The dismiss button is the × inside each <li>, identified by its

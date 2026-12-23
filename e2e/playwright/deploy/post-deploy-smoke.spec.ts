@@ -366,4 +366,44 @@ test.describe('Post-deploy smoke tests', () => {
     }
     expect(writes).toEqual([]);
   });
+
+  test('20. Chat answers a rules question from the list with no request, and reads whether a surge is on (v0.69.0, shelter-facts-in-answers)', async ({ outreachPage: page }) => {
+    // Read-only. A rules question about a listed shelter is answered from the results already loaded;
+    // "is a surge on" reads the surge list once. No DV shelter may carry the four new rule fields.
+    const own = page.waitForResponse((r) => r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST');
+    await page.goto(`${BASE}/outreach`);
+    await own;
+    await page.getByTestId('chat-trigger').click();
+    await expect(page.getByTestId('chat-sheet')).toBeVisible();
+
+    await page.getByTestId('chat-input').fill('find beds');
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/v1/queries/beds') && r.request().method() === 'POST'),
+      page.getByTestId('chat-send').click(),
+    ]);
+    expect(response.status(), `chat search returned ${response.status()}`).toBe(200);
+    const rows = ((await response.json()) as { results: Array<{ dvShelter?: boolean; constraints?: Record<string, unknown> }> }).results;
+    expect(rows.length, 'the demo tenant has open beds').toBeGreaterThan(0);
+    for (const row of rows.filter((r) => r.dvShelter !== false)) {
+      for (const field of ['curfewTime', 'maxStayDays', 'intakeHours', 'documentationRequired']) {
+        expect(row.constraints?.[field], `${field} on a DV result`).toBeUndefined();
+      }
+    }
+    await expect(page.getByTestId('chat-result-bed').first()).toBeVisible();
+
+    const requests: string[] = [];
+    page.on('request', (r) => { if (r.url().includes('/api/')) requests.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+    await page.getByTestId('chat-input').fill('do they need ID at the first one');
+    await page.getByTestId('chat-send').click();
+    const rules = page.locator('[data-testid="chat-msg-bot"][data-reply="rules"]');
+    await expect(rules.last(), 'frontend older than v0.69.0?').toBeVisible();
+    expect(requests.filter((r) => r !== 'POST /api/v1/metrics/chat-turn')).toEqual([]);
+
+    const [surge] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/v1/surge-events') && r.request().method() === 'GET'),
+      (async () => { await page.getByTestId('chat-input').fill('is a surge on'); await page.getByTestId('chat-send').click(); })(),
+    ]);
+    expect(surge.status(), `surge list returned ${surge.status()}`).toBe(200);
+    await expect(page.locator('[data-testid="chat-msg-bot"][data-reply="whiteFlag"]').last()).toBeVisible();
+  });
 });

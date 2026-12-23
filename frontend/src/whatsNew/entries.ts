@@ -57,6 +57,21 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     bodyKey: 'whatsNew.chatSurge.body',
     requiresChat: true,
   },
+  {
+    id: 'counts-still-right',
+    version: '0.69.0',
+    roles: ['COORDINATOR'],
+    titleKey: 'whatsNew.countsStillRight.title',
+    bodyKey: 'whatsNew.countsStillRight.body',
+  },
+  {
+    id: 'chat-shelter-rules',
+    version: '0.69.0',
+    roles: ['OUTREACH_WORKER'],
+    titleKey: 'whatsNew.chatRules.title',
+    bodyKey: 'whatsNew.chatRules.body',
+    requiresChat: true,
+  },
 ];
 
 function versionParts(v: string): number[] {

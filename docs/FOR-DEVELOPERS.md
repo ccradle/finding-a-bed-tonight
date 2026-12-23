@@ -1346,7 +1346,7 @@ follow-up).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/api/v1/queries/beds` | Any authenticated | Search beds with filters (populationType, constraints, location, limit). Ranked results with availability, data freshness, and held bed counts |
+| `POST` | `/api/v1/queries/beds` | Any authenticated | Search beds with filters (populationType, constraints, location, limit). Ranked results with availability, data freshness, and held bed counts Each result's `constraints` is absent when the shelter has no stored rules (do not read that as "no ID needed"); when present it carries `curfewTime` (HH:mm), `maxStayDays`, `intakeHours` and `documentationRequired` if stored. Those four are never sent for a DV shelter, with nothing to mark the omission |
 
 ### Surge Events
 

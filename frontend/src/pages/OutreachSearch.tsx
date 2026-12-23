@@ -5,6 +5,8 @@ import { api, ApiError } from '../services/api';
 import { enqueueAction, type ReplayResult } from '../services/offlineQueue';
 import { markNotificationsActedByPayload } from '../services/notificationMarkActed';
 import { DataAge } from '../components/DataAge';
+import { OldCountAdvice } from '../components/OldCountAdvice';
+import { isOldCount } from '../utils/countAge';
 import { text, weight, leading } from '../theme/typography';
 import { color } from '../theme/colors';
 import { getPopulationTypeLabel } from '../utils/populationTypeLabels';
@@ -60,6 +62,11 @@ interface ConstraintsSummary {
   sobrietyRequired: boolean;
   idRequired: boolean;
   referralRequired: boolean;
+  // Present only when stored, and never for a DV shelter (shelter-facts D6).
+  curfewTime?: string;
+  maxStayDays?: number;
+  intakeHours?: string;
+  documentationRequired?: string[];
 }
 
 interface BedSearchResult {
@@ -73,7 +80,8 @@ interface BedSearchResult {
   dataAgeSeconds: number | null;
   dataFreshness: string;
   distanceMiles: number | null;
-  constraints: ConstraintsSummary;
+  /** Absent when the shelter has no stored rules: not the same as "nothing required". */
+  constraints?: ConstraintsSummary | null;
   surgeActive: boolean;
   dvShelter: boolean;
   // transitional-reentry-support slice 4 §8.1, §9.2 (prereq §5.2 backend).
@@ -252,6 +260,8 @@ export function OutreachSearch() {
   // immediately (warroom H2 — Confirm is auto-focused).
   const [holdDialog, setHoldDialog] = useState<{
     shelterId: string; shelterName: string; populationType: string;
+    /** undefined when the hold was not opened from a search result. */
+    countAgeSeconds?: number | null;
   } | null>(null);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const detailModalRef = useRef<HTMLDivElement>(null);
@@ -496,7 +506,11 @@ export function OutreachSearch() {
   // shape verbatim (warroom M1) — adding the optional fields is
   // transparent to enqueueAction.
   const openHoldDialog = (shelterId: string, popType: string, shelterName: string) => {
-    setHoldDialog({ shelterId, shelterName, populationType: popType });
+    const result = results.find((r) => r.shelterId === shelterId);
+    setHoldDialog({
+      shelterId, shelterName, populationType: popType,
+      countAgeSeconds: result ? result.dataAgeSeconds ?? null : undefined,
+    });
   };
 
   const submitHold = async (attribution: HoldAttribution): Promise<void> => {
@@ -608,6 +622,11 @@ export function OutreachSearch() {
     return r.shelterName.toLowerCase().includes(q) ||
       (r.address && r.address.toLowerCase().includes(q));
   });
+  // Old-count advice is said once above the list when every result is old,
+  // so that people do not learn to skip it on each card (shelter-facts D5).
+  const allCountsOld = filtered.length > 0 && filtered.every((r) => isOldCount(r.dataAgeSeconds));
+  // Held beds are shown to those who manage beds; an outreach worker cannot offer one (D9).
+  const seesHeldBeds = (user?.roles ?? []).some((role) => ['COORDINATOR', 'COC_ADMIN', 'PLATFORM_ADMIN'].includes(role));
 
   const totalBedsAvailable = (r: BedSearchResult) =>
     r.availability.reduce((sum, a) => sum + a.bedsAvailable, 0);
@@ -1027,6 +1046,9 @@ export function OutreachSearch() {
         aria-label={intl.formatMessage({ id: 'search.resultsRegion' })}
         data-testid="search-results-region"
       >
+      {!loading && allCountsOld && (
+        <OldCountAdvice forWholeList data-testid="old-count-advice-all" />
+      )}
       {!loading && filtered.map((r) => {
         const avail = totalBedsAvailable(r);
         const isFull = avail === 0;
@@ -1128,6 +1150,16 @@ export function OutreachSearch() {
                 <DataAge dataAgeSeconds={r.dataAgeSeconds} />
               </div>
             </div>
+            {!r.dvShelter && (r.constraints?.curfewTime || r.constraints?.maxStayDays) && (
+              <div data-testid={`result-facts-${r.shelterId}`} style={{ marginTop: 6, fontSize: text.sm, color: color.textSecondary }}>
+                {r.constraints.curfewTime && (<><FormattedMessage id="search.curfew" />: {r.constraints.curfewTime}</>)}
+                {r.constraints.curfewTime && r.constraints.maxStayDays ? ' · ' : null}
+                {r.constraints.maxStayDays && (<><FormattedMessage id="search.maxStay" />: {r.constraints.maxStayDays} <FormattedMessage id="search.days" /></>)}
+              </div>
+            )}
+            {!allCountsOld && isOldCount(r.dataAgeSeconds) && (
+              <OldCountAdvice ageSeconds={r.dataAgeSeconds} data-testid={`old-count-advice-${r.shelterId}`} />
+            )}
             {/* Per-population availability pills with hold buttons */}
             {r.availability.length > 0 && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
@@ -1141,7 +1173,11 @@ export function OutreachSearch() {
                       color: effectiveAvail > 0 ? color.success : color.error,
                     }}>
                       {getPopulationTypeLabel(a.populationType, intl)}: {effectiveAvail}
-                      {a.bedsOnHold > 0 && <span style={{ color: color.warning }}> ({a.bedsOnHold} held)</span>}
+                      {seesHeldBeds && !r.dvShelter && a.bedsOnHold > 0 && (
+                        <span data-testid={`held-count-${r.shelterId}-${a.populationType}`} style={{ color: color.textSecondary }}>
+                          <FormattedMessage id="search.heldCount" values={{ count: a.bedsOnHold }} />
+                        </span>
+                      )}
                       {activeSurge && a.overflowBeds > 0 && (
                         <span style={{ color: color.textTertiary, fontWeight: weight.normal }}>
                           {' '}<FormattedMessage id="search.includesTemporary" values={{ count: a.overflowBeds }} />
@@ -1338,11 +1374,11 @@ export function OutreachSearch() {
             {selectedShelter.constraints && (
               <Section title={intl.formatMessage({ id: 'search.requirements' })}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Badge ok={selectedShelter.constraints.petsAllowed} yes="🐕 Pets OK" no="🚫 No Pets" />
-                  <Badge ok={selectedShelter.constraints.wheelchairAccessible} yes="♿ Accessible" no="⚠️ Not Accessible" />
-                  <Badge ok={!selectedShelter.constraints.sobrietyRequired} yes="✅ No Sobriety Req" no="🔒 Sobriety Required" />
-                  <Badge ok={!selectedShelter.constraints.idRequired} yes="✅ No ID Needed" no="🪪 ID Required" />
-                  <Badge ok={!selectedShelter.constraints.referralRequired} yes="✅ Walk-in OK" no="📋 Referral Required" />
+                  <Badge ok={selectedShelter.constraints.petsAllowed} yes={intl.formatMessage({ id: 'search.rule.pets.yes' })} no={intl.formatMessage({ id: 'search.rule.pets.no' })} neutralWhenNo />
+                  <Badge ok={selectedShelter.constraints.wheelchairAccessible} yes={intl.formatMessage({ id: 'search.rule.wheelchair.yes' })} no={intl.formatMessage({ id: 'search.rule.wheelchair.no' })} neutralWhenNo />
+                  <Badge ok={!selectedShelter.constraints.sobrietyRequired} yes={intl.formatMessage({ id: 'search.rule.sobriety.no' })} no={intl.formatMessage({ id: 'search.rule.sobriety.yes' })} neutralWhenYes />
+                  <Badge ok={!selectedShelter.constraints.idRequired} yes={intl.formatMessage({ id: 'search.rule.id.no' })} no={intl.formatMessage({ id: 'search.rule.id.yes' })} neutralWhenYes />
+                  <Badge ok={!selectedShelter.constraints.referralRequired} yes={intl.formatMessage({ id: 'search.rule.referral.no' })} no={intl.formatMessage({ id: 'search.rule.referral.yes' })} neutralWhenYes />
                 </div>
                 {selectedShelter.constraints.curfewTime && (
                   <div style={{ marginTop: 12, fontSize: text.base, color: color.textTertiary, fontWeight: weight.medium }}>
@@ -1408,6 +1444,7 @@ export function OutreachSearch() {
           populationTypeLabel={getPopulationTypeLabel(holdDialog.populationType, intl)}
           onSubmit={submitHold}
           onCancel={() => setHoldDialog(null)}
+          countAgeSeconds={holdDialog.countAgeSeconds}
         />
       )}
 
@@ -1679,12 +1716,22 @@ function ToggleChip({
   );
 }
 
-function Badge({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
+/**
+ * A rule badge. A stored "no" means the rule is not listed, not that it does not
+ * apply (shelter-facts D4), so that side is drawn plain and not as a green or red verdict:
+ * `neutralWhenNo` for amenities (pets, wheelchair), `neutralWhenYes` for requirements,
+ * where `ok` is "not required".
+ */
+function Badge({ ok, yes, no, neutralWhenNo, neutralWhenYes }: {
+  ok: boolean; yes: string; no: string; neutralWhenNo?: boolean; neutralWhenYes?: boolean;
+}) {
+  const neutral = (neutralWhenNo && !ok) || (neutralWhenYes && ok);
   return (
     <span style={{
       padding: '6px 12px', borderRadius: 8, fontSize: text.sm, fontWeight: weight.semibold,
-      backgroundColor: ok ? color.successBg : color.errorBg, color: ok ? color.success : color.error,
-      border: `1px solid ${ok ? color.successBorder : color.errorBorder}`,
+      backgroundColor: neutral ? color.bgSecondary : ok ? color.successBg : color.errorBg,
+      color: neutral ? color.textSecondary : ok ? color.success : color.error,
+      border: `1px solid ${neutral ? color.borderMedium : ok ? color.successBorder : color.errorBorder}`,
     }}>{ok ? yes : no}</span>
   );
 }

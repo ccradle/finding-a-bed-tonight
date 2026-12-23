@@ -409,6 +409,12 @@ jobs:
         working-directory: e2e/playwright
         run: npm ci && npx playwright install --with-deps chromium
 
+      # Playwright runs specs without type-checking them. 36 type errors had built up,
+      # five of them failure messages passed in a position where they were dropped.
+      - name: Type-check the Playwright specs
+        working-directory: e2e/playwright
+        run: npm run typecheck
+
       # Two invocations (issue #225): the platform-operator specs share seeded
       # platform users whose TOTP codes have a 90 s replay window, so they run
       # as their own project on one worker; everything else keeps 3 workers.
