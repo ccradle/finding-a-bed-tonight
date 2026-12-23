@@ -593,6 +593,13 @@ public class ShelterService {
     }
 
     @Transactional(readOnly = true)
+    /** 404 unless the user belongs to the caller's tenant: a coordinator is assigned only within it. */
+    public void requireUserInTenant(UUID userId) {
+        if (!userService.existsByIdInCurrentTenant(userId)) {
+            throw new NoSuchElementException("User not found: " + userId);
+        }
+    }
+
     public Optional<Shelter> findById(UUID id) {
         UUID tenantId = TenantContext.getTenantId();
         return shelterRepository.findByTenantIdAndId(tenantId, id);

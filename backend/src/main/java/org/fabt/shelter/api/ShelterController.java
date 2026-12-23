@@ -317,6 +317,8 @@ public class ShelterController {
         shelterService.findById(id)
                 .orElseThrow(() -> new java.util.NoSuchElementException("Shelter not found: " + id));
 
+        // the user must be in the caller's tenant too
+        shelterService.requireUserInTenant(request.userId());
         coordinatorAssignmentRepository.assign(request.userId(), id);
         return ResponseEntity.ok().build();
     }

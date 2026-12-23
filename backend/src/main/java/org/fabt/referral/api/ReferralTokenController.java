@@ -311,14 +311,19 @@ public class ReferralTokenController {
             description = "Returns all PENDING referral tokens for a specific DV shelter. Used by " +
                     "DV shelter coordinators for safety screening. Each token shows household size, " +
                     "population type, urgency, special needs, and the referring worker's callback " +
-                    "number. Contains zero client PII."
+                    "number. Contains zero client PII. 404 for a shelter outside the caller's tenant; "
+                    + "403 for a coordinator who is not assigned to the shelter."
     )
     @GetMapping("/pending")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'COC_ADMIN')")
 
     public ResponseEntity<List<ReferralTokenResponse>> listPending(
-            @Parameter(description = "UUID of the DV shelter") @RequestParam UUID shelterId) {
-        List<ReferralToken> tokens = referralTokenService.getPendingByShelterId(shelterId);
+            @Parameter(description = "UUID of the DV shelter") @RequestParam UUID shelterId,
+            Authentication authentication) {
+        boolean coordinatorOnly = authentication.getAuthorities().stream()
+                .noneMatch(a -> "ROLE_COC_ADMIN".equals(a.getAuthority()));
+        List<ReferralToken> tokens = referralTokenService.getPendingByShelterId(
+                shelterId, UUID.fromString(authentication.getName()), coordinatorOnly);
         List<ReferralTokenResponse> responses = tokens.stream()
                 .map(t -> ReferralTokenResponse.from(t, null, null))
                 .toList();

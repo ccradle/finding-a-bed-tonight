@@ -323,8 +323,19 @@ public class ReferralTokenService {
         });
     }
 
+    /**
+     * Pending referrals for one shelter. The shelter must be in the caller's tenant (404 otherwise:
+     * row-level security on {@code referral_token} covers DV visibility, not the tenant), and a
+     * caller who is only a coordinator must be assigned to it.
+     */
     @Transactional(readOnly = true)
-    public List<ReferralToken> getPendingByShelterId(UUID shelterId) {
+    public List<ReferralToken> getPendingByShelterId(UUID shelterId, UUID userId, boolean coordinatorOnly) {
+        if (shelterService.findById(shelterId).isEmpty()) {
+            throw new NoSuchElementException("Shelter not found: " + shelterId);
+        }
+        if (coordinatorOnly && !coordinatorAssignmentRepository.isAssigned(userId, shelterId)) {
+            throw new AccessDeniedException("Coordinator is not assigned to this shelter");
+        }
         return repository.findPendingByShelterId(shelterId);
     }
 
@@ -492,7 +503,7 @@ public class ReferralTokenService {
         try {
             Instant claimExpires = Instant.now().plus(Duration.ofMinutes(claimDurationMinutes));
 
-            Optional<ReferralToken> claimed = repository.tryClaim(tokenId, adminId, claimExpires, override);
+            Optional<ReferralToken> claimed = repository.tryClaim(tokenId, TenantContext.getTenantId(), adminId, claimExpires, override);
             if (claimed.isEmpty()) {
                 // Diagnose why for the right error code (404 vs 409). This second
                 // read is OFF the hot path — only triggered on contention.
@@ -546,7 +557,7 @@ public class ReferralTokenService {
      */
     @Transactional
     public void releaseToken(UUID tokenId, UUID adminId, boolean override) {
-        int updated = repository.tryRelease(tokenId, adminId, override);
+        int updated = repository.tryRelease(tokenId, TenantContext.getTenantId(), adminId, override);
         if (updated == 0) {
             // Tenant-scoped diagnostic — cross-tenant tokens appear as NOT_FOUND.
             ReferralToken existing = repository.findByIdAndActiveTenantId(tokenId, TenantContext.getTenantId()).orElse(null);

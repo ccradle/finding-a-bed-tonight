@@ -319,11 +319,11 @@ public class ReferralTokenRepository {
      * PENDING, or someone else holds an unexpired claim and {@code override}
      * is false. Callers translate empty to {@code 409 Conflict}.</p>
      */
-    public Optional<ReferralToken> tryClaim(UUID id, UUID adminId, Instant expiresAt, boolean override) {
+    public Optional<ReferralToken> tryClaim(UUID id, UUID tenantId, UUID adminId, Instant expiresAt, boolean override) {
         List<ReferralToken> rows = jdbcTemplate.query(
                 "UPDATE referral_token "
                 + "   SET claimed_by_admin_id = ?, claim_expires_at = ? "
-                + " WHERE id = ? "
+                + " WHERE id = ? AND tenant_id = ? "
                 + "   AND status = 'PENDING' "
                 + "   AND (claimed_by_admin_id IS NULL "
                 + "        OR claimed_by_admin_id = ? "
@@ -331,7 +331,7 @@ public class ReferralTokenRepository {
                 + "        OR ?::boolean = true) "
                 + "RETURNING *",
                 ROW_MAPPER,
-                adminId, Timestamp.from(expiresAt), id, adminId, override);
+                adminId, Timestamp.from(expiresAt), id, tenantId, adminId, override);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
 
@@ -340,14 +340,14 @@ public class ReferralTokenRepository {
      * is true). Returns row count for the same TOCTOU-safe pattern as
      * {@link #tryClaim}.
      */
-    public int tryRelease(UUID id, UUID adminId, boolean override) {
+    public int tryRelease(UUID id, UUID tenantId, UUID adminId, boolean override) {
         return jdbcTemplate.update(
                 "UPDATE referral_token "
                 + "   SET claimed_by_admin_id = NULL, claim_expires_at = NULL "
-                + " WHERE id = ? "
+                + " WHERE id = ? AND tenant_id = ? "
                 + "   AND claimed_by_admin_id IS NOT NULL "
                 + "   AND (claimed_by_admin_id = ? OR ?::boolean = true)",
-                id, adminId, override);
+                id, tenantId, adminId, override);
     }
 
     /**
