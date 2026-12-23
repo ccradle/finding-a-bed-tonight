@@ -32,8 +32,12 @@ test('the filter lists active shelters with old or unknown counts, unknown first
   await filter.click();
   await expect(filter).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('tbody tr td:first-child')).toHaveText(['Never Reported', 'Old Three Days', 'Old Twenty Hours']);
-  const r = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-  expect(r.violations.map((v) => `${v.id} ×${v.nodes.length}`)).toEqual([]);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const r = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
 
   await filter.click();
   await expect(page.locator('tbody tr')).toHaveCount(5);

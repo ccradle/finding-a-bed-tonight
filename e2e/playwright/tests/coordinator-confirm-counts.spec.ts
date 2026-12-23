@@ -66,8 +66,14 @@ test.describe('coordinator: counts are still right', () => {
       { populationType: 'WOMEN_ONLY', bedsTotal: 20, bedsOccupied: 5, bedsOnHold: 1, overflowBeds: 0, acceptingNewGuests: false },
     ]);
 
-    const results = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-    expect(results.violations.map((v) => v.id)).toEqual([]);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      // the open shelter card only: one pass over the whole page takes about 20 s with every shelter listed
+      const r = await new AxeBuilder({ page }).include(`div:has(> [data-testid="shelter-card-${id}"])`).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(r.passes.length).toBeGreaterThan(0);
+      expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
   });
 
   test('a guest arrived meanwhile: the new numbers are shown and nothing is sent', async ({ coordinatorPage: page }) => {

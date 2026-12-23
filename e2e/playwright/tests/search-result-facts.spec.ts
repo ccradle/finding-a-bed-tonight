@@ -51,8 +51,12 @@ test.describe('search results: old counts and shelter facts', () => {
     // An outreach worker sees open beds only.
     await expect(page.locator('[data-testid^="held-count-"]')).toHaveCount(0);
 
-    const r = await new AxeBuilder({ page }).include('[data-testid="search-results-region"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    expect(r.violations.map((v) => `${v.id} ×${v.nodes.length}`)).toEqual([]);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const r = await new AxeBuilder({ page }).include('[data-testid="search-results-region"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
   });
 
   test('every count old: the advice is said once above the list, in days past 48 hours and with its own words when unknown', async ({ outreachPage: page }) => {
@@ -71,8 +75,12 @@ test.describe('search results: old counts and shelter facts', () => {
     await expect(page.getByTestId('hold-dialog-old-count-advice'))
       .toHaveText(`The time of the last count report is not known. ${ADVICE}`);
     await expect(page.getByTestId('hold-dialog-confirm-button')).toBeEnabled();
-    const r = await new AxeBuilder({ page }).include('[data-testid="hold-dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    expect(r.violations.map((v) => `${v.id} ×${v.nodes.length}`)).toEqual([]);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const r = await new AxeBuilder({ page }).include('[data-testid="hold-dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.getByTestId('hold-dialog-cancel-button').click();
 
     // A fresh count: no age block in the dialog.

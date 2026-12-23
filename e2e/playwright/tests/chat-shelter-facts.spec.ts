@@ -47,8 +47,12 @@ async function searchInChat(page: Page, rows: Row[], surge: unknown[] | 'fail' =
 const lastBot = (page: Page) => page.getByTestId('chat-msg-bot').last();
 async function expectNoAxeViolations(page: Page, label: string) {
   await expect(page.getByTestId('chat-sheet')).toHaveCSS('opacity', '1');
-  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).include('[data-testid="chat-sheet"]').analyze();
-  expect(results.violations, `${label}: ${results.violations.map((v) => `[${v.id}] ${v.description} ×${v.nodes.length}`).join('\n')}`).toEqual([]);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).include('[data-testid="chat-sheet"]').analyze();
+    expect(results.violations, `${label}, ${scheme}: ${results.violations.map((v) => `[${v.id}] ${v.description} ×${v.nodes.length}`).join('\n')}`).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
 }
 
 test.describe('chat: shelter facts in answers', () => {
