@@ -277,6 +277,24 @@ describe('stop and start accepting new guests (D7a)', () => {
     expect(talk(ctx(COORD), ['we are closed tonight', loaded(false, true)]).state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'FAMILY_WITH_CHILDREN', accepting: false }] } });
     expect(talk(ctx(COORD), ['we are open again', loaded(false, true)]).state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'VETERAN', accepting: true }] } });
   });
+  it('closes or reopens one of the user\'s own shelters by name, through the same card', () => {
+    const two = { ...ADMIN, myShelters: [{ id: 'm1', name: 'Oak Commons (demo)' }, { id: 'm2', name: 'Birch Hall' }] };
+    for (const [q, accepting] of [['Close Oak Commons (demo) for the night.', false], ['close oak commons demo', false], ['please close Oak Commons (demo) tonight', false], ['Oak Commons (demo) is closed for the night', false],
+      ['cerrar Oak Commons (demo) por esta noche', false], ['reopen Oak Commons (demo)', true], ['open Oak Commons (demo) again', true], ['reabrir Oak Commons (demo)', true]] as const) {
+      const first = talk(ctx(two), [q]);
+      expect(first.effects.filter((e) => e.type === 'loadCounts'), q).toMatchObject([{ shelterId: 'm1' }]);
+      const r = talk(ctx(two), [q, loaded(!accepting)]);
+      expect(r.state.phase, q).toMatchObject({ kind: 'confirming', intent: 'update_counts', slots: { shelterId: 'm1' } });
+      expect(r.last.card?.lines[0].key, q).toBe(accepting ? 'chat.recap.acceptingOn' : 'chat.recap.acceptingOff');
+      expect(first.effects.some((e) => e.type === 'execute'), q).toBe(false);
+    }
+    // another shelter's name, two names, more than closing, or an outreach worker: not this
+    for (const q of ['close Harbor House for the night', 'close Oak Commons (demo) and Birch Hall', 'close Oak Commons (demo) for good and delete it', 'open Oak Commons (demo)', 'is Oak Commons (demo) open',
+      'close the hold at Oak Commons (demo)', 'when does Oak Commons (demo) close', 'Oak Commons (demo) closed 3 beds']) {
+      expect(JSON.stringify(talk(ctx(two), [q, loaded(true)]).state.phase), q).not.toContain('"accepting"');
+    }
+    expect(say(ctx({ myShelters: two.myShelters }), 'Close Oak Commons (demo) for the night.').effects.some((e) => e.type === 'loadCounts')).toBe(false);
+  });
   it('is not for outreach workers, and count sentences stay counts', () => {
     for (const [, q] of [...STOP, ...START]) expect(say(ctx(), q).effects.some((e) => e.type === 'loadCounts'), q).toBe(false);
     for (const q of ['we are full', 'we are open', '3 open', 'we have 3 beds open tonight', 'estamos llenos']) {

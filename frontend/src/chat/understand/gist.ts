@@ -127,6 +127,9 @@ const LISTED: Array<[Rule, RegExp]> = [
 const NOT_ASKED = words('holds?|holding|reserv\\w*|book|release|cancel|beds? (?:for|left|open|free)|needs? a|apart\\w*|guard\\w*|camas? (?:para|libres?)|necesita una?|full|llen[oa]|occupied|updat\\w*|actualiz\\w*|danger\\w*|husband|esposo|marido|bleeding|yesterday|ayer|on the street|en la calle|service|guide|guiding|seeing eye|support|therapy|emotional|comfort|hearing|assistance|servicio|asistencia|apoyo|soporte|terapia|guia|lazarillo|emocional|police|policia');
 const ASKED = words('do|does|did|can|could|is|are|will|would|may|should|must|what|whats|when|how|any|need|needed|needs|que|cual|cuales|cuando|cuant[oa]s?|hay|se puede|puede|pueden|puedo|tiene|tienen|hasta|hace|es|piden|numeros?|numbers?|dame|give|get|want|van a');
 
+/** Words that only say which shelter on the list is meant. */
+const WHICH = /\b(?:the|at|for|of|el|la|en|del?|one|place|shelter|option|refugio|opcion|first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|\d)\b/g;
+
 export function readListedRule(raw: string, names: readonly string[]): RulesQuestion | null {
   const said = plain(raw);
   const named = names.filter((n) => ` ${said} `.includes(` ${plain(n)} `));
@@ -137,11 +140,30 @@ export function readListedRule(raw: string, names: readonly string[]): RulesQues
   // "number 2" is which shelter, not a request for its number
   const text = corrected(name ? withoutNames(raw, [name]) : said.replace(/\b(?:number|num|numero|nro) (?!for\b|of\b|to\b|del?\b|para\b)\w+/, ' ').replace(/\s+/g, ' ').trim(), KNOWN);
   if (!text || NOT_ASKED.test(text)) return null;
-  // a few words beside a name are a question by themselves: "Oak Commons max stay"
-  if (!/[?¿]/.test(raw) && !ASKED.test(text) && text.split(' ').length > 4) return null;
+  // a few words beside a name or a position are a question by themselves: "Oak Commons max stay", "the first one max stay"
+  const beside = name ? text : text.replace(WHICH, ' ').replace(/\s+/g, ' ').trim();
+  if (!/[?¿]/.test(raw) && !ASKED.test(text) && beside.split(' ').length > 4) return null;
   const rule = LISTED.find(([, rx]) => rx.test(text))?.[0];
   if (!rule) return null;
   return name ? { rule, name } : { rule, position: position! };
+}
+
+const TONIGHT = '(?: (?:for (?:the night|tonight|today|now)|tonight|today|to new guests|for intake|por (?:esta noche|hoy|ahora)|esta noche|hoy|para nuevos huespedes))?';
+const CLOSE_IT = new RegExp(`^(?:please |can you |lets |por favor )*(?:close|closing|shut|pause|cerrar|cierra|cierren|cerremos|pausar)(?: down)?${TONIGHT}$|^(?:is |esta |queda )?(?:closed|cerrad[oa])${TONIGHT}$`);
+const OPEN_IT = new RegExp('^(?:please |can you |lets |por favor )*(?:(?:reopen|re open|reabrir|reabre|reabran)(?: again| de nuevo| otra vez)?|(?:open|abrir|abre|abran)(?: up)? (?:again|back up|de nuevo|otra vez|for intake|for new guests|para nuevos huespedes))(?: now| tonight| today| ahora| hoy)?$|^(?:is |esta )?(?:open|abiert[oa]) (?:again|de nuevo|otra vez)$');
+
+/**
+ * "Close Oak Commons for the night", "reopen Oak Commons": one of the user's own shelters by name, and nothing
+ * else but closing or reopening. It is the switch for new guests; the card says so before anything is sent.
+ */
+export function readIntakeByName(raw: string, names: readonly string[]): { accepting: boolean; name: string } | null {
+  const said = ` ${plain(raw)} `;
+  const named = names.filter((n) => plain(n) && said.includes(` ${plain(n)} `));
+  if (named.length !== 1) return null;
+  const rest = withoutNames(raw, named).replace(/\s+/g, ' ').trim();
+  if (CLOSE_IT.test(rest)) return { accepting: false, name: named[0] };
+  if (OPEN_IT.test(rest)) return { accepting: true, name: named[0] };
+  return null;
 }
 
 /** The sentence without the names on the list, so that "he made it to Oak Commons" reads as "he made it to". */

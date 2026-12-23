@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { readCapacityReport } from './capacity';
 import { readCountReport } from './counts';
 import { readChange, readPosition } from './followup';
-import { readGist } from './gist';
+import { readGist, readIntakeByName } from './gist';
 import { readHoldQuestion } from './holds';
 import { isSurgeQuestion, readRulesQuestion } from './rules';
 import { isDangerSignal, isLocationQuestion } from './safety';
@@ -22,6 +22,7 @@ const FILES = ['capacity', 'counts', 'followup', 'gist', 'holds', 'rules', 'safe
 const READERS: Record<string, (text: string) => unknown> = {
   readCapacityReport, readCountReport, readChange, readPosition, readHoldQuestion, readRulesQuestion, isSurgeQuestion,
   isLocationQuestion, isDangerSignal: (t) => isDangerSignal(t, true), readSurgeRequest, readEverydayTask, findTopic,
+  readIntakeByName: (t) => [readIntakeByName(`${t} oak commons`, ['Oak Commons']), readIntakeByName(`oak commons ${t}`, ['Oak Commons'])],
   readGist: (t) => [readGist(t, { outreach: true, coordinator: false, admin: false }), readGist(t, { outreach: false, coordinator: true, admin: true })],
 };
 const REPEATS = 28;
