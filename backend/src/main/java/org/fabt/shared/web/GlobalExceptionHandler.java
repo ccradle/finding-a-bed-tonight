@@ -223,6 +223,14 @@ public class GlobalExceptionHandler {
         log.warn("Conflict (IllegalStateException): {}", ex.getMessage());
         Locale locale = LocaleContextHolder.getLocale();
         String message = messageSource.getMessage("error.conflict", null, ex.getMessage(), locale);
+        // The one conflict a client is told the reason for: the shelter's own staff
+        // switched the group off, which search already shows to the same caller.
+        if (ex instanceof org.fabt.shared.errors.NotAcceptingGuestsException off) {
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(new ErrorResponse("conflict", message, 409, java.time.Instant.now(),
+                            Map.of("errorCode", off.errorCode())));
+        }
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
                 .body(new ErrorResponse("conflict", message, 409));

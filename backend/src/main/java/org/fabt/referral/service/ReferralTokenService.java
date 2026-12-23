@@ -13,6 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import org.fabt.auth.service.UserService;
+import org.fabt.availability.service.AvailabilityService;
 import org.fabt.observability.ObservabilityMetrics;
 import org.fabt.referral.api.PendingReferralCountResponse;
 import org.fabt.referral.api.ReassignReferralRequest;
@@ -76,8 +77,11 @@ public class ReferralTokenService {
      */
     private final int claimDurationMinutes;
 
+    private final AvailabilityService availabilityService;
+
     public ReferralTokenService(ReferralTokenRepository repository,
                                 ShelterService shelterService,
+                                AvailabilityService availabilityService,
                                 TenantService tenantService,
                                 UserService userService,
                                 EscalationPolicyService escalationPolicyService,
@@ -91,6 +95,7 @@ public class ReferralTokenService {
                                 @Value("${fabt.dv-referral.claim-duration-minutes:10}")
                                 int claimDurationMinutes) {
         this.repository = repository;
+        this.availabilityService = availabilityService;
         this.shelterService = shelterService;
         this.tenantService = tenantService;
         this.userService = userService;
@@ -134,6 +139,13 @@ public class ReferralTokenService {
 
         if (!shelter.isDvShelter()) {
             throw new IllegalArgumentException("Referral tokens are only for DV shelters");
+        }
+
+        // The shelter switched this group off: no new screening request (chat-task-coverage D7a).
+        boolean notAccepting = availabilityService.getLatestByShelterId(shelterId).stream()
+                .anyMatch(a -> a.populationType().equals(populationType) && !a.acceptingNewGuests());
+        if (notAccepting) {
+            throw new org.fabt.shared.errors.NotAcceptingGuestsException();
         }
 
         List<ReferralToken> existing = repository.findPendingByShelterId(shelterId);

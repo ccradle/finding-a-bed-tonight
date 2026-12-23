@@ -147,7 +147,7 @@ function missingSlot(intent: IntentName, slots: Slots, ctx: Context): SlotName |
     if (req === 'population' && !slots.population) return 'population';
     if (req === 'reservation' && !slots.reservationId) return 'reservation';
     // a report without a group becomes counts once the shelter's counts are loaded (D14)
-    if (req === 'counts' && !(slots.counts && slots.counts.length) && !slots.report && !slots.same) return 'counts';
+    if (req === 'counts' && !(slots.counts && slots.counts.length) && !slots.report && !slots.same && slots.accepting === undefined) return 'counts';
     if (req === 'reason' && !slots.reason) return 'reason';
     if (req === 'until' && !slots.until && !slots.untilNone) return 'until';
   }
@@ -185,6 +185,11 @@ function recap(intent: IntentName, slots: Slots, ctx: Context): RecapCard {
     lines.push(t('chat.recap.confirmHold', { shelter: h?.shelterName ?? shelter }));
     if (h) lines.push(t('chat.recap.for', { population: `chat.population.${h.populationType}` }));
     lines.push(t('chat.recap.confirmHoldEffect'));
+  } else if (intent === 'update_counts' && slots.accepting !== undefined) {
+    // every group at the shelter, and what others will see (D7a)
+    lines.push(t(slots.accepting ? 'chat.recap.acceptingOn' : 'chat.recap.acceptingOff', { shelter }));
+    lines.push(t(slots.accepting ? 'chat.recap.acceptingOnEffect' : 'chat.recap.acceptingOffEffect'));
+    if (!slots.accepting) lines.push(t('chat.recap.acceptingOffHolds'));
   } else if (intent === 'update_counts' && slots.counts?.length && slots.counts.every((c) => 'same' in c)) {
     lines.push(t('chat.recap.same', { shelter }));
     for (const [unit, r] of Object.entries(resultOf(slots.counts, ctx.snapshots) ?? {})) lines.push(t('chat.recap.sameCounts', { population: unit, occupied: r.occupied, held: r.held, open: r.open }));
@@ -760,6 +765,7 @@ function everydayTask(state: DialogueState, task: EverydayTask): Step | null {
       const page = '/outreach/my-holds';
       return fixedReply(state, t('chat.holdInfo.note'), 'info', [openFormChip(page), ...intentChips(state.ctx)]);
     }
+    case 'intake': return state.phase.kind !== 'confirming' && mine.includes('update_counts') ? run('update_counts', { accepting: task.accepting } as Slots) : null;
     case 'stillRight': return state.phase.kind !== 'confirming' && mine.includes('update_counts') ? run('update_counts', { same: true } as Slots) : null;
     // said about a search that is over: what is counted, and nothing claimed beyond that (3.2)
     case 'unmet': return fixedReply(state, t('chat.unmet.counted'), 'info', intentChips(state.ctx));
@@ -1182,6 +1188,15 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
         const units = Object.keys(event.snapshots);
         if (units.length === 0) return stop(t('chat.result.myCountsNone', { shelter }));
         slots = { ...slots, counts: units.map((unit) => ({ unit, same: true as const })) };
+      }
+      if (slots.accepting !== undefined) {
+        const units = Object.keys(event.snapshots);
+        if (units.length === 0) return stop(t('chat.result.myCountsNone', { shelter }));
+        // already so for every group: nothing to confirm
+        if (units.every((u) => (event.snapshots[u].acceptingNewGuests ?? true) === slots.accepting)) {
+          return { state: idleReply(next, t(slots.accepting ? 'chat.intake.alreadyOn' : 'chat.intake.alreadyOff', { shelter }), { openInForm: url, chips: intentChips(ctx) }), effects: [] };
+        }
+        slots = { ...slots, counts: units.map((unit) => ({ unit, accepting: slots.accepting! })) };
       }
       if (slots.report && !slots.counts?.length) {
         // The report named no group: use the only one the shelter lists, or ask. Never pick.

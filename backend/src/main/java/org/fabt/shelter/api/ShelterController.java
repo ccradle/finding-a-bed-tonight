@@ -164,7 +164,7 @@ public class ShelterController {
             List<AvailabilitySnapshot> snapshots) {
         if (snapshots == null || snapshots.isEmpty()) {
             return new ShelterListResponse.AvailabilitySummary(
-                    null, 0, null, null, "UNKNOWN");
+                    null, 0, null, null, "UNKNOWN", false);
         }
         int totalAvail = snapshots.stream().mapToInt(AvailabilitySnapshot::bedsAvailable).sum();
         java.time.Instant latest = snapshots.stream()
@@ -177,7 +177,8 @@ public class ShelterController {
                 snapshots.stream().map(AvailabilitySnapshot::countReportedAt).toList(), java.time.Instant.now());
         String freshness = org.fabt.observability.DataFreshness.fromAgeSeconds(ageSeconds).name();
         return new ShelterListResponse.AvailabilitySummary(
-                totalAvail, snapshots.size(), latest, ageSeconds, freshness);
+                totalAvail, snapshots.size(), latest, ageSeconds, freshness,
+                snapshots.stream().anyMatch(s -> !s.acceptingNewGuests()));
     }
 
     @Operation(

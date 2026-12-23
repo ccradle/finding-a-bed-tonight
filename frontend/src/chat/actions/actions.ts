@@ -222,10 +222,10 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
           const snap = snapshots[change.unit];
           if (!snap) return { type: 'failed', status: 422 };
           const next = applyChange(snap, change);
-          // only the field the change names differs; "accepting new guests" goes back as it was read
+          // only the field the change names differs; "accepting new guests" goes back as it was read unless it is the change
           try {
             await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
-              populationType: change.unit, bedsTotal: next.bedsTotal, bedsOccupied: next.bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: snap.acceptingNewGuests ?? true, overflowBeds: next.overflowBeds,
+              populationType: change.unit, bedsTotal: next.bedsTotal, bedsOccupied: next.bedsOccupied, bedsOnHold: snap.bedsOnHold, acceptingNewGuests: next.acceptingNewGuests ?? true, overflowBeds: next.overflowBeds,
             });
           } catch (err) {
             // refused although the counts were read a moment ago: read them once more so the reply can show them.
@@ -241,6 +241,7 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
           if (at >= 0) applied[at] = { ...row, capacity: row.capacity || applied[at].capacity }; else applied.push(row);
           snapshots[change.unit] = next;
         }
+        if (slots.accepting !== undefined) return { type: 'executed', intent, summary: { key: slots.accepting ? 'chat.result.acceptingOn' : 'chat.result.acceptingOff', values: { shelter: slots.shelterName ?? '' } }, patch: { snapshots } };
         return { type: 'executed', intent, summary: { key: 'chat.result.updated', values: { shelter: slots.shelterName ?? '', n: applied.length } }, results: applied, patch: { snapshots } };
       }
       case 'my_counts': {

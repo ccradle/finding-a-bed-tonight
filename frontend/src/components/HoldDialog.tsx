@@ -126,8 +126,10 @@ function HoldDialogBody({
     } catch (err: unknown) {
       // Surface server-side validation detail (backend 400 with
       // context.detail per slice 2D verify-round-2 W2 fix).
-      const apiErr = err as { context?: { detail?: string }; message?: string };
-      setError(apiErr.context?.detail || apiErr.message || 'Error');
+      const apiErr = err as { context?: { detail?: string; errorCode?: string }; message?: string };
+      // the shelter stopped taking new guests since the search (chat-task-coverage D7a)
+      if (apiErr.context?.errorCode === 'shelter.notAcceptingNewGuests') setError(intl.formatMessage({ id: 'search.hold.notAccepting' }));
+      else setError(apiErr.context?.detail || apiErr.message || 'Error');
       setSubmitting(false);
     }
   };

@@ -50,7 +50,11 @@ public class AvailabilityController {
                     "population type. The snapshot records beds_total, beds_occupied, beds_on_hold, " +
                     "and accepting_new_guests at the current moment. The derived value beds_available " +
                     "(beds_total - beds_occupied - beds_on_hold) is computed and returned but never " +
-                    "stored. Each call creates a new snapshot row — previous snapshots are preserved " +
+                    "stored. While accepting_new_guests is false for a group, bed search returns no open " +
+                    "or overflow bed for it and new holds and DV screening requests for it are refused " +
+                    "with 409 (context.errorCode shelter.notAcceptingNewGuests); nothing switches it back " +
+                    "but another update. An update that changes only that value is not a count report. " +
+                    "Each call creates a new snapshot row — previous snapshots are preserved " +
                     "for audit history. On success, L1/L2 caches are invalidated synchronously and " +
                     "an availability.updated event is published to the EventBus for webhook delivery. " +
                     "Coordinators can only update shelters they are assigned to. COC_ADMIN and " +

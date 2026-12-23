@@ -69,4 +69,6 @@ export type CountChange =
   | { unit: string; delta: number } | { unit: string; occupied: number } | { unit: string; open: number }
   | { unit: string; total: number } | { unit: string; totalDelta: number } | { unit: string; overflow: number }
   /** the same numbers reported again: nothing changes but the time of the report */
-  | { unit: string; same: true };
+  | { unit: string; same: true }
+  /** stop or start taking new guests; the counts stay as they are (chat-task-coverage D7a) */
+  | { unit: string; accepting: boolean };

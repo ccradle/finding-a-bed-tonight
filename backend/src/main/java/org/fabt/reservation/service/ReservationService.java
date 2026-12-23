@@ -43,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReservationService implements HeldReservationCleaner {
 
+
     private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
     private static final int DEFAULT_HOLD_DURATION_MINUTES = 90;
 
@@ -209,6 +210,11 @@ public class ReservationService implements HeldReservationCleaner {
                 .filter(ba -> ba.getPopulationType().equals(populationType))
                 .findFirst()
                 .orElse(null);
+
+        // The shelter switched this group off: no new hold, whatever the counts say (D7a).
+        if (current != null && !current.isAcceptingNewGuests()) {
+            throw new org.fabt.shared.errors.NotAcceptingGuestsException();
+        }
 
         int bedsAvailable = current != null ? current.getBedsAvailable() : 0;
         int overflow = current != null && current.getOverflowBeds() != null

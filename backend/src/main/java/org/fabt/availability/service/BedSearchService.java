@@ -207,9 +207,12 @@ public class BedSearchService {
                             ba.getBedsTotal(),
                             ba.getBedsOccupied(),
                             ba.getBedsOnHold(),
-                            ba.getBedsAvailable(),
+                            // A group that is not accepting new guests offers no bed, open or
+                            // temporary (chat-task-coverage D7a). The one place this is decided
+                            // for search: ranking and every client read these two numbers.
+                            ba.isAcceptingNewGuests() ? ba.getBedsAvailable() : 0,
                             ba.isAcceptingNewGuests(),
-                            ba.getOverflowBeds() != null ? ba.getOverflowBeds() : 0
+                            ba.isAcceptingNewGuests() && ba.getOverflowBeds() != null ? ba.getOverflowBeds() : 0
                     ))
                     .toList();
 

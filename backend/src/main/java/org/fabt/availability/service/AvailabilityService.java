@@ -160,7 +160,18 @@ public class AvailabilityService {
                 acceptingNewGuests, updatedBy, notes
         );
         ba.setOverflowBeds(overflowBeds);
-        BedAvailability saved = repository.insert(ba, report);
+        // Only the accepting-new-guests switch changed: nobody reported a count, so the
+        // group's report time is carried forward (chat-task-coverage D7a). Without this,
+        // reopening a shelter would make a days-old count look fresh.
+        CountReport effective = report;
+        if (report == CountReport.REPORTED_NOW && previousForType != null
+                && previousForType.isAcceptingNewGuests() != acceptingNewGuests
+                && previousForType.getBedsTotal() == bedsTotal
+                && previousForType.getBedsOccupied() == bedsOccupied
+                && (previousForType.getOverflowBeds() != null ? previousForType.getOverflowBeds() : 0) == overflowBeds) {
+            effective = CountReport.CARRY_FORWARD;
+        }
+        BedAvailability saved = repository.insert(ba, effective);
 
         // Synchronous cache invalidation BEFORE returning 200 (Design rule D6).
         // Per D-4.b-2: caller-side tenant prefix stripped; wrapper re-prefixes.

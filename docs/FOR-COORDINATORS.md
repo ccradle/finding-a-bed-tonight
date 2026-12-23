@@ -212,6 +212,18 @@ Yes. Your shelter can participate at whatever level makes sense. Some shelters o
 
 ---
 
+## What If We Cannot Take Anyone Tonight?
+
+On your shelter card, each group has an "Accepting new guests" switch. Switch it off, or type "we are closed tonight" in chat and confirm the card. While it is off:
+
+- Search shows your shelter as not accepting new guests for that group, and nobody can hold a bed there.
+- Holds already placed stay. You can still confirm an arrival.
+- Your bed counts do not change, and using the switch does not count as reporting them.
+
+Nothing switches it back for you. A banner on your shelter card reminds you while any group is off. Switch it on again, or type "we are accepting guests again" in chat, when you can take people.
+
+---
+
 ## What If We Close for the Season?
 
 If your shelter operates seasonally (like a cold-weather shelter), your CoC administrator can mark it as temporarily inactive. Your data stays in the system. When you reopen, everything picks up where you left off.

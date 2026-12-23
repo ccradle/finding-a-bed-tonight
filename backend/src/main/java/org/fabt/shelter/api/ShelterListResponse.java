@@ -13,7 +13,9 @@ public record ShelterListResponse(
             int populationTypesServed,
             Instant lastUpdated,
             Long dataAgeSeconds,
-            String dataFreshness
+            String dataFreshness,
+            /** True when the shelter switched at least one group to not accepting new guests. */
+            boolean anyNotAccepting
     ) {}
 
     public static ShelterListResponse from(Shelter shelter, AvailabilitySummary summary) {

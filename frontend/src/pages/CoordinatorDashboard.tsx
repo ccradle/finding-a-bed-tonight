@@ -26,6 +26,8 @@ const POPULATION_TYPES = [
 
 interface AvailabilitySummary {
   totalBedsAvailable: number | null;
+  /** at least one group is switched to not accepting new guests */
+  anyNotAccepting?: boolean;
   populationTypesServed: number;
   lastUpdated: string | null;
   dataAgeSeconds: number | null;
@@ -179,6 +181,10 @@ export function CoordinatorDashboard() {
   // The intake setting per group as the server last returned it. The card has no
   // control for it, so a save sends it back unchanged instead of turning it on.
   const acceptingRef = useRef<Record<string, boolean>>({});
+  // the same values for the screen: the switch per group and the banner (chat-task-coverage D7a)
+  const [acceptingView, setAcceptingView] = useState<Record<string, boolean>>({});
+  const [acceptingBusy, setAcceptingBusy] = useState<string | null>(null);
+  const setAccepting = useCallback((next: Record<string, boolean>) => { acceptingRef.current = next; setAcceptingView(next); }, []);
 
   const fetchShelters = useCallback(async () => {
     setLoading(true);
@@ -289,7 +295,7 @@ export function CoordinatorDashboard() {
 
       // Initialize availability edit from current snapshots (single source of truth — D10)
       const availMap = new Map((detail.availability || []).map((a) => [a.populationType, a]));
-      acceptingRef.current = Object.fromEntries((detail.availability || []).map((a) => [a.populationType, a.acceptingNewGuests]));
+      setAccepting(Object.fromEntries((detail.availability || []).map((a) => [a.populationType, a.acceptingNewGuests])));
       const availEdit = POPULATION_TYPES.map((pt) => {
         const a = availMap.get(pt);
         return {
@@ -329,7 +335,7 @@ export function CoordinatorDashboard() {
     } finally {
       setDetailLoading(false);
     }
-  }, [expandedId, intl]);
+  }, [expandedId, intl, setAccepting]);
 
   // ---------------------------------------------------------------------------
   // notification-deep-linking — useDeepLink callbacks (D-12 state machine)
@@ -570,6 +576,33 @@ export function CoordinatorDashboard() {
   // H-5 fix: useCallback so handleSaveAndProceed (in dialog flow) and the
   // per-row Save buttons share a stable identity. Closes over editAvailability
   // and intl + fetchShelters; all listed in deps.
+  /**
+   * Stop or start taking new guests for one group. The counts are read first and sent back as read, so
+   * numbers typed on this card and not yet saved are never sent by the switch.
+   */
+  const toggleAccepting = useCallback(async (shelterId: string, popType: string, target: boolean) => {
+    setError(null);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setError(intl.formatMessage({ id: 'coord.accepting.offline' }));
+      return;
+    }
+    setAcceptingBusy(popType);
+    try {
+      const detail = await api.get<ShelterDetail>(`/api/v1/shelters/${shelterId}`);
+      const a = (detail.availability || []).find((x) => x.populationType === popType);
+      if (!a) throw new Error('group not listed');
+      await api.patch(`/api/v1/shelters/${shelterId}/availability`, {
+        populationType: popType, bedsTotal: a.bedsTotal, bedsOccupied: a.bedsOccupied, bedsOnHold: a.bedsOnHold,
+        acceptingNewGuests: target, overflowBeds: a.overflowBeds ?? 0,
+      });
+      setAccepting({ ...acceptingRef.current, [popType]: target });
+    } catch {
+      setError(intl.formatMessage({ id: 'coord.accepting.failed' }));
+    } finally {
+      setAcceptingBusy(null);
+    }
+  }, [intl, setAccepting]);
+
   const submitAvailability = useCallback(async (
     shelterId: string,
     popType: string,
@@ -664,7 +697,7 @@ export function CoordinatorDashboard() {
         setConfirmCountsMessage({ tone: 'warn', text: intl.formatMessage({ id: 'coord.confirmCounts.readFailed' }) });
       } else if (outcome.kind === 'changed') {
         const freshMap = new Map(outcome.fresh.map((a) => [a.populationType, a]));
-        acceptingRef.current = Object.fromEntries(outcome.fresh.map((a) => [a.populationType, a.acceptingNewGuests]));
+        setAccepting(Object.fromEntries(outcome.fresh.map((a) => [a.populationType, a.acceptingNewGuests])));
         const availEdit = POPULATION_TYPES.map((pt) => {
           const a = freshMap.get(pt);
           return {
@@ -694,7 +727,7 @@ export function CoordinatorDashboard() {
     } finally {
       setConfirmingCounts(false);
     }
-  }, [intl, fetchShelters]);
+  }, [intl, fetchShelters, setAccepting]);
 
   // S-1 dialog handlers — drive the useDeepLink state machine via dlConfirm.
   //
@@ -971,6 +1004,12 @@ export function CoordinatorDashboard() {
                   <div style={{ fontSize: text.base, color: color.textTertiary, marginBottom: 6 }}>{fmtAddr(s)}</div>
                 </div>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {summary?.anyNotAccepting && (
+                    <span data-testid={`not-accepting-badge-${s.id}`} style={{
+                      padding: '4px 10px', borderRadius: 8, fontSize: text.xs, fontWeight: weight.bold,
+                      backgroundColor: color.errorBg, color: color.error, whiteSpace: 'nowrap',
+                    }}><FormattedMessage id="coord.badge.notAccepting" /></span>
+                  )}
                   {summary && summary.totalBedsAvailable != null && (
                     <span data-testid={`avail-badge-${s.id}`} style={{
                       padding: '4px 10px', borderRadius: 8, fontSize: text.base, fontWeight: weight.extrabold,
@@ -1102,6 +1141,17 @@ export function CoordinatorDashboard() {
                   </div>
                 )}
 
+                {(() => {
+                  const off = editAvailability.filter((a) => (a.bedsTotal > 0 || a.bedsOccupied > 0) && acceptingView[a.populationType] === false);
+                  return off.length > 0 && (
+                    <div role="status" data-testid="not-accepting-banner" style={{
+                      padding: '10px 14px', marginBottom: 8, borderRadius: 8, fontSize: text.sm, fontWeight: weight.semibold,
+                      backgroundColor: color.warningBg, color: color.text, borderLeft: `4px solid ${color.warning}`,
+                    }}>
+                      <FormattedMessage id="coord.accepting.banner" values={{ groups: off.map((a) => getPopulationTypeLabel(a.populationType, intl)).join(', ') }} />
+                    </div>
+                  );
+                })()}
                 {editAvailability.filter(a => a.bedsTotal > 0 || a.bedsOccupied > 0).map((avail) => {
                   const bedsAvailable = avail.bedsTotal - avail.bedsOccupied - avail.bedsOnHold;
                   const isSavingThis = availSaving === avail.populationType;
@@ -1122,6 +1172,30 @@ export function CoordinatorDashboard() {
                           {bedsAvailable} <span style={{ fontSize: text['2xs'], fontWeight: weight.semibold }}><FormattedMessage id="coord.bedsAvail" /></span>
                         </span>
                       </div>
+                      {(() => {
+                        const on = acceptingView[avail.populationType] !== false;
+                        return (
+                          <button
+                            type="button" role="switch" aria-checked={on}
+                            data-testid={`accepting-switch-${avail.populationType}`}
+                            disabled={acceptingBusy === avail.populationType}
+                            onClick={() => toggleAccepting(s.id, avail.populationType, !on)}
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '6px 12px', marginBottom: 8,
+                              borderRadius: 8, border: `1px solid ${on ? color.borderMedium : color.error}`, backgroundColor: color.bgSecondary,
+                              color: on ? color.text : color.error, fontSize: text.sm, fontWeight: weight.semibold, cursor: 'pointer',
+                            }}
+                          >
+                            <span aria-hidden="true" style={{
+                              width: 34, height: 18, borderRadius: 9, position: 'relative', flexShrink: 0,
+                              backgroundColor: on ? color.success : color.borderMedium, transition: 'background-color 0.15s',
+                            }}>
+                              <span style={{ position: 'absolute', top: 2, left: on ? 18 : 2, width: 14, height: 14, borderRadius: 7, backgroundColor: color.bg, transition: 'left 0.15s' }} />
+                            </span>
+                            <FormattedMessage id={on ? 'coord.accepting.on' : 'coord.accepting.off'} />
+                          </button>
+                        );
+                      })()}
                       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
                         {/* Total beds stepper */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

@@ -11,6 +11,8 @@ export type AdminTab = 'users' | 'shelters' | 'dvEscalations' | 'analytics' | 'h
 
 export type EverydayTask =
   | { kind: 'confirmHold'; arrived: boolean } | { kind: 'holdNote' } | { kind: 'stillRight' }
+  /** the whole shelter stops or starts taking new guests */
+  | { kind: 'intake'; accepting: boolean }
   | { kind: 'unmet' } | { kind: 'waitingReferrals' } | { kind: 'stuckHolds' } | { kind: 'adminTab'; tab: AdminTab }
   | { kind: 'referralStatus' } | { kind: 'pastHolds' } | { kind: 'notUpdated' }
   /** `shelter`: what was typed after "at"; compared with the user's own shelters only */
@@ -98,6 +100,28 @@ const STILL_RIGHT = [
   new RegExp(`^no (?:ha cambiado|cambio|hay|hubo) (?:nada|cambios?)${NOW}$|^nada (?:ha cambiado|cambio)${NOW}$|^sin cambios?${NOW}$|^todo (?:sigue )?igual${NOW}$`),
 ];
 
+const WE = '(?:we are|we re|were|we|the shelter is|shelter is|our shelter is)';
+const GUESTS = '(?:new )?(?:guests?|people|clients?|intakes?|arrivals?|admissions?|anyone|anybody)';
+const HUESPEDES = '(?:a )?(?:nuevos |mas )?(?:huespedes|personas|clientes|ingresos|gente|nadie)';
+const INTAKE_STOP = [
+  new RegExp(`^(?:please |${WE} |i want to |i need to |we need to |lets )*(?:stop|pause|halt|quit|done) (?:accepting|taking|admitting) ${GUESTS}${NOW}$`),
+  new RegExp(`^${WE} (?:not|no longer) (?:accepting|taking|admitting) ${GUESTS}${NOW}$`),
+  new RegExp(`^${WE} closed(?: (?:for (?:the night|today|now|intake|new guests)|to new guests))?${NOW}$`),
+  new RegExp(`^(?:please )?(?:close|pause|stop) (?:the |our )?intake${NOW}$|^no more ${GUESTS}${NOW}$`),
+  new RegExp(`^(?:por favor |quiero |necesito |necesitamos |vamos a )*(?:dejar|dejemos|parar|pausar) de (?:aceptar|recibir|admitir) ${HUESPEDES}${NOW}$`),
+  new RegExp(`^(?:ya )?no (?:estamos )?(?:aceptamos|recibimos|admitimos|aceptando|recibiendo|admitiendo) ${HUESPEDES}${NOW}$`),
+  new RegExp(`^(?:ya )?estamos cerrad[oa]s(?: (?:por (?:esta noche|hoy|ahora)|para nuevos huespedes))?${NOW}$|^(?:cerrar|pausar) (?:la )?(?:admision|entrada|recepcion)${NOW}$`),
+];
+const AGAIN = '(?: (?:again|back|once more|otra vez|de nuevo|nuevamente))';
+const INTAKE_START = [
+  new RegExp(`^(?:please |${WE} |i want to |we can |lets )*(?:start|resume|restart|begin|back to) (?:accepting|taking|admitting) ${GUESTS}${AGAIN}?${NOW}$`),
+  new RegExp(`^${WE} (?:now )?(?:accepting|taking|admitting) ${GUESTS}${AGAIN}${NOW}$`),
+  new RegExp(`^${WE} (?:open${AGAIN}|reopened|back open|open for (?:intake|new guests)${AGAIN}?)${NOW}$|^(?:please )?(?:reopen|resume|open)(?: (?:the |our )?(?:intake|shelter))?${AGAIN}?${NOW}$`),
+  new RegExp(`^(?:ya )?(?:estamos )?(?:aceptando|recibiendo|admitiendo|aceptamos|recibimos) ${HUESPEDES}${AGAIN}${NOW}$`),
+  new RegExp(`^(?:por favor |quiero |podemos |vamos a )*(?:volver a|empezar a|reanudar) (?:aceptar|recibir|admitir) ${HUESPEDES}${AGAIN}?${NOW}$`),
+  new RegExp(`^(?:ya )?estamos abiert[oa]s${AGAIN}${NOW}$|^(?:reabrir|reanudar|abrir)(?: (?:la )?(?:admision|entrada|recepcion|el refugio))?${AGAIN}?${NOW}$`),
+];
+
 const STUCK_HOLDS = [/\b(?:stuck|overdue|orphaned|hung|frozen) (?:holds?|reservations?|beds?)\b/, /\b(?:reservas?|camas?) (?:atascadas?|atoradas?|trabadas?|pegadas?|bloqueadas?)\b/];
 
 const A = '(?:a |an |the |another |new |this |that |some |my |our |someones |un |una |el |la |los |las |otro |otra |nuevo |nueva )*';
@@ -129,6 +153,8 @@ export function readEverydayTask(raw: string): EverydayTask | null {
   if (hits(ARRIVED, text)) return { kind: 'confirmHold', arrived: true };
   if (hits(HOLD_NOTE, text)) return { kind: 'holdNote' };
   if (hits(STILL_RIGHT, text)) return { kind: 'stillRight' };
+  if (hits(INTAKE_STOP, text)) return { kind: 'intake', accepting: false };
+  if (hits(INTAKE_START, text)) return { kind: 'intake', accepting: true };
   if (hits(UNMET, text)) return { kind: 'unmet' };
   if (hits(WAITING_REFERRALS, text)) return { kind: 'waitingReferrals' };
   if (hits(STUCK_HOLDS, text)) return { kind: 'stuckHolds' };

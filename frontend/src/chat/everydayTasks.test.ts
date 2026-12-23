@@ -255,6 +255,46 @@ describe('counts are still right (4.3)', () => {
   });
 });
 
+describe('stop and start accepting new guests (D7a)', () => {
+  const snap = (unit: string, accepting: boolean) => ({ populationType: unit, bedsTotal: 10, bedsOccupied: 7, bedsOnHold: 1, overflowBeds: 0, acceptingNewGuests: accepting });
+  const loaded = (accepting: boolean, second = accepting) => ({ type: 'counts', shelterId: 'm1', snapshots: { VETERAN: snap('VETERAN', accepting), FAMILY_WITH_CHILDREN: snap('FAMILY_WITH_CHILDREN', second) } }) as const;
+  const STOP = [['en', 'stop accepting new guests'], ['en', 'we are closed tonight'], ['en', "we're not taking anyone tonight"], ['en', 'close intake'], ['es', 'dejar de aceptar huéspedes'], ['es', 'estamos cerrados esta noche'], ['es', 'ya no aceptamos más personas']] as const;
+  const START = [['en', 'we are accepting guests again'], ['en', 'we are open again'], ['en', 'resume intake'], ['es', 'ya estamos aceptando huéspedes otra vez'], ['es', 'estamos abiertos de nuevo'], ['es', 'volver a aceptar huéspedes']] as const;
+  it('reads the counts, then a card for every group; nothing is sent before Confirm', () => {
+    for (const [list, accepting] of [[STOP, false], [START, true]] as const) for (const [l, q] of list) {
+      const first = talk(ctx({ ...COORD, locale: l }), [q]);
+      expect(first.effects.some((e) => e.type === 'loadCounts'), q).toBe(true);
+      const r = talk(ctx({ ...COORD, locale: l }), [q, loaded(!accepting)]);
+      expect(r.state.phase, q).toMatchObject({ kind: 'confirming', intent: 'update_counts', slots: { counts: [{ unit: 'VETERAN', accepting }, { unit: 'FAMILY_WITH_CHILDREN', accepting }] } });
+      expect(r.last.card?.lines[0].key, q).toBe(accepting ? 'chat.recap.acceptingOn' : 'chat.recap.acceptingOff');
+      expect(r.sent, q).toEqual([]);
+    }
+  });
+  it('already so: says it and offers no Confirm; half so: a card', () => {
+    expect(talk(ctx(COORD), ['we are closed tonight', loaded(false)]).key).toBe('chat.intake.alreadyOff');
+    expect(talk(ctx(COORD), ['we are open again', loaded(true)]).key).toBe('chat.intake.alreadyOn');
+    expect(talk(ctx(COORD), ['we are closed tonight', loaded(false, true)]).state.phase.kind).toBe('confirming');
+  });
+  it('is not for outreach workers, and count sentences stay counts', () => {
+    for (const [, q] of [...STOP, ...START]) expect(say(ctx(), q).effects.some((e) => e.type === 'loadCounts'), q).toBe(false);
+    for (const q of ['we are full', 'we are open', '3 open', 'we have 3 beds open tonight', 'estamos llenos']) {
+      expect(JSON.stringify(talk(ctx(COORD), [q, loaded(true)]).state.phase), q).not.toContain('accepting');
+    }
+  });
+  it('sends each group with only the switch changed, and nothing when a count moved', async () => {
+    const api2 = api as unknown as { patch: ReturnType<typeof vi.fn> };
+    api2.patch.mockReset(); api2.patch.mockResolvedValue({});
+    mocked.get.mockResolvedValue({ shelter: { id: 'm1', name: 'Oak Commons' }, availability: [snap('VETERAN', true)] });
+    const slots = { shelterId: 'm1', shelterName: 'Oak Commons', accepting: false, counts: [{ unit: 'VETERAN', accepting: false }], expected: { VETERAN: { occupied: 7, held: 1, total: 10, overflow: 0 } } };
+    expect(await runAction('update_counts', slots, ctx(COORD))).toMatchObject({ type: 'executed', summary: { key: 'chat.result.acceptingOff' } });
+    expect(api2.patch.mock.calls).toEqual([['/api/v1/shelters/m1/availability', { populationType: 'VETERAN', bedsTotal: 10, bedsOccupied: 7, bedsOnHold: 1, acceptingNewGuests: false, overflowBeds: 0 }]]);
+    api2.patch.mockClear();
+    mocked.get.mockResolvedValue({ shelter: { id: 'm1', name: 'Oak Commons' }, availability: [{ ...snap('VETERAN', true), bedsOnHold: 2 }] });
+    expect(await runAction('update_counts', slots, ctx(COORD))).toMatchObject({ type: 'counts', moved: true });
+    expect(api2.patch).not.toHaveBeenCalled();
+  });
+});
+
 describe('criminal-record searches say policies are self-reported (3.2)', () => {
   it('with results, and in other words when there are none', () => {
     const done = (results: unknown[]) => ({ type: 'executed', intent: 'search_beds', summary: { key: 'chat.result.search', values: { n: results.length } }, results }) as const;

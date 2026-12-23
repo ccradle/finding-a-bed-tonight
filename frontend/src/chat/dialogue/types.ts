@@ -45,6 +45,8 @@ export interface Slots extends ParsedSlots {
   report?: CountReport | CapacityReport;
   /** "counts are still right": every group's numbers as they are, once they are loaded */
   same?: boolean;
+  /** stop (false) or start (true) accepting new guests, for every group at the shelter */
+  accepting?: boolean;
   /** a note for a new hold, in the user's words: shown on its card and sent with the hold, nowhere else */
   note?: string;
   /** the counts per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */

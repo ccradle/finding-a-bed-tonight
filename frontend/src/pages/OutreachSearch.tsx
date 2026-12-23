@@ -1072,6 +1072,8 @@ export function OutreachSearch() {
       {!loading && filtered.map((r) => {
         const avail = totalBedsAvailable(r);
         const isFull = avail === 0;
+        // every group switched off by the shelter: say that, not "full" (chat-task-coverage D7a)
+        const notAccepting = r.availability.length > 0 && r.availability.every((a) => a.acceptingNewGuests === false);
 
         return (
           <div
@@ -1095,7 +1097,7 @@ export function OutreachSearch() {
                 <span style={{
                   padding: '4px 10px', borderRadius: 8, fontSize: text.xs, fontWeight: weight.bold,
                   backgroundColor: color.errorBg, color: color.error,
-                }}><FormattedMessage id="search.currentlyFull" /></span>
+                }} data-testid={notAccepting ? `not-accepting-${r.shelterId}` : undefined}><FormattedMessage id={notAccepting ? 'search.notAccepting' : 'search.currentlyFull'} /></span>
               ) : (
                 <span style={{
                   padding: '4px 10px', borderRadius: 8, fontSize: text.base, fontWeight: weight.extrabold,
@@ -1187,7 +1189,9 @@ export function OutreachSearch() {
             {r.availability.length > 0 && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
                 {r.availability.map((a) => {
-                  const effectiveAvail = activeSurge ? a.bedsAvailable + a.overflowBeds : a.bedsAvailable;
+                  // the server sends 0 for a group that is not accepting; this holds even if it did not
+                  const accepting = a.acceptingNewGuests !== false;
+                  const effectiveAvail = !accepting ? 0 : activeSurge ? a.bedsAvailable + a.overflowBeds : a.bedsAvailable;
                   return (
                   <div key={a.populationType} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <span style={{
@@ -1195,7 +1199,9 @@ export function OutreachSearch() {
                       backgroundColor: effectiveAvail > 0 ? color.successBg : color.errorBg,
                       color: effectiveAvail > 0 ? color.success : color.error,
                     }}>
-                      {getPopulationTypeLabel(a.populationType, intl)}: {effectiveAvail}
+                      {accepting
+                        ? <>{getPopulationTypeLabel(a.populationType, intl)}: {effectiveAvail}</>
+                        : <span data-testid={`group-not-accepting-${r.shelterId}-${a.populationType}`}><FormattedMessage id="search.groupNotAccepting" values={{ population: getPopulationTypeLabel(a.populationType, intl) }} /></span>}
                       {seesHeldBeds && r.dvShelter === false && a.bedsOnHold > 0 && (
                         <span data-testid={`held-count-${r.shelterId}-${a.populationType}`} style={{ color: color.textSecondary }}>
                           <FormattedMessage id="search.heldCount" values={{ count: a.bedsOnHold }} />
@@ -1348,7 +1354,7 @@ export function OutreachSearch() {
             {selectedShelter.availability?.length > 0 && (
               <Section title={intl.formatMessage({ id: 'search.availability' })}>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  {selectedShelter.availability.map((a) => (
+                  {selectedShelter.availability.map((a) => ({ ...a, bedsAvailable: a.acceptingNewGuests === false ? 0 : a.bedsAvailable })).map((a) => (
                     <div key={a.populationType} style={{
                       padding: '12px 18px', backgroundColor: a.bedsAvailable > 0 ? color.successBg : color.errorBg,
                       border: `1px solid ${a.bedsAvailable > 0 ? color.successBorder : color.errorBorder}`,
@@ -1368,6 +1374,11 @@ export function OutreachSearch() {
                       <div style={{ fontSize: text['2xs'], color: color.textTertiary, marginTop: 4 }}>
                         {a.bedsTotal} total / {a.bedsOccupied} occ
                       </div>
+                      {a.acceptingNewGuests === false && (
+                        <div data-testid={`detail-not-accepting-${a.populationType}`} style={{ fontSize: text['2xs'], color: color.error, fontWeight: weight.semibold, marginTop: 4 }}>
+                          <FormattedMessage id="search.notAccepting" />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
