@@ -18,6 +18,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - Coordinator dashboard: saving a count no longer switches "accepting new guests" back on; the stored value is sent back unchanged.
+- Chat search: "service dog", "service animal", "guide dog", "perro de servicio" and "perro guía" no longer apply the pets filter, which hid every shelter that takes no pets. The words are named as not used and the search runs without that filter.
 
 ### Changed
 - Ages over 48 hours are shown in days. The age tooltips now state the 2 and 8 hour limits the labels use (they said "last hour" and "1–8 hours").

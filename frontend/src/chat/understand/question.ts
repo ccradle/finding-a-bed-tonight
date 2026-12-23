@@ -108,11 +108,15 @@ const NEEDS: Record<string, string[]> = {
     'sin referido', 'sin referencia', 'sin remision', 'sin cita'],
   acceptsFelonies: ['people with a record', 'someone with a record', 'with a record', 'has a record', 'criminal record', 'felony friendly', 'accept felonies', 'accepts felonies', 'take felonies', 'takes felonies', 'takes felons',
     'felony conviction', 'felony convictions', 'felony', 'felonies', 'felon', 'felons', 'con antecedentes', 'antecedentes penales', 'antecedentes', 'delitos graves', 'delito grave'],
-  petsAllowed: ['pet friendly', 'pets ok', 'service animal', 'service dog', 'emotional support animal', 'pets', 'pet', 'dogs', 'dog', 'cats', 'cat', 'puppy', 'kitten', 'mascotas', 'mascota', 'perros', 'perro', 'perrito', 'gatos', 'gato'],
+  petsAllowed: ['pet friendly', 'pets ok', 'emotional support animal', 'pets', 'pet', 'dogs', 'dog', 'cats', 'cat', 'puppy', 'kitten', 'mascotas', 'mascota', 'perros', 'perro', 'perrito', 'gatos', 'gato'],
   wheelchairAccessible: ['wheelchair accessible', 'in a wheelchair', 'uses a wheelchair', 'wheelchair', 'accessible', 'ada accessible', 'ada', 'walker', 'silla de ruedas', 'en silla de ruedas', 'accesible', 'accesibles', 'andador'],
 };
-/** A need word that is not a need: reported as unused, never searched on. */
-const NOT_A_NEED = ['(?:afraid|scared|terrified|frightened) of (?:dogs|cats|pets|animals)', 'allergic to (?:dogs|cats|pets|animals)', 'miedo a los (?:perros|gatos|animales)', 'alergic[oa] a los (?:perros|gatos|animales)'];
+/**
+ * A need word that is not a need: reported as unused, never searched on. A service animal is not a pet:
+ * searching on "pets allowed" would hide every shelter that takes no pets.
+ */
+const NOT_A_NEED = ['service (?:animal|animals|dog|dogs)', '(?:guide|guiding|seeing eye|assistance) (?:dog|dogs)', '(?:animal|animales|perro|perros) de (?:servicio|asistencia)', '(?:perro|perros) (?:guia|guias|lazarillo|lazarillos)',
+  '(?:afraid|scared|terrified|frightened) of (?:dogs|cats|pets|animals)', 'allergic to (?:dogs|cats|pets|animals)', 'miedo a los (?:perros|gatos|animales)', 'alergic[oa] a los (?:perros|gatos|animales)'];
 
 const NEGATION = ['not', 'no', 'except', 'without', 'excluding', 'but no', 'sin', 'excepto', 'menos', 'salvo', 'ni'];
 
