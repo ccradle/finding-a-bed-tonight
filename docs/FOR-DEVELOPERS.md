@@ -1844,7 +1844,7 @@ finding-a-bed-tonight/
 ### Completed: DV Opaque Referral
 
 - [x] Token-based opaque referral: zero client PII, designed to support VAWA/FVPSA, human-in-the-loop safety screening
-- [x] Warm handoff: shelter phone shared on acceptance, shelter address shared verbally only (never in system)
+- [x] Warm handoff: shelter phone shared on acceptance, shelter address shared verbally, not through the referral (a stored address is redacted by role)
 - [x] Token purge: hard-delete within 24 hours, no audit trail of individual referrals
 - [x] Defense-in-depth RLS: `SET ROLE fabt_app` on every connection + service-layer `dvAccess` check (D14)
 - [x] DV Referral Grafana dashboard: separate from operations (sensitive aggregate patterns)
