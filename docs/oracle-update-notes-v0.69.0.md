@@ -104,10 +104,10 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green** — REHEARSAL_PLACEHOLDER
+- [x] **Rehearsal within 72 h, twice, green** — runs 1 and 2 on the release code (`logs/rehearsal-v0.69.0-run1-20261223T0150Z.log`, `…-run2-20261223T0201Z.log`): both `REHEARSAL PASS`; smoke 21 passed + 2 skipped (the demo-site-only tests), test 20 included. The four commits after them change tests, pictures and this runbook only.
 - [x] **Backend suite green** — 1755 tests, 0 failures (`logs/backend-suite-facts-1.log`); nothing under `backend/` changed after it except the pom version.
 - [x] **Frontend** — 1641 unit tests passed and 1 skipped, lint, type check, build; chat chunk 59.6 KB of the 70 KB budget.
-- [ ] **Browser suites through nginx, local** — BROWSER_PLACEHOLDER
+- [x] **Browser suites through nginx, local** — the whole suite on a clean local database: 472 passed, 44 skipped (opt-in picture and platform specs), 2 failed (`logs/pw-full-facts-2.log`). Both failures were in the tests, and both are fixed: a dark-mode accessibility check that ran while the shelter card was still fading its background, and the notification empty-state test, which opened the panel before its list had loaded. The five affected specs then passed three times in a row, 36 tests each (`logs/pw-facts-fix-1.log` to `-3.log`). After the rebuild on the release commit: what's-new 10 passed; picture baselines 36 passed after twelve were updated for the advice and the new what's-new entry, each difference looked at (`logs/pw-visual-facts-3.log`); chat picture baselines 4 passed. An earlier run on a local database holding 342 shelters from old runs was stopped: it was slow and one page-wide accessibility scan timed out (#326).
 - [x] **Accessibility** — axe in light and dark on the search results with advice and facts, the hold dialog, the coordinator card, the Shelters tab filter, and the chat cards, rules replies and Confirm card: no violations.
 - [x] **DV attack suites** — unit (`dvRulesAttack.test.ts`, 23 cases: every rule asked of a DV result by position and by name, spelling slips, names not on the list, hostile shelter text) and browser (a DV result in chat shows no rule and gives one reply for every rules question): all pass. Backend: `BedSearchResultFactsIntegrationTest` asserts the four fields are absent for a DV shelter for a user with DV access.
 - [x] **Legal-language scan** — 0 flagged in tracked files.
