@@ -20,6 +20,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - What's-new entries: "Counts are still right" for coordinators, rules questions in chat for outreach workers.
 
 ### Fixed
+- Bed search: beds at DV shelters are shown consistently to users with DV access. For up to a minute at a time they could be shown as having none.
+- Analytics: the capacity, utilization and demand figures each admin sees follow that admin's own DV access.
+- Old-count advice on a DV shelter says not to send anyone until a screening request is accepted, not to check with the shelter.
+- Chat: the screening button opens the request form for that shelter and group; a DV shelter with no open bed says so and offers no button.
+- Chat: closing and reopening it clears the earlier search results, and the microphone stays off while a DV answer is on screen.
+- Chat: a question about service, guide or support animals is no longer answered with the pets rule. Shelter names with an ordinal ("Second Street") or that are part of another name are matched to the right shelter.
 - Coordinator dashboard: saving a count no longer switches "accepting new guests" back on; the stored value is sent back unchanged.
 - Chat search: "service dog", "service animal", "guide dog", "perro de servicio" and "perro guía" no longer apply the pets filter, which hid every shelter that takes no pets. The words are named as not used and the search runs without that filter.
 
