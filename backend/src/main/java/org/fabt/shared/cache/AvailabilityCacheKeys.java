@@ -1,6 +1,10 @@
 package org.fabt.shared.cache;
 
+import java.util.UUID;
+
 import org.fabt.shared.web.TenantContext;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Keys of {@link CacheNames#SHELTER_AVAILABILITY} within one tenant.
@@ -24,8 +28,29 @@ public final class AvailabilityCacheKeys {
         return TenantContext.getDvAccess() ? WITH_DV_ACCESS : WITHOUT_DV_ACCESS;
     }
 
-    /** Clear both entries: a count change by one kind of caller is seen by the other. */
+    /**
+     * Clear both entries: a count change by one kind of caller is seen by the other.
+     *
+     * <p>Inside a transaction they are cleared now and again after the commit. Until the commit, a search on
+     * another connection still reads the old counts and could save them for the cache's whole lifetime.</p>
+     */
     public static void evictAll(TenantScopedCacheService cacheService) {
+        evictBoth(cacheService);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            UUID tenantId = TenantContext.getTenantId();
+            UUID userId = TenantContext.getUserId();
+            boolean dvAccess = TenantContext.getDvAccess();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    // the commit can come after the caller's tenant scope has ended (batch steps)
+                    TenantContext.runWithContext(tenantId, userId, dvAccess, () -> evictBoth(cacheService));
+                }
+            });
+        }
+    }
+
+    private static void evictBoth(TenantScopedCacheService cacheService) {
         cacheService.evict(CacheNames.SHELTER_AVAILABILITY, WITHOUT_DV_ACCESS);
         cacheService.evict(CacheNames.SHELTER_AVAILABILITY, WITH_DV_ACCESS);
     }
