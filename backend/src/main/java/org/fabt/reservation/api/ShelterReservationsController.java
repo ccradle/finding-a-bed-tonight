@@ -76,10 +76,9 @@ public class ShelterReservationsController {
                     + "the optional client attribution PII (heldForClientName, heldForClientDob, "
                     + "holdNotes) entered by the outreach worker who placed the hold. "
                     + "Coordinators must be assigned to the target shelter; COC_ADMIN and "
-                    + "PLATFORM_ADMIN see any shelter in their tenant. Tenant scoping is "
-                    + "enforced by RLS through the shelter join — cross-tenant access is "
-                    + "structurally impossible. Returns an empty list when the shelter has "
-                    + "no active holds."
+                    + "PLATFORM_ADMIN see any shelter in their tenant. A shelter outside the "
+                    + "caller's tenant, or a DV shelter the caller cannot see, is 404. "
+                    + "Returns an empty list when the shelter has no active holds."
     )
     @GetMapping("/{shelterId}/reservations")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'COC_ADMIN')")

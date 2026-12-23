@@ -511,8 +511,20 @@ public class ReservationService implements HeldReservationCleaner {
         eventBus.publish(new DomainEvent("bed_hold.released_by_admin.summary", tenantId, payload));
     }
 
-    /** HELD reservations for one shelter+population in the caller's tenant (RLS-scoped). */
+    /**
+     * The shelter must be one the caller can see: in the caller's tenant, and for a DV shelter
+     * only with DV access. Row-level security on {@code reservation} covers DV visibility only,
+     * not the tenant, so every read keyed by a shelter id from a request starts here.
+     */
+    private void requireVisibleShelter(UUID shelterId) {
+        if (shelterService.findById(shelterId).isEmpty()) {
+            throw new NoSuchElementException("Shelter not found: " + shelterId);
+        }
+    }
+
+    /** HELD reservations for one shelter+population; 404 unless the shelter is in the caller's tenant. */
     public List<Reservation> findHeldByShelterAndPopulation(UUID shelterId, String populationType) {
+        requireVisibleShelter(shelterId);
         return reservationRepository.findActiveByShelterId(shelterId, populationType);
     }
 
@@ -673,16 +685,19 @@ public class ReservationService implements HeldReservationCleaner {
     }
 
     /**
-     * Find all HELD reservations for a shelter (all population types).
-     * Used by shelter deactivation cascade (Issue #108).
+     * All HELD reservations for a shelter (all population types), for the coordinator and
+     * admin list. 404 unless the shelter is in the caller's tenant.
      */
     @Transactional(readOnly = true)
     public List<Reservation> findHeldByShelterId(UUID shelterId) {
+        requireVisibleShelter(shelterId);
         return reservationRepository.findHeldByShelterId(shelterId);
     }
 
-    /** The active holds at a shelter without any client detail: nothing encrypted is read. */
+    /** The active holds at a shelter without any client detail: nothing encrypted is read. 404 unless the shelter is in the caller's tenant. */
+    @Transactional(readOnly = true)
     public List<org.fabt.reservation.repository.ReservationRepository.HeldSummary> findHeldSummaryByShelterId(UUID shelterId) {
+        requireVisibleShelter(shelterId);
         return reservationRepository.findHeldSummaryByShelterId(shelterId);
     }
 

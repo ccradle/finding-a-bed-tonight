@@ -140,6 +140,37 @@ class StaffConfirmArrivalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @DisplayName("the holds lists and release-all of a shelter in another tenant are 404, and nothing is read or released")
+    void otherTenantCannotListOrReleaseHolds() {
+        UUID reservationId = postHoldWithAttribution("Probe-" + UUID.randomUUID());
+        Integer readsBefore = piiReads();
+        // the lists do answer for the shelter's own tenant, so a 404 below is the tenant check and not a broken route
+        assertThat(restTemplate.exchange("/api/v1/shelters/" + shelterId + "/reservations/summary", HttpMethod.GET,
+                new HttpEntity<>(authHelper.cocAdminHeaders()), String.class).getBody()).contains(reservationId.toString());
+
+        // a second tenant, whose users replace the helper's current ones
+        authHelper.setupTestTenant("staff-list-other-" + UUID.randomUUID().toString().substring(0, 8));
+        authHelper.setupCocAdminUser();
+        HttpHeaders otherAdmin = authHelper.cocAdminHeaders();
+
+        for (String path : List.of("/reservations/summary", "/reservations")) {
+            ResponseEntity<String> response = restTemplate.exchange("/api/v1/shelters/" + shelterId + path, HttpMethod.GET,
+                    new HttpEntity<>(otherAdmin), String.class);
+            assertThat(response.getStatusCode()).as(path).isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(response.getBody()).as(path).doesNotContain(reservationId.toString());
+        }
+        HttpHeaders json = new HttpHeaders();
+        json.addAll(otherAdmin);
+        json.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        ResponseEntity<String> release = restTemplate.exchange(
+                "/api/v1/admin/bed-holds/shelters/" + shelterId + "/SINGLE_ADULT/release-all", HttpMethod.POST,
+                new HttpEntity<>("{\"reason\": \"cross-tenant probe\"}", json), String.class);
+        assertThat(release.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, reservationId)).isEqualTo("HELD");
+        assertThat(piiReads()).isEqualTo(readsBefore);
+    }
+
+    @Test
     @DisplayName("a hold that already ended answers 409 to staff, and writes no row")
     void endedHoldRefused() {
         UUID reservationId = postHoldWithAttribution("Probe-" + UUID.randomUUID());
