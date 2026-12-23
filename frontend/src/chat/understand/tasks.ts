@@ -105,7 +105,7 @@ const HOLD_NOTE = [
   new RegExp(`^(?:por favor |puedo |como |quiero |necesito )?(?:agregar|agrega|anadir|poner|pon|dejar|escribir|cambiar) (?:una |la |otra )?notas?(?: (?:a|en|para|de) (?:mi |la |esta |una )?${HOLD_WORD})?$`),
 ];
 const STILL_RIGHT = [
-  new RegExp(`^(?:yes )?(?:my |our |the |all |all the )*(?:${COUNT_WORD}|beds?|everything) (?:are|is|is all|are all|look|looks) (?:still )?(?:right|correct|accurate|the same|good|ok|okay|up to date|unchanged|current)${NOW}$`),
+  new RegExp(`^(?:yes )?(?:my |our |the |all )*(?:${COUNT_WORD}|beds?|everything) (?:are|is|is all|are all|look|looks) (?:still )?(?:right|correct|accurate|the same|good|ok|okay|up to date|unchanged|current)${NOW}$`),
   new RegExp(`^(?:nothing|no(?:thing)? has|no change|no changes|same numbers|same counts)(?: has| is)?(?: changed| different| new)?(?: (?:since|from) (?:yesterday|last night|this morning|the last report|then))?${NOW}$`),
   new RegExp(`^(?:los |mis |nuestros |todos los )*${CONTEOS} (?:siguen|estan|son|continuan) (?:siendo |todavia |aun )?(?:igual(?:es)?|bien|correctos?|los mismos|al dia|sin cambios?)${NOW}$`),
   new RegExp(`^no (?:ha cambiado|cambio|hay|hubo) (?:nada|cambios?)${NOW}$|^nada (?:ha cambiado|cambio)${NOW}$|^sin cambios?${NOW}$|^todo (?:sigue )?igual${NOW}$`),
@@ -143,7 +143,7 @@ const SURGE = /\b(?:surge|white flag|code (?:blue|purple)|cold weather|emergency
 const ADMIN_TABS: ReadonlyArray<readonly [AdminTab, readonly RegExp[]]> = [
   ['users', [
     new RegExp(`^(?:how do i |can i |i need to |como puedo |necesito |quiero )?${ADD_EDIT} ${A}(?:users?|accounts?|logins?|coordinators?|outreach workers?|usuari[oa]s?|cuentas?|coordinador(?:a|es)?)\\b`),
-    /\b(?:reset|change|restablecer|restablece|reiniciar|cambiar) (?:a |the |an? |his |her |their |someones |users? |una |la |el |su )*(?:users? |coordinators? )?(?:password|contrasena|clave)\b/,
+    /\b(?:reset|change|restablecer|restablece|reiniciar|cambiar) (?:a |the |an |his |her |their |someones |users? |una |la |el |su )*(?:coordinators? )?(?:password|contrasena|clave)\b/,
   ]],
   ['hmisExport', [/\bhmis\b.*\b(?:export|report|file|push)\b|\b(?:export|send|push|exportar|enviar)\b.*\bhmis\b/]],
   ['analytics', [/\b(?:hic|pit)\b.*\b(?:report|export|count|file|informe|reporte)\b|\b(?:report|export|download|informe|reporte|exportar|descargar)\b.*\b(?:hic|pit)\b/, /\b(?:utili[sz]ation|occupancy (?:rate|trend|report)s?|analytics|utilizacion|ocupacion (?:promedio|mensual|semanal)|analitica|estadisticas)\b/]],
