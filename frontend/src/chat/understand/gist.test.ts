@@ -11,6 +11,7 @@ describe('the ideas in an everyday sentence', () => {
     [O, 'ok she just walked in', { kind: 'confirmHold', arrived: true }],
     [C, 'cant take anybody else tonight', { kind: 'intake', accepting: false }],
     [C, 'ya podemos recibir gente otra vez', { kind: 'intake', accepting: true }],
+    [C, 'ya se arregló la calefacción, ya podemos recibir gente otra vez', { kind: 'intake', accepting: true }],
     [A, 'any holds stuck from last night', { kind: 'stuckHolds' }],
   ])('%o reads "%s"', (roles, text, want) => expect(readGist(text, roles)).toEqual(want));
 

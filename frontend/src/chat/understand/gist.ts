@@ -117,11 +117,11 @@ const LISTED: Array<[Rule, RegExp]> = [
   ['pets', words('pets?|dogs?|cats?|puppy|animals?|mascotas?|perr\\w+|gat[oa]s?|animales')],
   ['referral', words('refer\\w*|refier\\w*|walk (?:\\w+ )?(?:in|up)|walk ?ins?|just (?:show|come|go|turn)|appointment|(?:llegar|llega|ir) (?:direct\\w*|sin|solo)|directamente|cita|mandar|mande|enviar|envie|remision')],
   ['intake', words('intakes?|check(?:ed)? ?in|hours|(?:how late|what time|when|too late|until|til|till) (?:\\w+ ){0,5}(?:bring|take|taking|come|get|go|arrive|drop|open|people|in)|open (?:til|till|until|now)|(?:hasta|a|de) que horas?|horarios?|reciben|abren')],
-  ['phone', words('phone|call|number|talk to|speak (?:to|with)|contact|reach|on the line|get (?:a )?hold of|numero|telefono|llam\\w*|hablar|comunic\\w*|contact\\w*')],
+  ['phone', words('phone|call|numbers?|talk to|speak (?:to|with)|contact|reach|on the line|get (?:a )?hold of|numeros?|telefono|llam\\w*|hablar|comunic\\w*|contact\\w*')],
 ];
 /** The list is being searched or acted on, somebody is in danger, or it is about a service animal, which is never a pet: not a question about a rule. */
 const NOT_ASKED = words('holds?|holding|reserv\\w*|book|release|cancel|beds? (?:for|left|open|free)|needs? a|apart\\w*|guard\\w*|camas? (?:para|libres?)|necesita una?|full|llen[oa]|occupied|updat\\w*|actualiz\\w*|danger\\w*|husband|esposo|marido|bleeding|yesterday|ayer|on the street|en la calle|service|guide|guiding|seeing eye|support|therapy|emotional|comfort|hearing|assistance|servicio|asistencia|apoyo|soporte|terapia|guia|lazarillo|emocional|police|policia');
-const ASKED = words('do|does|did|can|could|is|are|will|would|may|should|must|what|whats|when|how|any|need|needed|needs|que|cual|cuales|cuando|cuant[oa]s?|hay|se puede|puede|pueden|puedo|tiene|tienen|hasta|hace|es|piden|numero|number|dame|give|get|want|van a');
+const ASKED = words('do|does|did|can|could|is|are|will|would|may|should|must|what|whats|when|how|any|need|needed|needs|que|cual|cuales|cuando|cuant[oa]s?|hay|se puede|puede|pueden|puedo|tiene|tienen|hasta|hace|es|piden|numeros?|numbers?|dame|give|get|want|van a');
 
 export function readListedRule(raw: string, names: readonly string[]): RulesQuestion | null {
   const said = plain(raw);
@@ -130,7 +130,8 @@ export function readListedRule(raw: string, names: readonly string[]): RulesQues
   const name = named[0];
   const position = name ? null : positionIn(said);
   if (!name && !position) return null;
-  const text = corrected(name ? withoutNames(raw, [name]) : said, KNOWN);
+  // "number 2" is which shelter, not a request for its number
+  const text = corrected(name ? withoutNames(raw, [name]) : said.replace(/\b(?:number|num|numero|nro) (?!for\b|of\b|to\b|del?\b|para\b)\w+/, ' ').replace(/\s+/g, ' ').trim(), KNOWN);
   if (!text || NOT_ASKED.test(text)) return null;
   // a few words beside a name are a question by themselves: "Oak Commons max stay"
   if (!/[?¿]/.test(raw) && !ASKED.test(text) && text.split(' ').length > 4) return null;
@@ -187,7 +188,7 @@ export function readGist(raw: string, roles: GistRoles): Gist | null {
     if (!has(HOLD) && !has(RULE_WORD) && !has(LOOKING) && !has(GROUP)) {
       if (has(UPDATED, WHEN_LAST) && (has(NUMBERS) || has(A_BED)) && !/\d|\bphone|telefono/.test(text) && not(UNCHANGED)) return { kind: 'counts' };
       if (has(UNCHANGED) && (has(NUMBERS) || has(A_BED) || has(EVERYTHING) || /\b(?:no changes?|same as (?:before|last)|sin cambios?)\b/.test(text)) && not(BROKEN, NOT_NOW) && !counted) return { kind: 'stillRight' };
-      if (has(AGAIN) && (has(TAKE_IN) || has(OPENING)) && not(NO_MORE, NOT_NOW, BROKEN) && !/^(?:can|do|are) (?:we|you)\b/.test(text) && !counted) return { kind: 'intake', accepting: true };
+      if (has(AGAIN) && (has(TAKE_IN) || has(OPENING)) && not(NO_MORE, NOT_NOW) && !/^(?:can|do|are) (?:we|you)\b/.test(text) && !counted) return { kind: 'intake', accepting: true };
       if (has(NO_MORE, TAKE_IN, TAKE_VERB) && not(AGAIN, NOT_NOW) && !counted && !/^(?:why|does|do they|por que)\b/.test(text)) return { kind: 'intake', accepting: false };
       if (has(NUMBERS) && (has(OURS) || has(MINE) || has(ASKING)) && !/\d|\b(?:phone|telefono|numbers? (?:for|of|to)|numeros? (?:de|del|para) (?!mi|nuestr|camas|el (?:refugio|albergue)))\b/.test(text)) return { kind: 'counts' };
       if (has(FULLNESS, OURS) && has(ASKING) && (has(A_BED) || /\bhow\b|\bque tan\b/.test(text)) && !counted) return { kind: 'counts' };
