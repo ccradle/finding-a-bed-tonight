@@ -86,8 +86,10 @@ test.describe('Cache Headers (#45)', () => {
     const jsRequests: string[] = [];
     page.on('response', (response) => {
       const url = response.url();
-      // Match hashed JS: contains a hash-like pattern (e.g., index-BGyAIaNA.js)
-      if (url.match(/\/assets\/.*-[a-zA-Z0-9]{6,}\.(js|css)$/)) {
+      // Match hashed assets, e.g. index-BGyAIaNA.js. The hash is 8 base64url characters, so it can
+      // itself contain "-" or "_" (index-CjRtI-fU.js): a letters-and-digits-only pattern missed every
+      // asset of a build whose hashes all happened to contain one.
+      if (url.match(/\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(js|css)$/)) {
         jsRequests.push(url);
       }
     });
