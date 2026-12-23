@@ -53,6 +53,7 @@ test.describe('search results: old counts and shelter facts', () => {
 
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))); // colours fade on a theme change: check the settled state
       const r = await new AxeBuilder({ page }).include('[data-testid="search-results-region"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
     }
@@ -77,6 +78,7 @@ test.describe('search results: old counts and shelter facts', () => {
     await expect(page.getByTestId('hold-dialog-confirm-button')).toBeEnabled();
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))); // colours fade on a theme change: check the settled state
       const r = await new AxeBuilder({ page }).include('[data-testid="hold-dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
     }

@@ -68,10 +68,11 @@ test.describe('coordinator: counts are still right', () => {
 
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))); // colours fade on a theme change: check the settled state
       // the open shelter card only: one pass over the whole page takes about 20 s with every shelter listed
       const r = await new AxeBuilder({ page }).include(`div:has(> [data-testid="shelter-card-${id}"])`).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(r.passes.length).toBeGreaterThan(0);
-      expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
+      expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length} ${JSON.stringify(v.nodes.slice(0, 4).map((n) => ({ at: n.target.join(' '), is: n.any[0]?.data })))}`)).toEqual([]);
     }
     await page.emulateMedia({ colorScheme: 'light' });
   });
