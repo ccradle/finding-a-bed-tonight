@@ -17,6 +17,7 @@ import { readSurgeRequest, readUntilAnswer, resolveUntil, REASON_KEYS, REASON_MA
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { isSurgeQuestion, namedWithOrdinal, plain, readRulesQuestion, sameShelter, type Rule, type RulesQuestion } from '../understand/rules';
+import { readGist } from '../understand/gist';
 import { readEverydayTask, type EverydayTask } from '../understand/tasks';
 import { isOldCount, oldCountAdvice } from '../../utils/countAge';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
@@ -836,6 +837,23 @@ function everydayTask(state: DialogueState, task: EverydayTask): Step | null {
   }
 }
 
+/** What the sentence is about by its ideas, carried out by the same code as the strict patterns. */
+function gistTask(state: DialogueState, raw: string): Step | null {
+  const mine = intentsForUser(state.ctx.roles, state.ctx.dvAccess);
+  const gist = readGist(raw, {
+    outreach: state.ctx.roles.includes('OUTREACH_WORKER'),
+    coordinator: mine.includes('update_counts') && state.ctx.myShelters.length > 0,
+    admin: state.ctx.roles.includes('COC_ADMIN'),
+  });
+  if (!gist) return null;
+  switch (gist.kind) {
+    case 'hold': return holdQuestion(state, gist.question);
+    case 'surgeNow': return surgeQuestion(state);
+    case 'myHolds': return mine.includes('my_holds') ? handleParsed(setPhase(state, { kind: 'idle' }), { intent: 'my_holds', lang: state.ctx.locale, slots: {}, bound: 1, textSlots: 0, mode: 'strict', template: '' }) : null;
+    default: return everydayTask(state, gist);
+  }
+}
+
 function handleMiss(state: DialogueState, raw: string): Step {
   const ctx = state.ctx;
   const streak = state.missStreak + 1;
@@ -1180,6 +1198,13 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       const everyday = readEverydayTask(raw);
       const did = everyday && everydayTask(s, everyday);
       if (did) return did;
+      // The same tasks in wordings no pattern knows. Only with nothing open, and only where no template but the
+      // bed search matched: a question or a card that is open is answered first.
+      if ((s.phase.kind === 'idle' || s.phase.kind === 'result') && (candidates.length === 0 || candidates[0].intent === 'search_beds')
+        && !(mayCount && (readCapacityReport(raw) || readCountReport(raw)))) {
+        const guess = gistTask(s, raw);
+        if (guess) return guess;
+      }
       // Rules of a listed shelter (shelter-facts-in-answers D7): after the danger, location and topic checks,
       // before the templates and the question matcher. Answered from the loaded results.
       const aboutRules = readRulesQuestion(raw);
