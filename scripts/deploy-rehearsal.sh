@@ -1100,8 +1100,13 @@ else
     fi
 
     sleep 1   # let every bucket drain to its base rate before the next scenario
-    # g. minted tokens do not escape api_addr (.4: 25 rapid requests, each a different fake 3-segment token; burst 20)
-    MINT=""; for n in $(seq 1 25); do MINT+="$(edge_get 203.0.113.4 /api/v1/shelters -H "Authorization: Bearer aaa.bbb.minted$n") "; done
+    # g. minted tokens do not escape api_addr (.4: 25 requests at once, each a different fake 3-segment token; burst 20)
+    #    One curl process with --parallel, as in scenario i. Sent one process at a time, 25 requests took 5 s on a
+    #    busy laptop (v0.70.0 run 1); at 1/s the bucket refilled 5 places and all 25 rightly passed.
+    MINT_ARGS=(); for n in $(seq 1 25); do
+        MINT_ARGS+=(--next -s -o /dev/null -w '%{http_code} ' -H 'X-Real-IP: 203.0.113.4' -H "Authorization: Bearer aaa.bbb.minted$n" "$NGX/api/v1/shelters")
+    done
+    MINT="$(curl --parallel --parallel-immediate --parallel-max 25 "${MINT_ARGS[@]:1}" 2>>"$LOG" || true)"
     [[ "$MINT" == *429* ]] && ok "  Minted bearer tokens hit the per-address ceiling (api_addr)" || fail "EDGE_API_ADDR" "25 minted-token requests from one address were never rejected: $MINT"
     docker logs "$FE_CONTAINER" 2>&1 | grep -q 'by zone "api_addr"' && ok "  error log attributes the rejection to zone api_addr" || warn "  no api_addr attribution line in the error log yet"
 

@@ -63,10 +63,11 @@ not-applicable:
   - Chat metric names (`ChatMetrics`, `ChatMetricsController`): seven more commands.
 - Frontend: search page and coordinator dashboard (`OutreachSearch`, `CoordinatorDashboard`, new `components/RuleTags`, new `utils/ruleTags` and `utils/clock`), and inside the lazy chat chunk the everyday tasks, the screening request and the staff arrival (`understand/tasks.ts` new, `dialogue/reducer.ts`, `dialogue/types.ts`, `actions/actions.ts`, `parser/intents.ts`, `ui/ResultCards.tsx`, `ui/ChatSheet.tsx`); `i18n/en.json` + `es.json`; three what's-new entries.
 - Docs: FOR-COORDINATORS, FOR-COC-ADMINS, FOR-DEVELOPERS, partial-participation-guide, CHANGELOG.
-- Tests only: `IntakeStatusIntegrationTest`, `StaffConfirmArrivalIntegrationTest`, additions to `DvReferralIntegrationTest`, `ReservationIntegrationTest`, `ChatMetricsTest`; browser specs `intake-status`, `chat-everyday`, `chat-referral` and changes to twenty others; the task set and the held-back set for chat (`tasks.csv`, `heldBackTasks.csv`); regenerated picture baselines.
+- Scripts: the rehearsal's minted-token drill sends its 25 requests at once (`scripts/deploy-rehearsal.sh`, Step 8.12).
+- Tests only: chat `repeatedWords` (every word the readers know, repeated, must be read quickly), `IntakeStatusIntegrationTest`, `StaffConfirmArrivalIntegrationTest`, additions to `DvReferralIntegrationTest`, `ReservationIntegrationTest`, `ChatMetricsTest`; browser specs `intake-status`, `chat-everyday`, `chat-referral` and changes to twenty others; the task set and the held-back set for chat (`tasks.csv`, `heldBackTasks.csv`); regenerated picture baselines.
 
 **Out of scope**
-- Database, env files, compose files, Prometheus rules, Alertmanager, Grafana, host nginx, Cloudflare, KEK, backup timer, DemoGuard. `git diff --name-status v0.69.0..HEAD -- backend/src/main/resources/db/migration/ deploy/ grafana/ prometheus.yml infra/ docker-compose.yml scripts/` lists nothing.
+- Database, env files, compose files, Prometheus rules, Alertmanager, Grafana, host nginx, Cloudflare, KEK, backup timer, DemoGuard. `git diff --name-status v0.69.0..HEAD -- backend/src/main/resources/db/migration/ deploy/ grafana/ prometheus.yml infra/ docker-compose.yml scripts/` lists only `scripts/deploy-rehearsal.sh` (a rehearsal drill; not used on the VM).
 - A CoC admin confirming another user's hold: still 403. Admins end a stuck hold through Bed Maintenance.
 - **Open, and not deploy steps:**
   - Chat understands the wordings it was built with. A held-back set of 148 everyday messages, written before any pattern and run once, scored 42% (English 38, Spanish 46; outreach 56, coordinator 12, admin 22) against 100% on the build set. Every task is reachable by button. Widening the wording is the next piece of work.
@@ -108,13 +109,13 @@ systemctl is-active fabt-db-backup.timer                                        
 ## 4. Pre-Deploy Gates
 
 - [ ] **Rehearsal within 72 h, twice, green, on the release commit.**
-- [ ] **Backend suite green on the release commit.**
-- [ ] **Frontend** — unit tests, lint, type check, build; chat chunk within the 70 KB budget.
-- [ ] **Browser suites through nginx, local.**
+- [x] **Backend suite green** — 1,779 tests, 0 failures (`logs/v070-full-be.log`); nothing under `backend/` changed after it.
+- [x] **Frontend** — 1,816 unit tests and the 12-test repeated-word sweep, lint, type check, build; chat chunk 70,538 of 71,680 bytes.
+- [x] **Browser suites through nginx, local** — the whole suite: 505 passed, 0 failed, 44 skipped (opt-in picture and platform specs). DV, referral, coordinator, chat and search specs again after the tenant checks: 163 passed, 4 skipped. Two chat patterns were corrected after both runs (CodeQL, exponential backtracking); CI ran on that commit.
 - [x] **Independent review (2026-12-23)** — a fresh reviewer read the whole diff for DV safety, tenant isolation and the screening request; eight findings, all fixed, each with a test. A second pass swept every endpoint that takes an id for a missing tenant check; four findings, all fixed with tests.
 - [x] **DV attack suites** — unit (`dvAttack`, `dvRulesAttack`, `referralInChat`: who may start a screening request, hand-made button events, and that no answer is left in any message, state or effect after every way a request can end) and browser (`chat-referral`).
 - [x] **Chat task score** — 100% on the build set in both languages; 42% on the held-back set (see §2).
-- [ ] **Legal-language scan** — 0 flagged in tracked files.
+- [x] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Native Spanish and DV advocacy reviews, or the operator's decision to ship before them.**
 - [ ] **Release PR merged; CI green on main** — pom `0.70.0`, CHANGELOG `[v0.70.0]`, this runbook.
 - [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.69.0) — the backend recreate is one forced tenant re-login.
