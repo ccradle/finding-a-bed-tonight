@@ -7,6 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.71.0] — 2026-12-23 — Chat understands everyday wording
+
+### Changed
+- **Chat reads a request by its ideas when no pattern knows the wording.** A hold and somebody being here is an arrival; counts and "same as before" is "counts are still right"; a shelter on the list and a word about one of its rules is a rules question ("do they card people at the first one", "Oak Commons max stay"). English and Spanish. The danger, location and topic checks still come first, the strict patterns still win, and anything that changes data still goes through a card and Confirm.
+- On two sets of 148 messages written blind and scored once, chat handled 66% and 68%; v0.70.0 handled 35% and 28% of the same messages.
+- The chat chunk budget is 80 KB gzipped (was 70 KB); the chunk is 78,054 bytes and still loads only when chat is opened.
+- "Sober living" is read as a kind of shelter in a search.
+
+### Fixed
+- A polite word after a position ("numero del segundo porfa") is no longer taken for a shelter's name.
+- A CoC admin asking about holds that never cleared is no longer sent to the outreach past-holds page.
+
+No server change beyond the version number. No migration and no new setting.
+
 ## [v0.70.0] — 2026-12-23 — Chat everyday tasks, "accepting new guests" takes effect, door requirements on cards, tenant checks
 
 ### Added
