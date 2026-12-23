@@ -12,6 +12,7 @@ import org.fabt.availability.api.CountReport;
 import org.fabt.availability.repository.BedAvailabilityRepository;
 import org.fabt.observability.DataFreshness;
 import org.fabt.observability.ObservabilityMetrics;
+import org.fabt.shared.cache.AvailabilityCacheKeys;
 import org.fabt.shared.cache.CacheNames;
 import org.fabt.shared.cache.TenantScopedCacheService;
 import org.fabt.shared.event.DomainEvent;
@@ -165,7 +166,7 @@ public class AvailabilityService {
         // Per D-4.b-2: caller-side tenant prefix stripped; wrapper re-prefixes.
         // SHELTER_AVAILABILITY is the singleton-per-tenant snapshot key written
         // by BedSearchService.doSearch — match its new "latest" logical key.
-        cacheService.evict(CacheNames.SHELTER_AVAILABILITY, "latest");
+        AvailabilityCacheKeys.evictAll(cacheService);
         // Evict-only today — see D-4.b-3 orphan-cache posture (design-c-cache-isolation.md).
         // SHELTER_PROFILE has no production put-site; keep the evict as defensive
         // posture for future put paths + to document the intended invalidation

@@ -12,6 +12,7 @@ import org.fabt.availability.repository.BedAvailabilityRepository;
 import org.fabt.shared.audit.AuditEventEntity;
 import org.fabt.shared.audit.AuditEventType;
 import org.fabt.shared.audit.repository.AuditEventRepository;
+import org.fabt.shared.cache.AvailabilityCacheKeys;
 import org.fabt.shared.cache.CacheNames;
 import org.fabt.shared.cache.TenantScopedCacheService;
 import org.fabt.shared.config.JsonString;
@@ -127,7 +128,7 @@ public class DemoCountRefreshService {
             }
         }
         if (rows > 0) {
-            cacheService.evict(CacheNames.SHELTER_AVAILABILITY, "latest");
+            AvailabilityCacheKeys.evictAll(cacheService);
             cacheService.evict(CacheNames.SHELTER_LIST, "latest");
         }
         writeAuditRow(tenantId, active.size(), rows);
