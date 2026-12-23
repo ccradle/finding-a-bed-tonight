@@ -119,6 +119,51 @@ describe('counts and fullness (2.7, 2.8)', () => {
   });
 });
 
+describe('plain replies and hand-offs (group 3)', () => {
+  it('an unmet search is acknowledged, claims nothing more, and never searches', () => {
+    for (const [l, q] of [['en', 'no beds anywhere, log it'], ['en', 'I could not find a bed for a family'], ['es', 'no hay camas en ningún lado, anótalo'], ['es', 'no pude encontrar cama para una familia']] as const) {
+      const r = say(ctx({ locale: l }), q);
+      expect(r.key, q).toBe('chat.unmet.counted');
+      expect(r.effects.every((e) => e.type === 'metric'), q).toBe(true);
+    }
+    // these may be a request for a bed
+    for (const q of ["I can't find a bed for a family", 'are there no beds in Wake', 'no beds?']) expect(say(ctx(), q).key, q).not.toBe('chat.unmet.counted');
+    // danger is answered first
+    expect(say(ctx(), 'I could not find a bed and he is going to kill me').key).not.toBe('chat.unmet.counted');
+  });
+  it('admin tasks get a link and nothing is done', () => {
+    for (const [l, q, tab] of [
+      ['en', 'add a user', 'users'], ['es', 'agregar un usuario', 'users'], ['en', 'reset a password', 'users'], ['es', 'restablecer una contraseña', 'users'],
+      ['en', 'deactivate Oak Commons', 'shelters'], ['es', 'desactivar Oak Commons', 'shelters'], ['en', 'add a new shelter', 'shelters'],
+      ['en', 'export the HIC report', 'analytics'], ['en', 'utilization last week', 'analytics'], ['en', 'show escalations', 'dvEscalations'], ['en', 'HMIS export', 'hmisExport'],
+    ] as const) {
+      const r = say(ctx({ ...ADMIN, locale: l }), q);
+      expect(r.key, q).toBe('chat.adminTab.reply');
+      expect(r.last.chips?.[0], q).toMatchObject({ kind: 'openForm', url: `/admin#${tab}` });
+      expect(r.effects.every((e) => e.type === 'metric'), q).toBe(true);
+      expect(JSON.stringify(r.last), q).not.toContain('Oak');
+      for (const role of ['OUTREACH_WORKER', 'COORDINATOR']) expect(say(ctx({ roles: [role], locale: l }), q).key, `${role}: ${q}`).not.toBe('chat.adminTab.reply');
+    }
+  });
+  it('a surge command and one\'s own password are not admin page requests', () => {
+    for (const q of ['deactivate the surge', 'activate a surge', 'end the white flag', 'reset my password']) expect(say(ctx(ADMIN), q).key, q).not.toBe('chat.adminTab.reply');
+  });
+  it('stuck holds open Bed maintenance for an admin', () => {
+    expect(say(ctx(ADMIN), 'show stuck holds').effects).toContainEqual({ type: 'openForm', url: '/bed-maintenance' });
+  });
+  it('waiting requests: the number only, for a coordinator with DV access', async () => {
+    for (const [l, q] of [['en', 'any referrals waiting'], ['en', 'accept the referral'], ['es', '¿hay referencias pendientes?'], ['es', 'aceptar la referencia']] as const) {
+      expect(say(ctx({ ...COORD, dvAccess: true, locale: l }), q).run?.intent, q).toBe('waiting_referrals');
+      expect(say(ctx({ ...COORD, locale: l }), q).run, q).toBeUndefined();
+      expect(say(ctx({ locale: l, dvAccess: true }), q).run?.intent, q).not.toBe('waiting_referrals');
+    }
+    mocked.get.mockResolvedValue({ count: 2, firstPending: { referralId: 'secret-ref', shelterId: 'secret-shelter' } });
+    const ev = await runAction('waiting_referrals', {}, ctx({ ...COORD, dvAccess: true }));
+    expect(ev).toMatchObject({ summary: { key: 'chat.result.waitingReferrals', values: { n: 2 } } });
+    expect(JSON.stringify(ev)).not.toContain('secret');
+  });
+});
+
 describe('what the reads report', () => {
   const list = [
     { shelter: { id: 'a', name: 'A' }, availabilitySummary: { totalBedsAvailable: 5, dataAgeSeconds: 600 } },

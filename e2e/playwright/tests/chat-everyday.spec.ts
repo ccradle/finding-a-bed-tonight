@@ -95,6 +95,26 @@ test.describe('chat: everyday questions', () => {
     await expectNoAxeViolations(page, 'current counts');
   });
 
+  test('waiting screening requests: the number and the way to the dashboard', async ({ dvCoordinatorPage: page }) => {
+    await page.route('**/api/v1/dv-referrals/pending/count', (route) => route.fulfill({ json: { count: 2, firstPending: null } }));
+    await page.goto('/coordinator');
+    await openChat(page);
+    await say(page, 'any referrals waiting');
+    await expect(lastBot(page)).toContainText('2 screening requests are waiting at the shelters assigned to you. Answer them on the dashboard.');
+    await expectNoAxeViolations(page, 'waiting requests');
+    await lastBot(page).getByTestId('chat-open-dashboard').click();
+    await expect(page).toHaveURL(/\/coordinator/);
+  });
+
+  test('an admin task gets a link to its page', async ({ coordinatorPage: page }) => {
+    await page.goto('/coordinator');
+    await openChat(page);
+    await say(page, 'add a user');
+    await expect(lastBot(page)).toContainText('I cannot do that in chat. Use this page:');
+    await page.getByTestId('chat-composer-chips').getByRole('button', { name: 'Open Users' }).click();
+    await expect(page).toHaveURL(/\/admin#users$/);
+  });
+
   test('an admin sees who has not reported and how full it is, at phone width', async ({ coordinatorPage: page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await withShelters(page, [shelter(1, 'Oak Commons', 4, 600), shelter(2, 'Pine Ridge Mission', 0, 20 * H), shelter(3, 'Maple House', null, null)]);

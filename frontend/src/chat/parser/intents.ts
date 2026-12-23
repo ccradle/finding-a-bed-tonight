@@ -4,7 +4,7 @@
  */
 export type IntentName =
   | 'search_beds' | 'place_hold' | 'release_hold' | 'my_holds' | 'my_referrals'
-  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'my_counts' | 'not_updated' | 'how_full' | 'help' | 'cancel' | 'open_form';
+  | 'update_counts' | 'unmet_demand' | 'bed_maintenance' | 'surge_start' | 'surge_end' | 'my_counts' | 'not_updated' | 'how_full' | 'waiting_referrals' | 'help' | 'cancel' | 'open_form';
 
 export type Lang = 'en' | 'es';
 
@@ -43,6 +43,7 @@ export const INTENTS: Record<IntentName, IntentDef> = {
   my_counts:     { name: 'my_counts',     required: ['shelter'],               optional: [],         confirm: false, roles: ['COORDINATOR', 'COC_ADMIN'], menu: false },
   not_updated:   { name: 'not_updated',   required: [],                        optional: [],         confirm: false, roles: ['COC_ADMIN'], menu: false },
   how_full:      { name: 'how_full',      required: [],                        optional: [],         confirm: false, roles: ['COC_ADMIN'], menu: false },
+  waiting_referrals: { name: 'waiting_referrals', required: [],                 optional: [],         confirm: false, roles: ['COORDINATOR', 'COC_ADMIN'], menu: false },
   help:          { name: 'help',          required: [],                        optional: [],         confirm: false, roles: ALL },
   cancel:        { name: 'cancel',        required: [],                        optional: [],         confirm: false, roles: ALL },
   open_form:     { name: 'open_form',     required: [],                        optional: [],         confirm: false, roles: ALL },
@@ -54,7 +55,7 @@ export function intentsForUser(roles: readonly string[], dvAccess: boolean): Int
   return (Object.values(INTENTS) as IntentDef[])
     .filter((d) => d.name !== 'cancel' && d.name !== 'open_form')
     .filter((d) => d.roles.some((r) => mine.has(r)))
-    .filter((d) => d.name !== 'my_referrals' || dvAccess) // Q1 default: hidden without dvAccess
+    .filter((d) => (d.name !== 'my_referrals' && d.name !== 'waiting_referrals') || dvAccess) // Q1 default: hidden without dvAccess
     .map((d) => d.name);
 }
 

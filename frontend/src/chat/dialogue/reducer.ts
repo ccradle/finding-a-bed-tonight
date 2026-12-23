@@ -112,6 +112,7 @@ function openFormUrl(intent: IntentName, slots: Slots): string {
   const qs = q.toString() ? `?${q.toString()}` : '';
   switch (intent) {
     case 'not_updated': case 'how_full': return '/admin#shelters';
+    case 'waiting_referrals': return '/coordinator';
     case 'my_counts': case 'update_counts': return `/coordinator${slots.shelterId ? `?shelter=${slots.shelterId}` : ''}`;
     case 'my_holds': case 'release_hold': return '/outreach/my-holds';
     case 'unmet_demand': return '/admin#analytics';
@@ -729,6 +730,17 @@ function everydayTask(state: DialogueState, task: EverydayTask): Step | null {
     }
     case 'counts': return mine.includes('my_counts') ? run('my_counts', task.shelter ? { shelter: task.shelter } : {}) : null;
     case 'howFull': return mine.includes('how_full') ? run('how_full') : mine.includes('my_counts') ? run('my_counts') : null;
+    // said about a search that is over: what is counted, and nothing claimed beyond that (3.2)
+    case 'unmet': return fixedReply(state, t('chat.unmet.counted'), 'info', intentChips(state.ctx));
+    // the number only: who, where and the answer itself stay on the dashboard (3.4)
+    case 'waitingReferrals': return mine.includes('waiting_referrals') ? run('waiting_referrals') : null;
+    case 'stuckHolds': return mine.includes('bed_maintenance') ? run('bed_maintenance') : null;
+    case 'adminTab': {
+      if (!state.ctx.roles.includes('COC_ADMIN')) return null;
+      const url = `/admin#${task.tab}`;
+      const s = idleReply({ ...state, missStreak: 0 }, t('chat.adminTab.reply'), { chips: [{ kind: 'openForm', url, text: t(`chat.adminTab.${task.tab}`) }, ...intentChips(state.ctx)], openInForm: url, reply: 'open' });
+      return { state: s, effects: [{ type: 'metric', intent: 'open_form', outcome: 'matched' }] };
+    }
     case 'notUpdated': return mine.includes('not_updated') ? run('not_updated') : null;
     default: { const never: never = task; return never; }
   }

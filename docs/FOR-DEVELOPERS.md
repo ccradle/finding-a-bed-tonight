@@ -316,6 +316,7 @@ A bilingual, LLM-free structured chat over the existing REST endpoints, living e
 | `my_counts` | coordinator, CoC admin | shelter (implicit when one) | no | `GET /api/v1/shelters/{id}` |
 | `not_updated` | CoC admin | — | no | `GET /api/v1/shelters` |
 | `how_full` | CoC admin | — | no | `GET /api/v1/shelters` |
+| `waiting_referrals` | coordinator, CoC admin (with DV access) | — | no | `GET /api/v1/dv-referrals/pending/count` (the number only) |
 | `help`, `cancel`, `open_form` | all | — | no | none |
 
 **Rules for the reducer (v0.64.3).** Card buttons carry what they act on (`hold` and `release` chips); only typed ordinals refer to the newest list. Slot defaults belong in `advance()`, which typed text, chips and Retry all pass through. `dialogue/context.ts` remembers the DV flag of every shelter loaded for the user: a hold is sent only when the flag is known and `false`, and the record is cleared when the user, role or DV access changes. `usability.test.ts` taps every chip for every role and fails if one leads to an error.

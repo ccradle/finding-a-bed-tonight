@@ -15,13 +15,13 @@ export function intentOf(grammar: Grammar, sentence: string, lang: 'en' | 'es'):
     roles: ['OUTREACH_WORKER'], dvAccess: false, locale: lang, online: true, lastResults: [], myHolds: [], myShelters: [], snapshots: {},
     counties: [], populations: ['SINGLE_ADULT', 'FAMILY_WITH_CHILDREN', 'WOMEN_ONLY', 'VETERAN'],
   } as unknown as Context;
-  const admin = { ...ctx, roles: ['COC_ADMIN'], myShelters: [{ id: 'm1', name: 'Oak Commons' }] } as unknown as Context;
+  const admin = { ...ctx, roles: ['COC_ADMIN'], dvAccess: true, myShelters: [{ id: 'm1', name: 'Oak Commons' }] } as unknown as Context;
   const asAdmin = reduce(reduce(initialState(admin), { type: 'open' }, { grammar }).state, { type: 'utterance', text: sentence }, { grammar });
   // a surge request counts only when it reached the lookup that every surge start and end begins with
   const surge = asAdmin.effects.find((e) => e.type === 'metric' && (e.intent === 'surge_start' || e.intent === 'surge_end'));
   if (surge && surge.type === 'metric' && asAdmin.effects.some((e) => e.type === 'loadSurge')) return surge.intent;
   // one-read questions (chat-task-coverage 2.7, 2.8): counted only when the read itself was started
-  const read = asAdmin.effects.find((e) => e.type === 'execute' && (e.intent === 'my_counts' || e.intent === 'not_updated' || e.intent === 'how_full'));
+  const read = asAdmin.effects.find((e) => e.type === 'execute' && (e.intent === 'my_counts' || e.intent === 'not_updated' || e.intent === 'how_full' || e.intent === 'waiting_referrals'));
   if (read && read.type === 'execute') return read.intent;
   const opened = reduce(initialState(ctx), { type: 'open' }, { grammar }).state;
   const r = reduce(opened, { type: 'utterance', text: sentence }, { grammar });

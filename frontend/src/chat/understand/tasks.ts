@@ -6,7 +6,11 @@
  */
 import { plain } from './rules';
 
+/** Admin pages chat links to and never acts on (3.3). The value is the tab named in the page address. */
+export type AdminTab = 'users' | 'shelters' | 'dvEscalations' | 'analytics' | 'hmisExport';
+
 export type EverydayTask =
+  | { kind: 'unmet' } | { kind: 'waitingReferrals' } | { kind: 'stuckHolds' } | { kind: 'adminTab'; tab: AdminTab }
   | { kind: 'referralStatus' } | { kind: 'pastHolds' } | { kind: 'notUpdated' }
   /** `shelter`: what was typed after "at"; compared with the user's own shelters only */
   | { kind: 'counts'; shelter?: string }
@@ -57,12 +61,53 @@ const NOT_UPDATED = [
   new RegExp(`^(?:que|cuales|muestra(?:me)?|ver)\\b(?: (?:refugios?|albergues?|los|tienen|con))* conteos (?:viejos|antiguos|atrasados|desactualizados)${NOW}$`),
 ];
 
+// "I could not find a bed": said about a search that is over. "I can't find a bed" may be a request, so it is not here.
+const UNMET = [
+  /^(?:sorry )?(?:there (?:are|is|were|was) )?(?:no|not any) (?:open |free )?beds? (?:anywhere|at all)\b/,
+  /^(?:i|we) (?:could not|couldnt|did not|didnt) (?:find|get|place) (?:him |her |them |us )?(?:a |any |an )?(?:open )?(?:beds?|shelter|anything)\b/,
+  /^(?:log|record|report) (?:that )?(?:there (?:are|were) )?no beds?\b/,
+  /^no (?:hay|habia|hubo) camas? (?:libres? |disponibles? )?en (?:ningun(?:a)? (?:lado|lugar|parte|sitio|refugio)|ninguna)\b/,
+  /^no (?:pude|pudimos|logre|logramos) (?:encontrar|conseguir|hallar) (?:una |ninguna )?(?:camas?|refugio|lugar)\b|^no (?:encontre|encontramos|consegui|conseguimos) (?:una |ninguna )?camas?\b/,
+];
+
+const WAITING_REFERRALS = [
+  new RegExp(`^(?:(?:are there |do (?:we|i) have |is there |show(?: me)? |any |the |new |how many |a )+)(?:waiting |pending |new |open )*${REFERRAL}(?: (?:are |is )?(?:waiting|pending|to (?:review|screen|answer)|in|there|for (?:us|me|my shelter|review)))*${NOW}$`),
+  new RegExp(`^(?:accept|review|reject|decline|answer|screen|open|see) (?:the |a |this |that |any |pending |waiting |new )*${REFERRAL}${NOW}$`),
+  new RegExp(`^(?:pending|waiting) ${REFERRAL}$`),
+  new RegExp(`^(?:hay|tenemos|tengo|ver|muestra(?:me)?|cuantas|cuantos) (?:hay |tenemos |las |los |alguna |algunas |nuevas |alguna )*${REFERRAL}(?: (?:pendientes?|nuevas?|esperando|en espera|por revisar|hay|tenemos))*${NOW}$`),
+  new RegExp(`^(?:aceptar|acepta|revisar|rechazar|responder|contestar) (?:la |las |una |esta |esa )*${REFERRAL}(?: pendientes?)?${NOW}$|^${REFERRAL} pendientes?$`),
+];
+
+const STUCK_HOLDS = [/\b(?:stuck|overdue|orphaned|hung|frozen) (?:holds?|reservations?|beds?)\b/, /\b(?:reservas?|camas?) (?:atascadas?|atoradas?|trabadas?|pegadas?|bloqueadas?)\b/];
+
+const A = '(?:a |an |the |another |new |this |that |some |my |our |someones |un |una |el |la |los |las |otro |otra |nuevo |nueva )*';
+const ADD_EDIT = '(?:add|create|invite|make|set up|edit|update|change|remove|delete|deactivate|disable|reactivate|unlock|agregar|agrega|anadir|crear|crea|invitar|editar|cambiar|eliminar|borrar|quitar|desactivar|reactivar|desbloquear)';
+/** One's own password is changed from the menu, not on the Users page. */
+const OWN_PASSWORD = /\b(?:my|mi) (?:password|contrasena|clave)\b/;
+const SURGE = /\b(?:surge|white flag|code (?:blue|purple)|cold weather|emergency|emergencia|bandera blanca|codigo|frio|clima)\b/;
+const ADMIN_TABS: ReadonlyArray<readonly [AdminTab, readonly RegExp[]]> = [
+  ['users', [
+    new RegExp(`^(?:how do i |can i |i need to |como puedo |necesito |quiero )?${ADD_EDIT} ${A}(?:users?|accounts?|logins?|coordinators?|outreach workers?|usuari[oa]s?|cuentas?|coordinador(?:a|es)?)\\b`),
+    /\b(?:reset|change|restablecer|restablece|reiniciar|cambiar) (?:a |the |an? |his |her |their |someones |users? |una |la |el |su )*(?:users? |coordinators? )?(?:password|contrasena|clave)\b/,
+  ]],
+  ['hmisExport', [/\bhmis\b.*\b(?:export|report|file|push)\b|\b(?:export|send|push|exportar|enviar)\b.*\bhmis\b/]],
+  ['analytics', [/\b(?:hic|pit)\b.*\b(?:report|export|count|file|informe|reporte)\b|\b(?:report|export|download|informe|reporte|exportar|descargar)\b.*\b(?:hic|pit)\b/, /\b(?:utili[sz]ation|occupancy (?:rate|trend|report)s?|analytics|utilizacion|ocupacion (?:promedio|mensual|semanal)|analitica|estadisticas)\b/]],
+  ['dvEscalations', [/^(?:show |see |open |view |any |the |are there |ver |mostrar |muestra |muestrame |hay |las |abrir )*(?:dv |pending |open )*(?:escalations?|escalated (?:referrals?|requests?)|escalaciones|escalamientos|(?:referencias?|solicitudes) escaladas?)(?: pendientes)?$/]],
+  ['shelters', [
+    new RegExp(`^(?:how do i |can i |i need to |como puedo |necesito |quiero )?${ADD_EDIT} ${A}(?:shelters?|refugios?|albergues?)\\b`),
+    /^(?:please |por favor )?(?:deactivate|reactivate|desactivar|desactiva|reactivar|reactiva) \S/,
+  ]],
+];
+
 const hits = (list: readonly RegExp[], text: string) => list.some((rx) => rx.test(text));
 
 export function readEverydayTask(raw: string): EverydayTask | null {
   const text = plain(raw);
   if (!text) return null;
   if (hits(REFERRAL_STATUS, text)) return { kind: 'referralStatus' };
+  if (hits(UNMET, text)) return { kind: 'unmet' };
+  if (hits(WAITING_REFERRALS, text)) return { kind: 'waitingReferrals' };
+  if (hits(STUCK_HOLDS, text)) return { kind: 'stuckHolds' };
   if (hits(PAST_HOLDS, text)) return { kind: 'pastHolds' };
   if (hits(NOT_UPDATED, text)) return { kind: 'notUpdated' };
   if (hits(HOW_FULL, text)) return { kind: 'howFull' };
@@ -70,5 +115,7 @@ export function readEverydayTask(raw: string): EverydayTask | null {
     const m = rx.exec(text);
     if (m) { const shelter = m.slice(1).find(Boolean); return { kind: 'counts', ...(shelter ? { shelter } : {}) }; }
   }
+  // starting or ending a surge is a command of its own
+  if (!OWN_PASSWORD.test(text) && !SURGE.test(text)) for (const [tab, list] of ADMIN_TABS) if (hits(list, text)) return { kind: 'adminTab', tab };
   return null;
 }

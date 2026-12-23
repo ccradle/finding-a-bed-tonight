@@ -237,6 +237,10 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
     );
   }
 
+  if (key === 'chat.result.waitingReferrals') {
+    return <div style={{ marginTop: 8 }}><button type="button" style={secondaryBtn} data-testid="chat-open-dashboard" onClick={() => onNavigate('/coordinator')}>{intl.formatMessage({ id: 'chat.card.openDashboard' })}</button></div>;
+  }
+
   if ((key === 'chat.result.notUpdated' || key === 'chat.result.howFull') && Array.isArray(r)) {
     const rows = r as OldCountRow[];
     return (

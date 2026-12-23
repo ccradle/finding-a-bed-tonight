@@ -242,6 +242,11 @@ export async function runAction(intent: IntentName, slots: Slots, ctx: Context):
         const rows = (detail.availability ?? []).map((a): CountRow => ({ populationType: a.populationType, open: a.bedsAvailable, occupied: a.bedsOccupied, total: a.bedsTotal, held: a.bedsOnHold, ageSeconds: a.dataAgeSeconds ?? null }));
         return { type: 'executed', intent, summary: { key: rows.length ? 'chat.result.myCounts' : 'chat.result.myCountsNone', values: { shelter: detail.shelter.name } }, results: rows };
       }
+      case 'waiting_referrals': {
+        // the same number the dashboard banner shows; the routing hint beside it is not kept
+        const { count } = await api.get<{ count: number }>('/api/v1/dv-referrals/pending/count');
+        return { type: 'executed', intent, summary: { key: 'chat.result.waitingReferrals', values: { n: count } }, results: [] };
+      }
       // Both read the shelter list this admin already sees on the Shelters tab, and nothing else (D9).
       case 'not_updated': {
         const active = await activeShelters();
