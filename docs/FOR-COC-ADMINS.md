@@ -73,6 +73,22 @@ In the public demo, releasing holds is turned off so one visitor cannot remove a
 
 ---
 
+## Old or Unknown Counts
+
+Each count carries the time a person last reported it. A count that is 8 hours old or more, or whose report time is not recorded, is treated as old.
+
+**What outreach workers see.** Beside an old count, on the search page and in chat: "This count is 20 hours old. Check with the shelter before sending anyone." When every result is old the sentence is shown once above the list. It also appears before a hold is confirmed. Holds are not blocked.
+
+**Finding the shelters that need a nudge.** On the **Shelters** tab, **Old or unknown counts (N)** lists your active shelters with an old count: those with no report time first, then the oldest. N is the number of such shelters among the ones you can see.
+
+**What coordinators can do.** Save a count, or press **Counts are still right** on their shelter card when nothing changed. Either one resets the age. A hold being placed, released or expiring does not.
+
+**Rules are worded as stored.** Search results, shelter details and chat say "ID required" when the box is ticked and "No ID requirement listed" when it is not. An unticked box is not shown as "no". Curfew and longest stay now appear on search results. Ask coordinators to check both, and to tick every rule that applies.
+
+**DV shelters.** Curfew, longest stay, intake hours and required papers are not included in search results for a DV shelter, for any user. Chat gives no rule for a DV shelter and points to the screening request. A shelter name that is not in the user's latest results gets one fixed reply, whether or not a shelter of that name exists.
+
+---
+
 ## Chat Commands and Chat Coverage
 
 Every signed-in user has a chat panel (the speech-bubble button in the header) that performs the common actions through plain English or Spanish sentences or, more often, through buttons. There is no AI service behind it: it recognises a fixed catalogue of commands, nothing typed leaves the device, and the only thing it ever sends to the server is the action the user confirms. Coordinators record arrivals and set counts; outreach workers find and hold beds; you can ask "what was the unmet demand last week" and get the number of searches that found no open bed, with a link into Analytics. That figure counts searches, not people. You can also place, see and release your own holds. For holds placed by other people, the **Bed Maintenance** button (or "show all holds") opens the page above; chat does not release them itself.

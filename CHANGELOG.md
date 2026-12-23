@@ -10,11 +10,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Coordinator dashboard: "Counts are still right" confirms unchanged counts in one tap. It reads the counts again first and sends nothing if they changed; it is disabled while there are unsaved edits and is never queued offline.
 - Bed search results carry `curfewTime`, `maxStayDays`, `intakeHours` and `documentationRequired` inside `constraints` when stored. They are never sent for a DV shelter.
+- **Old-count advice.** A count that is 8 hours old or more, or of unknown age, carries a sentence in words on search results and chat cards ("This count is 20 hours old. Check with the shelter before sending anyone."), once above the list when every count is old, and before a hold is confirmed on the search page and in chat. Holds are not blocked.
+- Search and chat cards show curfew and longest stay when stored. Not for a DV shelter.
+- **Rules questions in chat.** "Do they accept pets?", "what's the curfew at the second one?", "¿piden identificación?": pets, wheelchair access, ID, sobriety, referral, curfew, longest stay, intake hours and papers for a shelter in the newest results, by position, by listed name, or for the only result. Answered from the loaded results with no request. A DV-flagged result gets one sentence for every rule; a name outside the results gets one fixed reply.
+- **"Is tonight a White Flag night?" in chat**: whether a surge is on now, since when, and its planned end and reason. A failed read is "could not check", not "no".
+- Admin Shelters tab: "Old or unknown counts (N)" filter, unknown first and then oldest.
 
 ### Fixed
 - Coordinator dashboard: saving a count no longer switches "accepting new guests" back on; the stored value is sent back unchanged.
 
 ### Changed
+- Ages over 48 hours are shown in days. The age tooltips now state the 2 and 8 hour limits the labels use (they said "last hour" and "1–8 hours").
+- Rules on shelter details are worded as stored: "ID required" or "No ID requirement listed", and the same for pets, wheelchair access, sobriety and referral. The badges were hardcoded English and are now translated.
+- Held beds on search results are shown to coordinators and administrators only, and never for a DV shelter. They were shown to every user.
 - Bed search results: `constraints` is absent when a shelter has no stored rules. It used to be sent with every rule set to false, which read as "no ID needed".
 - `PUT /api/v1/tenants/{id}/config` no longer changes configuration keys that have their own endpoint (`dv_address_visibility`, `dv_policy_enabled`, `contact.email`, `hold_duration_minutes`, `observability.temperature_threshold_f`). They keep their stored value whether or not the request includes them; a request that sends a different value gets 400 with `tenant.config.keyHasDedicatedEndpoint` and writes nothing. Other keys are replaced as before.
 - The same endpoint now writes a `TENANT_CONFIG_UPDATED` audit row for every call, with the names of the keys added, removed and changed and no values.
