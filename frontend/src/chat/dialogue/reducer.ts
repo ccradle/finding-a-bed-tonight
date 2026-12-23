@@ -17,6 +17,7 @@ import { readSurgeRequest, readUntilAnswer, resolveUntil, REASON_KEYS, REASON_MA
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { isSurgeQuestion, namedWithOrdinal, plain, readRulesQuestion, sameShelter, type Rule, type RulesQuestion } from '../understand/rules';
+import { readGist, readListedRule, withoutNames } from '../understand/gist';
 import { readEverydayTask, type EverydayTask } from '../understand/tasks';
 import { isOldCount, oldCountAdvice } from '../../utils/countAge';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
@@ -836,6 +837,31 @@ function everydayTask(state: DialogueState, task: EverydayTask): Step | null {
   }
 }
 
+/** What the sentence is about by its ideas, carried out by the same code as the strict patterns. */
+function gistTask(state: DialogueState, raw: string): Step | null {
+  const mine = intentsForUser(state.ctx.roles, state.ctx.dvAccess);
+  const listed = state.ctx.lastResults.map((o) => o.name);
+  const gist = readGist(withoutNames(raw, listed), {
+    outreach: state.ctx.roles.includes('OUTREACH_WORKER'),
+    coordinator: mine.includes('update_counts') && state.ctx.myShelters.length > 0,
+    admin: state.ctx.roles.includes('COC_ADMIN'),
+  });
+  if (!gist) return null;
+  // "he made it to Harbor House" while the hold is at Oak Commons is not that hold's arrival
+  if (gist.kind === 'confirmHold' || gist.kind === 'holdArrived') {
+    const said = ` ${plain(raw)} `;
+    const named = state.ctx.lastResults.filter((o) => said.includes(` ${plain(o.name)} `));
+    const mineAt = [...state.ctx.myHolds.map((h) => h.shelterId), ...state.ctx.myShelters.map((m) => m.id)];
+    if (named.length > 0 && !named.some((o) => mineAt.includes(o.id))) return null;
+  }
+  switch (gist.kind) {
+    case 'hold': return holdQuestion(state, gist.question);
+    case 'surgeNow': return surgeQuestion(state);
+    case 'myHolds': return mine.includes('my_holds') ? handleParsed(setPhase(state, { kind: 'idle' }), { intent: 'my_holds', lang: state.ctx.locale, slots: {}, bound: 1, textSlots: 0, mode: 'strict', template: '' }) : null;
+    default: return everydayTask(state, gist);
+  }
+}
+
 function handleMiss(state: DialogueState, raw: string): Step {
   const ctx = state.ctx;
   const streak = state.missStreak + 1;
@@ -1159,7 +1185,10 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       // a count or capacity change that happens to use a topic word ("added 8 bunks so bump our total up 8") is
       // a change, for those who may make one
       const mayCount = intentsForUser(ctx.roles, ctx.dvAccess).includes('update_counts');
-      const topic = mayCount && (readCapacityReport(raw) || readCountReport(raw)) ? null : findTopic(raw);
+      const found = mayCount && (readCapacityReport(raw) || readCountReport(raw)) ? null : findTopic(raw);
+      // "does Oak Commons want a birth certificate" asks about its papers, not where to get one
+      const idle = s.phase.kind === 'idle' || s.phase.kind === 'result';
+      const topic = idle && found?.kind === 'plain' && found.topic === 'otherService' && readListedRule(raw, ctx.lastResults.map((o) => o.name))?.rule === 'papers' ? null : found;
       if (topic) {
         if (topic.kind === 'plain' && !topic.only) {
           // a bed question beside the topic ("can't climb to a top bunk, what's open"): the part that is not
@@ -1178,12 +1207,24 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       if (aboutHolds) return holdQuestion(s, aboutHolds);
       // Everyday questions that one read answers (chat-task-coverage 2.6 to 2.8)
       const everyday = readEverydayTask(raw);
-      const did = everyday && everydayTask(s, everyday);
+      // for an admin who does no outreach the same words are about holds that never cleared
+      const did = everyday && !(everyday.kind === 'pastHolds' && ctx.roles.includes('COC_ADMIN') && !ctx.roles.includes('OUTREACH_WORKER')) && everydayTask(s, everyday);
       if (did) return did;
+      // The same tasks in wordings no pattern knows. Only with nothing open, and only where no template but the
+      // bed search matched: a question or a card that is open is answered first.
+      const loose = (s.phase.kind === 'idle' || s.phase.kind === 'result') && (candidates.length === 0 || candidates[0].intent === 'search_beds')
+        && !(mayCount && (readCapacityReport(raw) || readCountReport(raw)));
+      if (loose) {
+        const guess = gistTask(s, raw);
+        if (guess) return guess;
+      }
       // Rules of a listed shelter (shelter-facts-in-answers D7): after the danger, location and topic checks,
       // before the templates and the question matcher. Answered from the loaded results.
       const aboutRules = readRulesQuestion(raw);
       if (aboutRules) return rulesQuestion(s, aboutRules, raw);
+      // the same in looser words, only for a shelter on the list; the answer refuses DV shelters as always
+      const aboutListed = loose ? readListedRule(raw, ctx.lastResults.map((o) => o.name)) : null;
+      if (aboutListed) return rulesQuestion(s, aboutListed, raw);
       if (askedRule) {
         // the answer to "Which shelter?": a position or a name on the list. Anything else is read as usual.
         const pos = readPosition(raw);

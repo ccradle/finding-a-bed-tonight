@@ -77,7 +77,7 @@ const GENERIC = new Set(('what when how which who why que cual cuales cuando cua
   'pet pets dog dogs cat cats animal animals night nights day days tonight today now morning evening time times door doors ' +
   'el la los las un una unos unas este esta ese esa estos estas esos esas aqui alli alla ahi ustedes usted ellos ellas nosotros yo mi mis su sus nos se lo le les ' +
   'refugio refugios albergue albergues lugar lugares programa programas persona personas gente alguien familia familias nino ninos mujer mujeres hombre hombres ' +
-  'mascota mascotas perro perros gato gatos animales noche noches dia dias hoy ahora manana tarde puerta puertas please por favor').split(' '));
+  'mascota mascotas perro perros gato gatos animales noche noches dia dias hoy ahora manana tarde puerta puertas please pls plz thanks por favor porfa porfavor x gracias').split(' '));
 
 const VERB = '(?:allow|allows|accept|accepts|take|takes|have|has|require|requires|need|needs|permit|permits|let|lets|ask|asks|open|opens|close|closes|pet friendly|wheelchair|accessible)';
 const VERB_ES = '(?:acepta|aceptan|permite|permiten|admite|admiten|tiene|tienen|requiere|requieren|pide|piden|exige|exigen|abre|abren|cierra|cierran|es|son)';
@@ -95,6 +95,15 @@ function ordinalInName(text: string, index: number, word: string, rule: RegExp):
   const before = text.slice(0, index).trim().split(' ').pop();
   const after = text.slice(index).trim().slice(word.length).trim().split(' ')[0];
   return named(after) || named(before);
+}
+
+/** "The second one": the position a sentence points at, or null. An ordinal inside a name is not one. */
+export function positionIn(text: string): number | null {
+  const pos = text.match(POSITION);
+  if (!pos) return null;
+  const word = pos[1] ?? pos[2];
+  if (pos[2] !== undefined && pos[0].trim() === word && ordinalInName(text, pos.index!, word, /(?!)/)) return null;
+  return ORD.get(word) ?? tableRecognizer.number(word) ?? null;
 }
 
 /**

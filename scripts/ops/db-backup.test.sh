@@ -35,7 +35,7 @@ chk "manifest dump_object under rehearsal/YYYY/MM" '[[ "$(jq -r .dump_object "$M
 chk "cipher sha256 matches file" '[[ "$(sha256sum "$D" | cut -d" " -f1)" == "$(jq -r .sha256_cipher "$M")" ]]'
 age -d -i "$T/id.txt" -o "$T/plain.dump" "$D"
 chk "plaintext sha256 matches manifest" '[[ "$(sha256sum "$T/plain.dump" | cut -d" " -f1)" == "$(jq -r .sha256_plain "$M")" ]]'
-chk "pg_restore --list reads the dump" 'docker exec -i "$C" sh -c "cat > /tmp/p.dump && pg_restore --list /tmp/p.dump" < "$T/plain.dump" | grep -q "TABLE DATA public tenant_dek"'
+chk "pg_restore --list reads the dump" 'docker exec -i "$C" sh -c "cat > /tmp/p.dump && pg_restore --list /tmp/p.dump" < "$T/plain.dump" | grep "TABLE DATA public tenant_dek" >/dev/null'
 chk "metric success=1 with timestamp + kek gen" 'grep -q "^fabt_backup_last_run_success 1" "$T/m/backup.prom" && grep -q "^fabt_backup_last_success_timestamp_seconds [0-9]" "$T/m/backup.prom" && grep -q "^fabt_backup_kek_generation 2" "$T/m/backup.prom"'
 TS1=$(awk '/^fabt_backup_last_success_timestamp_seconds /{print $2}' "$T/m/backup.prom")
 chk "no secret-looking output in log (no AGE-SECRET, no ocid, no password=)" '! grep -qiE "AGE-SECRET|ocid1\.|password=" "$T/run1.log"'
