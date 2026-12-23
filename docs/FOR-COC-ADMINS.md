@@ -23,7 +23,7 @@ The platform is functional today with these capabilities:
 - **Bed holds** -- outreach workers hold a bed while transporting a client (default 90 minutes, configurable per tenant; hospital discharge planners can use 2-3 hour holds)
 - **Bed Maintenance** -- see every live hold in your CoC and release one that is blocking a bed (see [Bed Maintenance](#bed-maintenance) below)
 - **Surge events** -- activate White Flag or emergency overflow with one action
-- **DV opaque referrals** -- privacy-preserving referral flow for domestic violence shelters (zero client PII, address never stored)
+- **DV opaque referrals** -- privacy-preserving referral flow for domestic violence shelters (zero client PII, address hidden by role)
 - **HMIS bridge** -- async data push to HMIS vendors (Clarity, WellSky, ClientTrack) with DV aggregation
 - **CoC analytics** -- utilization trends, demand signals, batch job management
 - **HIC/PIT export** -- available through the analytics dashboard, designed to align with HUD export format
@@ -160,7 +160,7 @@ This is the most important section for your DV shelter directors. Here is what t
 - The shelter exists (name, general service area, population types)
 - Current bed availability (number only)
 - **No client names. No client information of any kind. Zero PII.** *(DV referral path; the v0.55+ non-DV navigator-hold path may optionally collect client name, DOB, and notes — encrypted at rest, erased no later than 25 hours after the hold ends. The structural separation is enforced by the V91 `shelter_dv_implies_dv_type` CHECK constraint.)*
-- **The shelter's physical address is never stored in the system.**
+- **The shelter's address, if someone enters one.** By default it is hidden from outreach workers; CoC administrators and the shelter's assigned coordinators can see it. Your community's address setting can change who sees it. If a location must stay confidential, ask the shelter what, if anything, to enter.
 
 ### How referrals work
 
