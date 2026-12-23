@@ -19,10 +19,10 @@ describe("what's new: who sees which entry", () => {
     expect(ids(['COC_ADMIN'])).toEqual(['chat-capacity', 'chat-surge', 'bed-maintenance']);
   });
   it('an outreach worker sees chat and never Bed Maintenance', () => {
-    expect(ids(['OUTREACH_WORKER'])).toEqual(['chat-plain-questions']);
+    expect(ids(['OUTREACH_WORKER'])).toEqual(['chat-shelter-rules', 'chat-plain-questions']);
   });
   it('a coordinator sees the chat entries, and never the surge one', () => {
-    expect(ids(['COORDINATOR'])).toEqual(['chat-capacity', 'chat-plain-questions']);
+    expect(ids(['COORDINATOR'])).toEqual(['counts-still-right', 'chat-capacity', 'chat-plain-questions']);
   });
   it('a platform operator, and a user with no roles, see nothing', () => {
     expect(ids(['PLATFORM_ADMIN'])).toEqual([]);
@@ -30,11 +30,11 @@ describe("what's new: who sees which entry", () => {
     expect(ids([])).toEqual([]);
   });
   it('a user with two roles sees both, newest first', () => {
-    expect(ids(['COC_ADMIN', 'COORDINATOR'])).toEqual(['chat-capacity', 'chat-surge', 'chat-plain-questions', 'bed-maintenance']);
+    expect(ids(['COC_ADMIN', 'COORDINATOR'])).toEqual(['counts-still-right', 'chat-capacity', 'chat-surge', 'chat-plain-questions', 'bed-maintenance']);
   });
   it('the chat entry is hidden when the build has chat off', () => {
     expect(ids(['OUTREACH_WORKER'], false)).toEqual([]);
-    expect(ids(['COC_ADMIN', 'COORDINATOR'], false)).toEqual(['bed-maintenance']);
+    expect(ids(['COC_ADMIN', 'COORDINATOR'], false)).toEqual(['counts-still-right', 'bed-maintenance']);
   });
   it('orders versions as numbers, not text', () => {
     expect(compareVersions('0.9.0', '0.10.0')).toBeLessThan(0);
@@ -77,13 +77,13 @@ describe("what's new: dismissal on this device", () => {
   const entries = entriesForRoles(['COC_ADMIN', 'COORDINATOR'], { chatEnabled: true });
 
   it('nothing is dismissed at first', () => {
-    expect(pendingEntries(entries, readDismissed('u1', memoryStore()))).toHaveLength(4);
+    expect(pendingEntries(entries, readDismissed('u1', memoryStore()))).toHaveLength(5);
   });
   it('a dismissed entry stays dismissed after a reload, and the list still holds it', () => {
     const store = memoryStore();
     dismissEntries('u1', entries.map((e) => e.id), store);
     expect(pendingEntries(entries, readDismissed('u1', store))).toEqual([]);
-    expect(entries).toHaveLength(4);
+    expect(entries).toHaveLength(5);
   });
   it('dismissal is per user', () => {
     const store = memoryStore();
@@ -93,7 +93,7 @@ describe("what's new: dismissal on this device", () => {
   it('an entry added later shows even after earlier ones were dismissed', () => {
     const store = memoryStore();
     dismissEntries('u1', ['bed-maintenance'], store);
-    expect(pendingEntries(entries, readDismissed('u1', store)).map((e) => e.id)).toEqual(['chat-capacity', 'chat-surge', 'chat-plain-questions']);
+    expect(pendingEntries(entries, readDismissed('u1', store)).map((e) => e.id)).toEqual(['counts-still-right', 'chat-capacity', 'chat-surge', 'chat-plain-questions']);
   });
   it('bad stored data, a missing store and a throwing store are all treated as nothing dismissed', () => {
     expect(readDismissed('u1', memoryStore({ 'fabt.whatsNew.dismissed.u1': '{not json' })).size).toBe(0);

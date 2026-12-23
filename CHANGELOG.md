@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.69.0] — 2026-12-23 — Shelter facts in answers: old-count advice, rules questions in chat, "Counts are still right"
+
 ### Added
 - Coordinator dashboard: "Counts are still right" confirms unchanged counts in one tap. It reads the counts again first and sends nothing if they changed; it is disabled while there are unsaved edits and is never queued offline.
 - Bed search results carry `curfewTime`, `maxStayDays`, `intakeHours` and `documentationRequired` inside `constraints` when stored. They are never sent for a DV shelter.
@@ -15,12 +17,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Rules questions in chat.** "Do they accept pets?", "what's the curfew at the second one?", "¿piden identificación?": pets, wheelchair access, ID, sobriety, referral, curfew, longest stay, intake hours and papers for a shelter in the newest results, by position, by listed name, or for the only result. Answered from the loaded results with no request. A DV-flagged result gets one sentence for every rule; a name outside the results gets one fixed reply.
 - **"Is tonight a White Flag night?" in chat**: whether a surge is on now, since when, and its planned end and reason. A failed read is "could not check", not "no".
 - Admin Shelters tab: "Old or unknown counts (N)" filter, unknown first and then oldest.
+- What's-new entries: "Counts are still right" for coordinators, rules questions in chat for outreach workers.
 
 ### Fixed
 - Coordinator dashboard: saving a count no longer switches "accepting new guests" back on; the stored value is sent back unchanged.
 - Chat search: "service dog", "service animal", "guide dog", "perro de servicio" and "perro guía" no longer apply the pets filter, which hid every shelter that takes no pets. The words are named as not used and the search runs without that filter.
 
 ### Changed
+- CI type-checks the Playwright specs. 36 type errors had built up unseen; five were failure messages passed where they were dropped.
+- Chat visual baselines use fixed search rows, and were regenerated (they predated the brand mark in the header).
 - Ages over 48 hours are shown in days. The age tooltips now state the 2 and 8 hour limits the labels use (they said "last hour" and "1–8 hours").
 - Rules on shelter details are worded as stored: "ID required" or "No ID requirement listed", and the same for pets, wheelchair access, sobriety and referral. The badges were hardcoded English and are now translated.
 - Held beds on search results are shown to coordinators and administrators only, and never for a DV shelter. They were shown to every user.
