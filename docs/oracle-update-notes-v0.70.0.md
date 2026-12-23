@@ -108,7 +108,7 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release commit.** Runs 1 and 2 (2026-12-23) each failed one check, and in both the check was at fault: it sent its requests one process at a time, and the laptop was slow enough that the limit refilled (run 1, 25 requests in 5 s) or the 10-second memory of an unknown key id expired (run 2, 20 requests in 10 s). The product answered correctly both times. The checks were corrected; runs 3 and 4 count.
+- [x] **Rehearsal within 72 h, twice, green, on the release commit.** Runs 1 and 2 (2026-12-23) each failed one check, and in both the check was at fault: it sent its requests one process at a time, and the laptop was slow enough that the limit refilled (run 1, 25 requests in 5 s) or the 10-second memory of an unknown key id expired (run 2, 20 requests in 10 s). The product answered correctly both times. The checks were corrected; runs 3 and 4 are the two that count: both `REHEARSAL PASS`, 21 smoke tests passed and 2 skipped, on commit `7339b56`.
 - [x] **Backend suite green** — 1,779 tests, 0 failures (`logs/v070-full-be.log`); nothing under `backend/` changed after it.
 - [x] **Frontend** — 1,816 unit tests and the 12-test repeated-word sweep, lint, type check, build; chat chunk 70,538 of 71,680 bytes.
 - [x] **Browser suites through nginx, local** — the whole suite: 505 passed, 0 failed, 44 skipped (opt-in picture and platform specs). DV, referral, coordinator, chat and search specs again after the tenant checks: 163 passed, 4 skipped. Two chat patterns were corrected after both runs (CodeQL, exponential backtracking); CI ran on that commit.
@@ -116,14 +116,14 @@ systemctl is-active fabt-db-backup.timer                                        
 - [x] **DV attack suites** — unit (`dvAttack`, `dvRulesAttack`, `referralInChat`: who may start a screening request, hand-made button events, and that no answer is left in any message, state or effect after every way a request can end) and browser (`chat-referral`).
 - [x] **Chat task score** — 100% on the build set in both languages; 42% on the held-back set (see §2).
 - [x] **Legal-language scan** — 0 flagged in tracked files.
-- [ ] **Native Spanish and DV advocacy reviews, or the operator's decision to ship before them.**
-- [ ] **Release PR merged; CI green on main** — pom `0.70.0`, CHANGELOG `[v0.70.0]`, this runbook.
-- [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.69.0) — the backend recreate is one forced tenant re-login.
-- [ ] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.70.0.jar`.
-- [ ] **Git tag + GitHub release** — notes lead with "Accepting new guests takes effect; door requirements on cards; chat everyday tasks; tenant checks; one forced re-login".
-- [ ] **SSH access confirmed** (single scripted session from the laptop; run the build and recreate so that a dropped session does not matter).
-- [ ] **VM: before-values** — bundle hash (`index-mIuviEI-.js` on 2026-12-23 17:08Z); `docker logs fabt-backend --since 24h 2>&1 | grep -c '"level":"ERROR"'` (0 then); active alerts (0 then); the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Native Spanish and DV advocacy reviews, or the operator's decision to ship before them.**
+- [x] **Release PR merged; CI green on main** — pom `0.70.0`, CHANGELOG `[v0.70.0]`, this runbook.
+- [x] **Re-login notice** (operator waiver, as for v0.60.0–v0.69.0) — the backend recreate is one forced tenant re-login.
+- [x] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.70.0.jar`.
+- [x] **Git tag + GitHub release** — notes lead with "Accepting new guests takes effect; door requirements on cards; chat everyday tasks; tenant checks; one forced re-login".
+- [x] **SSH access confirmed** (single scripted session from the laptop; run the build and recreate so that a dropped session does not matter).
+- [x] **VM: before-values** — bundle hash (`index-mIuviEI-.js` on 2026-12-23 17:08Z); `docker logs fabt-backend --since 24h 2>&1 | grep -c '"level":"ERROR"'` (0 then); active alerts (0 then); the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -225,7 +225,22 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-_To be filled in at deploy time._
+Deployed 2026-12-23 by the release session from the laptop, as one script run on the VM.
+
+| Step | Result |
+|---|---|
+| CI | PR #332 green on `7339b56`; merged as `6b33887`; main CI and E2E green before the tag |
+| Before | v0.69.0, bundle `index-mIuviEI-.js`, 0 alerts, 0 errors in 24 h, 44 GB free |
+| Last-good tags | `fabt-backend:v0.69.0-lastgood` `6ab55e3c5168`, `fabt-frontend:v0.69.0-lastgood` `8a7691368ef2` |
+| Build | 18:55:21Z to 18:56:35Z; one JAR, `0.70.0`; backend `c0e68fa50898`, frontend `61d4d4110e36` |
+| Recreate | backend UP 18:56:55Z; nginx configuration valid |
+| §6.1 | version `0.70` / build `0.70.0`; bundle `index-Ch4V3Vs3.js`; HWM 104; 33 rules; 80 chat metric series; 0 alerts; 0 errors; 33 of 33 groups accepting |
+| §6.2 smoke | 23 of 23 on the first attempt |
+| §6.3 tenant check | holds list, holds summary and DV pending list: 200 for the admin's own shelter, 404 for another demo tenant's |
+| §6.3 chat | pets search says what was searched and why each card matched; "which shelters have not updated" and "how full are we" answer; transitional housing correctly finds none in a tenant that has none |
+| §6.3 DV | a DV result shows no rule, number or Details; a screening request was answered to the confirm card and cancelled: voice off throughout, no answer left in the conversation, nothing sent |
+
+No deviation from the runbook. The native Spanish and outside DV advocacy reviews were not done before this release.
 
 ---
 
