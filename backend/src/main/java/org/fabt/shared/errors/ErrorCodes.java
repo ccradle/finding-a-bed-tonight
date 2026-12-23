@@ -17,6 +17,12 @@ package org.fabt.shared.errors;
 public final class ErrorCodes {
 
     /**
+     * A hold or screening request for a shelter group that is not accepting
+     * new guests. The context carries nothing else: no shelter, no counts.
+     */
+    public static final String SHELTER_NOT_ACCEPTING_NEW_GUESTS = "shelter.notAcceptingNewGuests";
+
+    /**
      * The tenant DV-policy flag is currently {@code true} and the operator
      * is attempting to flip to {@code false} while at least one active
      * shelter on the tenant has {@code dv_shelter = true}. The operator

@@ -76,10 +76,9 @@ public class ShelterReservationsController {
                     + "the optional client attribution PII (heldForClientName, heldForClientDob, "
                     + "holdNotes) entered by the outreach worker who placed the hold. "
                     + "Coordinators must be assigned to the target shelter; COC_ADMIN and "
-                    + "PLATFORM_ADMIN see any shelter in their tenant. Tenant scoping is "
-                    + "enforced by RLS through the shelter join — cross-tenant access is "
-                    + "structurally impossible. Returns an empty list when the shelter has "
-                    + "no active holds."
+                    + "PLATFORM_ADMIN see any shelter in their tenant. A shelter outside the "
+                    + "caller's tenant, or a DV shelter the caller cannot see, is 404. "
+                    + "Returns an empty list when the shelter has no active holds."
     )
     @GetMapping("/{shelterId}/reservations")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'COC_ADMIN')")
@@ -115,6 +114,28 @@ public class ShelterReservationsController {
                 .map(ReservationResponse::from)
                 .toList();
         return ResponseEntity.ok(body);
+    }
+
+    @Operation(
+            summary = "List active HELD reservations for a shelter without client details",
+            description = "The same holds as GET /{shelterId}/reservations, each as id, populationType, "
+                    + "createdAt and expiresAt only. No client name, date of birth or note is read or "
+                    + "returned, so no PII-read audit row is written. Used where a hold is picked to "
+                    + "confirm an arrival (the chat). Same access rule as the full list: a COORDINATOR "
+                    + "must be assigned to the shelter; a COC_ADMIN may read any shelter in the tenant."
+    )
+    @GetMapping("/{shelterId}/reservations/summary")
+    @PreAuthorize("hasAnyRole('COORDINATOR', 'COC_ADMIN')")
+    public ResponseEntity<List<org.fabt.reservation.repository.ReservationRepository.HeldSummary>> listHeldSummaryForShelter(
+            @Parameter(description = "UUID of the shelter to read holds for")
+            @PathVariable UUID shelterId,
+            Authentication authentication) {
+        boolean isCoordinatorOnly = hasRole(authentication, "ROLE_COORDINATOR")
+                && !hasRole(authentication, "ROLE_COC_ADMIN");
+        if (isCoordinatorOnly && !coordinatorAssignmentRepository.isAssigned(UUID.fromString(authentication.getName()), shelterId)) {
+            throw new AccessDeniedException("Coordinator is not assigned to this shelter");
+        }
+        return ResponseEntity.ok(reservationService.findHeldSummaryByShelterId(shelterId));
     }
 
     private static boolean hasRole(Authentication authentication, String role) {

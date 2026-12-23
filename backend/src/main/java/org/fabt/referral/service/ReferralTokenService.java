@@ -13,6 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import org.fabt.auth.service.UserService;
+import org.fabt.availability.service.AvailabilityService;
 import org.fabt.observability.ObservabilityMetrics;
 import org.fabt.referral.api.PendingReferralCountResponse;
 import org.fabt.referral.api.ReassignReferralRequest;
@@ -76,8 +77,11 @@ public class ReferralTokenService {
      */
     private final int claimDurationMinutes;
 
+    private final AvailabilityService availabilityService;
+
     public ReferralTokenService(ReferralTokenRepository repository,
                                 ShelterService shelterService,
+                                AvailabilityService availabilityService,
                                 TenantService tenantService,
                                 UserService userService,
                                 EscalationPolicyService escalationPolicyService,
@@ -91,6 +95,7 @@ public class ReferralTokenService {
                                 @Value("${fabt.dv-referral.claim-duration-minutes:10}")
                                 int claimDurationMinutes) {
         this.repository = repository;
+        this.availabilityService = availabilityService;
         this.shelterService = shelterService;
         this.tenantService = tenantService;
         this.userService = userService;
@@ -134,6 +139,18 @@ public class ReferralTokenService {
 
         if (!shelter.isDvShelter()) {
             throw new IllegalArgumentException("Referral tokens are only for DV shelters");
+        }
+
+        // The shelter switched this group off: no new screening request (chat-task-coverage D7a).
+        // The group is free text from the request, so a group with no count row here is judged by
+        // the shelter as a whole: refused when the shelter lists groups and none is accepting.
+        var latest = availabilityService.getLatestByShelterId(shelterId);
+        boolean listed = latest.stream().anyMatch(a -> a.populationType().equals(populationType));
+        boolean notAccepting = listed
+                ? latest.stream().anyMatch(a -> a.populationType().equals(populationType) && !a.acceptingNewGuests())
+                : !latest.isEmpty() && latest.stream().noneMatch(a -> a.acceptingNewGuests());
+        if (notAccepting) {
+            throw new org.fabt.shared.errors.NotAcceptingGuestsException();
         }
 
         List<ReferralToken> existing = repository.findPendingByShelterId(shelterId);
@@ -306,8 +323,19 @@ public class ReferralTokenService {
         });
     }
 
+    /**
+     * Pending referrals for one shelter. The shelter must be in the caller's tenant (404 otherwise:
+     * row-level security on {@code referral_token} covers DV visibility, not the tenant), and a
+     * caller who is only a coordinator must be assigned to it.
+     */
     @Transactional(readOnly = true)
-    public List<ReferralToken> getPendingByShelterId(UUID shelterId) {
+    public List<ReferralToken> getPendingByShelterId(UUID shelterId, UUID userId, boolean coordinatorOnly) {
+        if (shelterService.findById(shelterId).isEmpty()) {
+            throw new NoSuchElementException("Shelter not found: " + shelterId);
+        }
+        if (coordinatorOnly && !coordinatorAssignmentRepository.isAssigned(userId, shelterId)) {
+            throw new AccessDeniedException("Coordinator is not assigned to this shelter");
+        }
         return repository.findPendingByShelterId(shelterId);
     }
 
@@ -475,7 +503,7 @@ public class ReferralTokenService {
         try {
             Instant claimExpires = Instant.now().plus(Duration.ofMinutes(claimDurationMinutes));
 
-            Optional<ReferralToken> claimed = repository.tryClaim(tokenId, adminId, claimExpires, override);
+            Optional<ReferralToken> claimed = repository.tryClaim(tokenId, TenantContext.getTenantId(), adminId, claimExpires, override);
             if (claimed.isEmpty()) {
                 // Diagnose why for the right error code (404 vs 409). This second
                 // read is OFF the hot path — only triggered on contention.
@@ -529,7 +557,7 @@ public class ReferralTokenService {
      */
     @Transactional
     public void releaseToken(UUID tokenId, UUID adminId, boolean override) {
-        int updated = repository.tryRelease(tokenId, adminId, override);
+        int updated = repository.tryRelease(tokenId, TenantContext.getTenantId(), adminId, override);
         if (updated == 0) {
             // Tenant-scoped diagnostic — cross-tenant tokens appear as NOT_FOUND.
             ReferralToken existing = repository.findByIdAndActiveTenantId(tokenId, TenantContext.getTenantId()).orElse(null);

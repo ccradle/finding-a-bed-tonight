@@ -5,6 +5,8 @@ import { api, ApiError } from '../services/api';
 import { enqueueAction, type ReplayResult } from '../services/offlineQueue';
 import { markNotificationsActedByPayload } from '../services/notificationMarkActed';
 import { DataAge } from '../components/DataAge';
+import { RuleTags } from '../components/RuleTags';
+import { clockTime } from '../utils/clock';
 import { OldCountAdvice } from '../components/OldCountAdvice';
 import { isOldCount } from '../utils/countAge';
 import { text, weight, leading } from '../theme/typography';
@@ -1070,6 +1072,8 @@ export function OutreachSearch() {
       {!loading && filtered.map((r) => {
         const avail = totalBedsAvailable(r);
         const isFull = avail === 0;
+        // every group switched off by the shelter: say that, not "full" (chat-task-coverage D7a)
+        const notAccepting = r.availability.length > 0 && r.availability.every((a) => a.acceptingNewGuests === false);
 
         return (
           <div
@@ -1077,7 +1081,7 @@ export function OutreachSearch() {
             data-testid={`shelter-card-${r.shelterName.toLowerCase().replace(/\s+/g, '-')}`}
             onClick={() => openDetail(r.shelterId)}
             style={{
-              display: 'block', width: '100%', textAlign: 'left', padding: '18px 20px',
+              display: 'block', width: '100%', boxSizing: 'border-box', textAlign: 'left', padding: '18px 20px',
               marginBottom: 10, borderRadius: 14, border: `2px solid ${isFull ? color.errorBorder : color.border}`,
               backgroundColor: isFull ? color.bg : color.bg, cursor: 'pointer',
               transition: 'border-color 0.12s, box-shadow 0.12s',
@@ -1093,7 +1097,7 @@ export function OutreachSearch() {
                 <span style={{
                   padding: '4px 10px', borderRadius: 8, fontSize: text.xs, fontWeight: weight.bold,
                   backgroundColor: color.errorBg, color: color.error,
-                }}><FormattedMessage id="search.currentlyFull" /></span>
+                }} data-testid={notAccepting ? `not-accepting-${r.shelterId}` : undefined}><FormattedMessage id={notAccepting ? 'search.notAccepting' : 'search.currentlyFull'} /></span>
               ) : (
                 <span style={{
                   padding: '4px 10px', borderRadius: 8, fontSize: text.base, fontWeight: weight.extrabold,
@@ -1159,7 +1163,7 @@ export function OutreachSearch() {
                 ) : null}
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {r.phone && <span style={{ fontSize: text.base, color: color.primaryText, fontWeight: weight.semibold }}>📞 {r.phone}</span>}
               </div>
@@ -1168,9 +1172,12 @@ export function OutreachSearch() {
                 <DataAge dataAgeSeconds={r.dataAgeSeconds} />
               </div>
             </div>
+            {r.dvShelter === false && (
+              <RuleTags rules={r.constraints} filters={[...(petsAllowed ? ['petsAllowed'] : []), ...(wheelchairAccessible ? ['wheelchairAccessible'] : [])]} data-testid={`result-tags-${r.shelterId}`} />
+            )}
             {r.dvShelter === false && Boolean(r.constraints?.curfewTime || r.constraints?.maxStayDays) && (
               <div data-testid={`result-facts-${r.shelterId}`} style={{ marginTop: 6, fontSize: text.sm, color: color.textSecondary }}>
-                {r.constraints?.curfewTime && (<><FormattedMessage id="search.curfew" />: {r.constraints.curfewTime}</>)}
+                {r.constraints?.curfewTime && (<><FormattedMessage id="search.curfew" />: {clockTime(r.constraints.curfewTime, intl.locale)}</>)}
                 {r.constraints?.curfewTime && r.constraints.maxStayDays ? ' · ' : null}
                 {Boolean(r.constraints?.maxStayDays) && (<><FormattedMessage id="search.maxStay" />: {r.constraints?.maxStayDays} <FormattedMessage id="search.days" /></>)}
               </div>
@@ -1182,7 +1189,9 @@ export function OutreachSearch() {
             {r.availability.length > 0 && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
                 {r.availability.map((a) => {
-                  const effectiveAvail = activeSurge ? a.bedsAvailable + a.overflowBeds : a.bedsAvailable;
+                  // the server sends 0 for a group that is not accepting; this holds even if it did not
+                  const accepting = a.acceptingNewGuests !== false;
+                  const effectiveAvail = !accepting ? 0 : activeSurge ? a.bedsAvailable + a.overflowBeds : a.bedsAvailable;
                   return (
                   <div key={a.populationType} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <span style={{
@@ -1190,7 +1199,9 @@ export function OutreachSearch() {
                       backgroundColor: effectiveAvail > 0 ? color.successBg : color.errorBg,
                       color: effectiveAvail > 0 ? color.success : color.error,
                     }}>
-                      {getPopulationTypeLabel(a.populationType, intl)}: {effectiveAvail}
+                      {accepting
+                        ? <>{getPopulationTypeLabel(a.populationType, intl)}: {effectiveAvail}</>
+                        : <span data-testid={`group-not-accepting-${r.shelterId}-${a.populationType}`}><FormattedMessage id="search.groupNotAccepting" values={{ population: getPopulationTypeLabel(a.populationType, intl) }} /></span>}
                       {seesHeldBeds && r.dvShelter === false && a.bedsOnHold > 0 && (
                         <span data-testid={`held-count-${r.shelterId}-${a.populationType}`} style={{ color: color.textSecondary }}>
                           <FormattedMessage id="search.heldCount" values={{ count: a.bedsOnHold }} />
@@ -1343,7 +1354,7 @@ export function OutreachSearch() {
             {selectedShelter.availability?.length > 0 && (
               <Section title={intl.formatMessage({ id: 'search.availability' })}>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  {selectedShelter.availability.map((a) => (
+                  {selectedShelter.availability.map((a) => ({ ...a, bedsAvailable: a.acceptingNewGuests === false ? 0 : a.bedsAvailable })).map((a) => (
                     <div key={a.populationType} style={{
                       padding: '12px 18px', backgroundColor: a.bedsAvailable > 0 ? color.successBg : color.errorBg,
                       border: `1px solid ${a.bedsAvailable > 0 ? color.successBorder : color.errorBorder}`,
@@ -1363,6 +1374,11 @@ export function OutreachSearch() {
                       <div style={{ fontSize: text['2xs'], color: color.textTertiary, marginTop: 4 }}>
                         {a.bedsTotal} total / {a.bedsOccupied} occ
                       </div>
+                      {a.acceptingNewGuests === false && (
+                        <div data-testid={`detail-not-accepting-${a.populationType}`} style={{ fontSize: text['2xs'], color: color.error, fontWeight: weight.semibold, marginTop: 4 }}>
+                          <FormattedMessage id="search.notAccepting" />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1400,7 +1416,7 @@ export function OutreachSearch() {
                 </div>
                 {selectedShelter.constraints.curfewTime && (
                   <div style={{ marginTop: 12, fontSize: text.base, color: color.textTertiary, fontWeight: weight.medium }}>
-                    ⏰ <FormattedMessage id="search.curfew" />: {selectedShelter.constraints.curfewTime}
+                    ⏰ <FormattedMessage id="search.curfew" />: {clockTime(selectedShelter.constraints.curfewTime, intl.locale)}
                   </div>
                 )}
                 {selectedShelter.constraints.maxStayDays && (

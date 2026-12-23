@@ -1,5 +1,6 @@
 package org.fabt.referral;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.fabt.BaseIntegrationTest;
@@ -222,6 +223,82 @@ class DvReferralIntegrationTest extends BaseIntegrationTest {
             assertEquals("PENDING", status,
                     "Tenant B's referral must remain PENDING after cross-tenant accept attempt");
         });
+    }
+
+    /**
+     * The pending list, claim and release for a referral or shelter in another tenant: 404, and
+     * nothing read or changed. Row-level security on referral_token covers DV visibility, not the tenant.
+     */
+    @Test
+    void tc_pendingList_claim_release_crossTenant_return404_and_change_nothing() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Tenant tenantB = authHelper.setupSecondaryTenant("xtenant-list-" + suffix);
+        User adminB = authHelper.setupUserWithDvAccessInTenant(tenantB.getId(),
+                "admin-b-list-" + suffix + "@test.fabt.org", "Tenant B Admin",
+                new String[]{"PLATFORM_ADMIN", "COC_ADMIN"});
+        User outreachB = authHelper.setupUserWithDvAccessInTenant(tenantB.getId(),
+                "outreach-b-list-" + suffix + "@test.fabt.org", "Tenant B Outreach",
+                new String[]{"OUTREACH_WORKER"});
+        HttpHeaders adminBHeaders = authHelper.headersForUser(adminB);
+        UUID shelterB = createShelterWithHeaders(adminBHeaders, true);
+        patchAvailabilityInTenant(shelterB, "DV_SURVIVOR", 10, 3, 0, adminBHeaders);
+        ResponseEntity<String> created = createReferral(shelterB, authHelper.headersForUser(outreachB));
+        assertTrue(created.getStatusCode().is2xxSuccessful());
+        String referralB = extractField(created.getBody(), "id");
+
+        // Tenant B's own admin can list and claim it, so a 404 below is the tenant check and not a broken route.
+        ResponseEntity<String> ownList = restTemplate.exchange("/api/v1/dv-referrals/pending?shelterId=" + shelterB,
+                HttpMethod.GET, new HttpEntity<>(adminBHeaders), String.class);
+        assertEquals(HttpStatus.OK, ownList.getStatusCode());
+        assertTrue(ownList.getBody().contains(referralB));
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/v1/dv-referrals/" + referralB + "/claim",
+                HttpMethod.POST, new HttpEntity<>(adminBHeaders), String.class).getStatusCode());
+
+        for (HttpHeaders caller : List.of(adminHeaders, coordHeaders)) {
+            ResponseEntity<String> list = restTemplate.exchange("/api/v1/dv-referrals/pending?shelterId=" + shelterB,
+                    HttpMethod.GET, new HttpEntity<>(caller), String.class);
+            assertTrue(list.getStatusCode() == HttpStatus.NOT_FOUND || list.getStatusCode() == HttpStatus.FORBIDDEN,
+                    "another tenant's pending list must not be served, got " + list.getStatusCode());
+            assertTrue(list.getBody() == null || !list.getBody().contains(referralB));
+        }
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.exchange("/api/v1/dv-referrals/pending?shelterId=" + shelterB,
+                HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.exchange("/api/v1/dv-referrals/" + referralB + "/claim?override=true",
+                HttpMethod.POST, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.exchange("/api/v1/dv-referrals/" + referralB + "/release?override=true",
+                HttpMethod.POST, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+
+        // Tenant B's admin still holds the claim.
+        TenantContext.runWithContext(tenantB.getId(), true, () -> assertEquals(adminB.getId(), jdbcTemplate.queryForObject(
+                "SELECT claimed_by_admin_id FROM referral_token WHERE id = ?::uuid", UUID.class, referralB)));
+    }
+
+    @Test
+    void tc_pendingList_coordinatorNotAssigned_returns403() {
+        UUID other = createShelterWithHeaders(adminHeaders, true);
+        // a user whose only role is COORDINATOR (the class's coordHeaders belong to a CoC admin)
+        User coordinator = authHelper.setupUserWithDvAccess(
+                "dvcoord-only-" + UUID.randomUUID().toString().substring(0, 8) + "@test.fabt.org", "DV Coordinator Only", new String[]{"COORDINATOR"});
+        assertEquals(HttpStatus.FORBIDDEN, restTemplate.exchange("/api/v1/dv-referrals/pending?shelterId=" + other,
+                HttpMethod.GET, new HttpEntity<>(authHelper.headersForUser(coordinator)), String.class).getStatusCode());
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/v1/dv-referrals/pending?shelterId=" + other,
+                HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+    }
+
+    @Test
+    void tc_assignCoordinator_userOfAnotherTenant_returns404() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Tenant tenantB = authHelper.setupSecondaryTenant("xtenant-assign-" + suffix);
+        User coordB = authHelper.setupUserWithDvAccessInTenant(tenantB.getId(),
+                "coord-b-assign-" + suffix + "@test.fabt.org", "Tenant B Coordinator", new String[]{"COORDINATOR"});
+        HttpHeaders json = new HttpHeaders();
+        json.addAll(adminHeaders);
+        json.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        ResponseEntity<String> response = restTemplate.exchange("/api/v1/shelters/" + dvShelterId + "/coordinators",
+                HttpMethod.POST, new HttpEntity<>("{\"userId\": \"" + coordB.getId() + "\"}", json), String.class);
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        TenantContext.runWithContext(authHelper.getTestTenantId(), true, () -> assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM coordinator_assignment WHERE user_id = ?", Integer.class, coordB.getId())));
     }
 
     @Test

@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import type { Chip, Message, HoldOption } from '../dialogue/types';
 import { DataAge } from '../../components/DataAge';
+import { RuleTags } from '../../components/RuleTags';
+import { clockTime } from '../../utils/clock';
 import { OldCountAdvice } from '../../components/OldCountAdvice';
 import { isOldCount } from '../../utils/countAge';
 import { listOf } from '../dialogue/lists';
 import type { ScreeningTarget } from '../dialogue/context';
-import { toShelterOption, type BedSearchRow, type ReferralToken, type DemandData } from '../actions/actions';
+import { toShelterOption, type BedSearchRow, type ReferralToken, type DemandData, type CountRow, type OldCountRow } from '../actions/actions';
 import type { Period } from '../parser/recognizers';
 import { color } from '../../theme/colors';
 import { text, weight } from '../../theme/typography';
@@ -27,8 +29,9 @@ export interface ScreeningState { requestScreening: { shelterId: string; shelter
  * The way to the screening request. It opens the form for that shelter; with several groups open, one button
  * each. With no bed open, or no counts, there is no request to make, so it says which and shows no button.
  */
-function ScreeningButtons({ shelterId, target, onNavigate }: { shelterId: string; target?: ScreeningTarget; onNavigate: (url: string, state?: ScreeningState) => void }) {
+function ScreeningButtons({ shelterId, target, onNavigate, onChip }: { shelterId: string; target?: ScreeningTarget; onNavigate: (url: string, state?: ScreeningState) => void; onChip?: (chip: Chip) => void }) {
   const intl = useIntl();
+  const here = intl.formatMessage({ id: 'chat.card.answerHere' });
   const label = intl.formatMessage({ id: 'chat.card.requestScreening' });
   if (target?.groups.length === 0) return <p data-testid="chat-result-screening-none" style={{ margin: '8px 0 0', fontSize: text.sm, color: color.textSecondary }}>{intl.formatMessage({ id: target.counted ? 'chat.card.screeningNoBeds' : 'chat.card.screeningNoCounts' })}</p>;
   return (
@@ -39,7 +42,46 @@ function ScreeningButtons({ shelterId, target, onNavigate }: { shelterId: string
             {target.groups.length > 1 ? `${label}: ${intl.formatMessage({ id: `chat.population.${g}` })}` : label}
           </button>
         ))
+        : null}
+      {target && onChip
+        ? target.groups.map((g) => (
+          <button key={`here-${g}`} type="button" style={secondaryBtn} data-testid="chat-result-screening-here" onClick={() => onChip({ kind: 'referralHere', shelterId, shelterName: target.name, population: g, text: { key: 'chat.card.answerHere' } })}>
+            {target.groups.length > 1 ? `${here}: ${intl.formatMessage({ id: `chat.population.${g}` })}` : here}
+          </button>
+        ))
+        : null}
+      {target ? null
         : <button type="button" style={secondaryBtn} data-testid="chat-result-screening" onClick={() => onNavigate('/outreach')}>{label}</button>}
+    </div>
+  );
+}
+
+/** A shelter's number, to tap or to read out. Never rendered for a DV shelter. */
+function CallLink({ phone }: { phone: string }) {
+  const intl = useIntl();
+  return <a href={`tel:${phone}`} data-testid="chat-result-phone" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: color.primaryText, fontWeight: weight.semibold }}>{intl.formatMessage({ id: 'search.call' })} {phone}</a>;
+}
+
+/** Everything stored about a listed shelter, from the results already loaded. Never rendered for a DV shelter. */
+function Details({ row, id }: { row: BedSearchRow; id: string }) {
+  const intl = useIntl();
+  const say = (key: string) => intl.formatMessage({ id: key });
+  const c = row.constraints;
+  const papers = (c?.documentationRequired ?? []).map((d) => String(d).trim()).filter(Boolean);
+  const lines = c ? [
+    say(c.petsAllowed ? 'search.rule.pets.yes' : 'search.rule.pets.no'),
+    say(c.wheelchairAccessible ? 'search.rule.wheelchair.yes' : 'search.rule.wheelchair.no'),
+    say(c.idRequired ? 'search.rule.id.yes' : 'search.rule.id.no'),
+    say(c.referralRequired ? 'search.rule.referral.yes' : 'search.rule.referral.no'),
+    say(c.sobrietyRequired ? 'search.rule.sobriety.yes' : 'search.rule.sobriety.no'),
+    c.intakeHours?.trim() ? intl.formatMessage({ id: 'chat.card.intake' }, { text: c.intakeHours.trim() }) : say('chat.card.noIntake'),
+    papers.length > 0 ? intl.formatMessage({ id: 'chat.card.papers' }, { text: papers.join(', ') }) : say('chat.card.noPapers'),
+  ] : [say('chat.card.noRules')];
+  return (
+    <div id={id} data-testid="chat-result-details" style={{ marginTop: 8, fontSize: text.sm, color: color.text, overflowWrap: 'anywhere' }}>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+      <p style={{ margin: '6px 0 0', color: color.textSecondary }}>{say('chat.rules.check')}</p>
+      {row.phone ? <CallLink phone={row.phone} /> : null}
     </div>
   );
 }
@@ -53,6 +95,11 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
 }) {
   const intl = useIntl();
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) => setOpen((was) => { const now = new Set(was); if (!now.delete(id)) now.add(id); return now; });
+  const used = message.before?.find((n) => n.kind === 'used');
+  const filters = used?.kind === 'used' ? used.features : [];
+  const uid = useId();
   const nextRef = useRef<HTMLLIElement>(null);
   // the button that was pressed is gone: continue at the first newly shown card
   useEffect(() => { if (all) nextRef.current?.focus(); }, [all]);
@@ -96,21 +143,31 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
                 {s.requiresVerificationCall ? <span>{intl.formatMessage({ id: 'chat.card.callFirst' })}</span> : null}
               </div>
               {/* rules are never shown for a DV-flagged shelter (D6) */}
+              {s.dvShelter === false ? <RuleTags rules={s.constraints} filters={filters} data-testid="chat-result-tags" /> : null}
               {s.dvShelter === false && (s.constraints?.curfewTime || s.constraints?.maxStayDays) ? (
                 <div data-testid="chat-result-facts" style={{ marginTop: 4, fontSize: text.sm, color: color.textSecondary }}>
-                  {[s.constraints.curfewTime ? `${intl.formatMessage({ id: 'search.curfew' })}: ${s.constraints.curfewTime}` : '',
+                  {[s.constraints.curfewTime ? `${intl.formatMessage({ id: 'search.curfew' })}: ${clockTime(s.constraints.curfewTime, intl.locale)}` : '',
                     s.constraints.maxStayDays ? `${intl.formatMessage({ id: 'search.maxStay' })}: ${s.constraints.maxStayDays} ${intl.formatMessage({ id: 'search.days' })}` : ''].filter(Boolean).join(' · ')}
                 </div>
               ) : null}
               {(!allOld || s.dvShelter !== false) && isOldCount(s.dataAgeSeconds) ? <OldCountAdvice ageSeconds={s.dataAgeSeconds} screening={s.dvShelter !== false} data-testid="chat-old-count-advice" /> : null}
               {s.dvShelter ? (
                 <ScreeningButtons shelterId={s.shelterId} target={{ name: s.shelterName, groups: s.groups.filter((g) => g.open > 0).map((g) => g.populationType), counted: s.groups.length > 0 }} onNavigate={onNavigate} />
-              ) : holdable && s.dvShelter === false ? (
-                <div style={{ marginTop: 8 }}>
-                  <button type="button" style={secondaryBtn} data-testid="chat-result-hold" onClick={() => onChip({ kind: 'hold', shelter: toShelterOption(s), text: { key: 'chat.card.hold' } })}>
-                    {intl.formatMessage({ id: 'chat.card.hold' })}
-                  </button>
-                </div>
+              ) : s.dvShelter === false ? (
+                <>
+                  <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {holdable ? (
+                      <button type="button" style={secondaryBtn} data-testid="chat-result-hold" onClick={() => onChip({ kind: 'hold', shelter: toShelterOption(s), text: { key: 'chat.card.hold' } })}>
+                        {intl.formatMessage({ id: 'chat.card.hold' })}
+                      </button>
+                    ) : null}
+                    <button type="button" style={secondaryBtn} data-testid="chat-result-details-toggle" aria-expanded={open.has(s.shelterId)} aria-controls={`${uid}-${s.shelterId}`}
+                      aria-label={intl.formatMessage({ id: 'chat.card.detailsFor' }, { shelter: s.shelterName })} onClick={() => toggle(s.shelterId)}>
+                      {intl.formatMessage({ id: 'chat.card.details' })}
+                    </button>
+                  </div>
+                  {open.has(s.shelterId) ? <Details row={s} id={`${uid}-${s.shelterId}`} /> : null}
+                </>
               ) : null}
             </li>
           );
@@ -130,7 +187,9 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
     );
   }
 
-  if (kind === 'holds' && Array.isArray(r)) {
+  // holds at the user's own shelter: the same rows, with "Client arrived" in place of Release
+  const staffHolds = key === 'chat.result.shelterHolds';
+  if ((kind === 'holds' || staffHolds) && Array.isArray(r)) {
     const rows = r as HoldOption[];
     if (rows.length === 0) return null;
     return (
@@ -143,9 +202,15 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
               {h.expiresAt ? <span>{intl.formatMessage({ id: 'chat.card.expires' }, { time: intl.formatTime(new Date(h.expiresAt), { hour: 'numeric', minute: '2-digit' }) })}</span> : null}
             </div>
             <div style={{ marginTop: 8 }}>
-              <button type="button" style={secondaryBtn} data-testid="chat-result-release" onClick={() => onChip({ kind: 'release', reservationId: h.id, text: { key: 'chat.card.release' } })}>
-                {intl.formatMessage({ id: 'chat.card.release' })}
-              </button>
+              {staffHolds ? (
+                <button type="button" style={secondaryBtn} data-testid="chat-result-arrived" onClick={() => onChip({ kind: 'arrive', hold: h, text: { key: 'chat.card.arrived' } })}>
+                  {intl.formatMessage({ id: 'chat.card.arrived' })}
+                </button>
+              ) : (
+                <button type="button" style={secondaryBtn} data-testid="chat-result-release" onClick={() => onChip({ kind: 'release', reservationId: h.id, text: { key: 'chat.card.release' } })}>
+                  {intl.formatMessage({ id: 'chat.card.release' })}
+                </button>
+              )}
             </div>
           </li>
         ))}
@@ -168,6 +233,53 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
           </li>
         ))}
       </ul>
+    );
+  }
+
+  if (key === 'chat.rules.phone.set') {
+    return <CallLink phone={(r as { phone: string }).phone} />;
+  }
+
+  if (key === 'chat.result.myCounts' && Array.isArray(r)) {
+    const rows = r as CountRow[];
+    return (
+      <ul data-testid="chat-results-counts" style={listStyle}>
+        {rows.map((c) => (
+          <li key={c.populationType} style={cardStyle}>
+            <div style={{ fontWeight: weight.semibold, color: color.text }}>{intl.formatMessage({ id: `chat.population.${c.populationType}` })}</div>
+            <div style={{ fontSize: text.sm, color: color.text, marginTop: 4 }}>{intl.formatMessage({ id: 'chat.card.counts' }, { open: c.open, occupied: c.occupied, total: c.total, held: c.held })}</div>
+            <div style={{ marginTop: 4 }}><DataAge dataAgeSeconds={c.ageSeconds} /></div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  if (key === 'chat.result.waitingReferrals') {
+    return <div style={{ marginTop: 8 }}><button type="button" style={secondaryBtn} data-testid="chat-open-dashboard" onClick={() => onNavigate('/coordinator')}>{intl.formatMessage({ id: 'chat.card.openDashboard' })}</button></div>;
+  }
+
+  if ((key === 'chat.result.notUpdated' || key === 'chat.result.howFull') && Array.isArray(r)) {
+    const rows = r as OldCountRow[];
+    return (
+      <>
+        {rows.length > 0 ? (
+          <ul data-testid="chat-results-old-counts" style={listStyle}>
+            {rows.slice(0, all ? rows.length : FIRST).map((o) => (
+              <li key={o.id} style={cardStyle}>
+                <div style={{ fontWeight: weight.semibold, color: color.text }}>{o.name}</div>
+                <div style={{ marginTop: 4 }}><DataAge dataAgeSeconds={o.ageSeconds} /></div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {rows.length > FIRST && !all ? (
+            <button type="button" style={secondaryBtn} data-testid="chat-results-show-all" onClick={() => setAll(true)}>{intl.formatMessage({ id: 'chat.results.showAll' })}</button>
+          ) : null}
+          <button type="button" style={secondaryBtn} data-testid="chat-open-shelters" onClick={() => onNavigate('/admin#shelters')}>{intl.formatMessage({ id: 'chat.card.openShelters' })}</button>
+        </div>
+      </>
     );
   }
 
@@ -205,7 +317,7 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
 
   if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv') {
     const { referralShelterId } = r as { referralShelterId: string };
-    return <ScreeningButtons shelterId={referralShelterId} target={screeningTarget(referralShelterId)} onNavigate={onNavigate} />;
+    return <ScreeningButtons shelterId={referralShelterId} target={screeningTarget(referralShelterId)} onNavigate={onNavigate} onChip={onChip} />;
   }
 
   return null;

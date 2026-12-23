@@ -40,19 +40,28 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
   const [draft, setDraft] = useState('');
 
   // Voice (D10, tasks 7.1/7.2, DV lockout 5.2): one utterance into the same parser.
+  const voiceOff = useRef(false);
   const speech = useSpeechRecognition((transcript) => {
+    if (voiceOff.current) return; // it was listening when a DV answer came on screen: what it heard is dropped
     setDraft(transcript);
     dispatch({ type: 'utterance', text: transcript });
     setDraft('');
   });
   const [micNotice, setMicNotice] = useState(false);
-  const dvOnScreen = state.messages.some((m) => {
+  // a screening request being answered here keeps voice off from its first question to its end
+  const dvOnScreen = ('intent' in state.phase && state.phase.intent === 'request_referral') || state.messages.some((m) => {
+    if (m.sensitive) return true;
     if (m.from !== 'bot') return false;
     const key = typeof m.text === 'string' ? '' : m.text.key;
-    if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv' || key === 'chat.result.referrals') return true;
+    if (key === 'chat.dv.referralRequired' || key === 'chat.rules.dv' || key === 'chat.result.referrals' || key === 'chat.result.referralSent' || key.startsWith('chat.referral.')) return true;
     // a card shown again by a follow-up counts as much as the list it came from
     return listOf(m) === 'search' && (m.results as BedSearchResult[]).some((r) => r.dvShelter);
   });
+  const { listening, stop } = speech;
+  useEffect(() => {
+    voiceOff.current = dvOnScreen;
+    if (dvOnScreen && listening) stop();
+  }, [dvOnScreen, listening, stop]);
   const startMic = () => {
     if (speech.listening) { speech.stop(); return; }
     if (speech.onDevice !== true && !localStorage.getItem('fabt.chat.micNoticeShown')) {
@@ -331,13 +340,14 @@ function NoteLine({ note }: { note: Note }) {
     case 'used': {
       const parts = [
         ...note.populations.map((p) => intl.formatMessage({ id: `chat.population.${p}` })),
+        ...(note.types ?? []).map((ty) => intl.formatMessage({ id: `shelter.type.${ty}` })),
         ...(note.county ? [intl.formatMessage({ id: 'chat.reply.county' }, { county: note.county })] : []),
         ...note.features.map((f) => intl.formatMessage({ id: `chat.need.${f}` })),
       ];
       line = intl.formatMessage({ id: 'chat.reply.used' }, { what: list(parts) });
       break;
     }
-    case 'unused': line = intl.formatMessage({ id: 'chat.reply.unused' }, { words: list(note.words) }); break;
+    case 'unused': line = intl.formatMessage({ id: note.empty ? 'chat.reply.unusedEmpty' : 'chat.reply.unused' }, { words: list(note.words.map((w) => `"${w}"`)) }); break;
     case 'total': line = intl.formatMessage({ id: 'chat.reply.total' }, { n: note.n, atLeast: note.atLeast ? 'yes' : 'no', group: intl.formatMessage({ id: `chat.population.${note.population}` }) }); break;
     default: line = tx(note.text);
   }

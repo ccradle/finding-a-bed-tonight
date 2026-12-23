@@ -22,6 +22,8 @@ export interface ShelterOption {
    * DV-flagged shelter: chat gives no rules for those (shelter-facts-in-answers D6).
    */
   rules?: ShelterRules | null;
+  /** never kept for a shelter that is, or may be, a DV shelter */
+  phone?: string;
 }
 /** A shelter's stored rules as search returns them. A field that is absent is not stored. */
 export interface ShelterRules {
@@ -41,6 +43,18 @@ export interface Slots extends ParsedSlots {
   groups?: string[];
   /** a coordinator report that named no group (D14); it becomes `counts` once the shelter's counts are loaded */
   report?: CountReport | CapacityReport;
+  /** "counts are still right": every group's numbers as they are, once they are loaded */
+  same?: boolean;
+  /** stop (false) or start (true) accepting new guests, for every group at the shelter */
+  accepting?: boolean;
+  /** confirming an arrival for a hold at one's own shelter, placed by someone else */
+  staff?: boolean;
+  /** a screening request answered in chat (D6): kept only while it is being asked, sent only at Confirm */
+  household?: number;
+  urgency?: string;
+  callback?: string;
+  /** a note for a new hold, in the user's words: shown on its card and sent with the hold, nowhere else */
+  note?: string;
   /** the counts per group as the Confirm card showed them; Confirm sends nothing if a fresh read gives another result */
   expected?: Record<string, { occupied: number; held: number; total?: number; overflow?: number }>;
   /** surge (chat-capacity-and-surge D5 to D7): the reason as it will be sent, and the end as an ISO instant */
@@ -70,7 +84,7 @@ export interface Slots extends ParsedSlots {
   countAge?: number | null;
 }
 
-export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period' | 'reason' | 'until';
+export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period' | 'reason' | 'until' | 'note' | 'household' | 'urgency' | 'callback';
 
 export type Phase =
   | { kind: 'idle' }
@@ -95,11 +109,18 @@ export type Chip =
   | { kind: 'slot'; slot: SlotName; value: string; text: Text; secondary?: string }
   | { kind: 'confirm'; text: Text }
   | { kind: 'cancel'; text: Text }
+  /** add or change the note of the hold on the card */
+  | { kind: 'note'; text: Text }
   | { kind: 'openForm'; url: string; text: Text }
   | { kind: 'searchFirst'; text: Text }
+  /** which listed shelter a screening request is for; then how to make it */
+  | { kind: 'screening'; shelterId: string; shelterName: string; text: Text }
+  | { kind: 'referralHere'; shelterId: string; shelterName: string; population: string; text: Text }
   /** card buttons: they carry what they act on, so an older card never acts on a newer list */
   | { kind: 'hold'; shelter: ShelterOption; text: Text }
   | { kind: 'release'; reservationId: string; text: Text }
+  /** a hold at the user's own shelter whose person arrived */
+  | { kind: 'arrive'; hold: HoldOption; text: Text }
   /** which listed shelter a rules question is about */
   | { kind: 'rule'; rule: Rule; shelterId: string; text: Text }
   /** one of two readings of a coordinator report (D14) */
@@ -119,8 +140,8 @@ export interface RecapCard { intent: IntentName; lines: Text[] }
  * the UI turns it into words. `unused` carries the user's own words and is rendered as text only.
  */
 export type Note =
-  | { kind: 'used'; populations: string[]; county?: string; features: string[] }
-  | { kind: 'unused'; words: string[] }
+  | { kind: 'used'; populations: string[]; county?: string; features: string[]; types?: string[] }
+  | { kind: 'unused'; words: string[]; /** the search found nothing */ empty?: true }
   | { kind: 'total'; population: string; n: number; atLeast: boolean }
   | { kind: 'text'; text: Text };
 
@@ -133,6 +154,8 @@ export interface Message {
   after?: Note[];
   chips?: Chip[];
   card?: RecapCard;
+  /** part of a screening request being answered in chat: removed from the conversation when it ends (D6) */
+  sensitive?: boolean;
   /** every bot reply carries an Open-in-form link (design D9) */
   openInForm?: string;
   /** contextual help items: intent + example sentence key */

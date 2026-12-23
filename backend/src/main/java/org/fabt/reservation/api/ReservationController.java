@@ -34,10 +34,13 @@ public class ReservationController {
 
     private final ReservationService reservationService;
     private final ShelterService shelterService;
+    private final org.fabt.shelter.repository.CoordinatorAssignmentRepository coordinatorAssignmentRepository;
 
-    public ReservationController(ReservationService reservationService, ShelterService shelterService) {
+    public ReservationController(ReservationService reservationService, ShelterService shelterService,
+                                 org.fabt.shelter.repository.CoordinatorAssignmentRepository coordinatorAssignmentRepository) {
         this.reservationService = reservationService;
         this.shelterService = shelterService;
+        this.coordinatorAssignmentRepository = coordinatorAssignmentRepository;
     }
 
     @Operation(
@@ -126,8 +129,9 @@ public class ReservationController {
     @Operation(
             summary = "Confirm a reservation — client has arrived",
             description = "Transitions a HELD reservation to CONFIRMED. Decrements beds_on_hold and " +
-                    "increments beds_occupied in a new availability snapshot. Only the reservation " +
-                    "creator can confirm (COC_ADMIN/PLATFORM_ADMIN can confirm any). Returns 409 if " +
+                    "increments beds_occupied in a new availability snapshot. The reservation's creator " +
+                    "can confirm; so can a COORDINATOR assigned to the hold's shelter, which writes a " +
+                    "BED_HOLD_CONFIRMED_BY_STAFF audit row. Anyone else, a COC_ADMIN included, gets 403. Returns 409 if " +
                     "the reservation has already expired, been cancelled, or been confirmed."
     )
     @PatchMapping("/{id}/confirm")
@@ -136,7 +140,9 @@ public class ReservationController {
             @Parameter(description = "UUID of the reservation to confirm") @PathVariable UUID id,
             Authentication authentication) {
         UUID userId = UUID.fromString(authentication.getName());
-        Reservation reservation = reservationService.confirmReservation(id, userId);
+        boolean coordinator = hasRole(authentication, "ROLE_COORDINATOR");
+        Reservation reservation = reservationService.confirmReservation(id, userId, shelterId ->
+                coordinator && coordinatorAssignmentRepository.isAssigned(userId, shelterId) ? "COORDINATOR" : null);
         return ResponseEntity.ok(ReservationResponse.from(reservation));
     }
 
@@ -144,7 +150,8 @@ public class ReservationController {
             summary = "Cancel a reservation — release the held bed",
             description = "Transitions a HELD reservation to CANCELLED. Decrements beds_on_hold in a " +
                     "new availability snapshot, making the bed available again. Only the reservation " +
-                    "creator can cancel (COC_ADMIN/PLATFORM_ADMIN can cancel any). Returns 409 if " +
+                    "creator can cancel here; a COC_ADMIN releases another user's hold through Bed Maintenance " +
+                    "(POST /api/v1/admin/bed-holds/{id}/release), which records a reason. Returns 409 if " +
                     "the reservation has already expired, been cancelled, or been confirmed."
     )
     @PatchMapping("/{id}/cancel")
@@ -155,5 +162,10 @@ public class ReservationController {
         UUID userId = UUID.fromString(authentication.getName());
         Reservation reservation = reservationService.cancelReservation(id, userId);
         return ResponseEntity.ok(ReservationResponse.from(reservation));
+    }
+
+    private static boolean hasRole(Authentication authentication, String role) {
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> role.equals(a.getAuthority()));
     }
 }

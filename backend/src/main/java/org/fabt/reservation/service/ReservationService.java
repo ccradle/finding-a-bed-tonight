@@ -43,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReservationService implements HeldReservationCleaner {
 
+
     private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
     private static final int DEFAULT_HOLD_DURATION_MINUTES = 90;
 
@@ -210,6 +211,11 @@ public class ReservationService implements HeldReservationCleaner {
                 .findFirst()
                 .orElse(null);
 
+        // The shelter switched this group off: no new hold, whatever the counts say (D7a).
+        if (current != null && !current.isAcceptingNewGuests()) {
+            throw new org.fabt.shared.errors.NotAcceptingGuestsException();
+        }
+
         int bedsAvailable = current != null ? current.getBedsAvailable() : 0;
         int overflow = current != null && current.getOverflowBeds() != null
                 ? current.getOverflowBeds() : 0;
@@ -280,6 +286,19 @@ public class ReservationService implements HeldReservationCleaner {
 
     @Transactional
     public Reservation confirmReservation(UUID reservationId, UUID userId) {
+        return confirmReservation(reservationId, userId, shelterId -> null);
+    }
+
+    /**
+     * Confirm an arrival. The hold's creator may always confirm. Anyone else may only when
+     * {@code staffRole} names a role for the hold's shelter ({@code COORDINATOR} assigned to it);
+     * that confirmation writes a {@code BED_HOLD_CONFIRMED_BY_STAFF}
+     * audit row naming who confirmed (chat-task-coverage, design D8).
+     *
+     * @param staffRole given the hold's shelter, the role the caller holds for it, or null
+     */
+    @Transactional
+    public Reservation confirmReservation(UUID reservationId, UUID userId, java.util.function.Function<UUID, String> staffRole) {
         UUID tenantId = TenantContext.getTenantId();
 
         Reservation reservation = reservationRepository.findByIdAndActiveTenantId(reservationId, tenantId)
@@ -289,10 +308,12 @@ public class ReservationService implements HeldReservationCleaner {
             throw new IllegalStateException("Reservation has " + reservation.getStatus().name().toLowerCase());
         }
 
-        // Verify ownership (creator or admin)
-        if (!reservation.getUserId().equals(userId)) {
+        // The creator, or staff of the hold's shelter
+        boolean creator = reservation.getUserId().equals(userId);
+        String confirmedAs = creator ? null : staffRole.apply(reservation.getShelterId());
+        if (!creator && confirmedAs == null) {
             throw new org.springframework.security.access.AccessDeniedException(
-                    "Only the reservation creator can confirm this reservation");
+                    "Only the reservation creator or the shelter's staff can confirm this reservation");
         }
 
         int updated = reservationRepository.updateStatus(reservationId, ReservationStatus.CONFIRMED);
@@ -313,6 +334,16 @@ public class ReservationService implements HeldReservationCleaner {
         reservation.setConfirmedAt(Instant.now());
         publishEvent("reservation.confirmed", tenantId, reservation);
         metrics.reservationCounter("CONFIRMED").increment();
+        if (confirmedAs != null) {
+            Map<String, Object> audit = new HashMap<>();
+            audit.put("reservation_id", reservationId.toString());
+            audit.put("shelter_id", reservation.getShelterId().toString());
+            audit.put("population_type", reservation.getPopulationType());
+            audit.put("created_by_user_id", reservation.getUserId().toString());
+            audit.put("confirmed_as", confirmedAs);
+            auditEventPublisher.publishEvent(new AuditEventRecord(
+                    userId, reservation.getUserId(), AuditEventType.BED_HOLD_CONFIRMED_BY_STAFF, audit, null));
+        }
 
         return reservation;
     }
@@ -480,8 +511,20 @@ public class ReservationService implements HeldReservationCleaner {
         eventBus.publish(new DomainEvent("bed_hold.released_by_admin.summary", tenantId, payload));
     }
 
-    /** HELD reservations for one shelter+population in the caller's tenant (RLS-scoped). */
+    /**
+     * The shelter must be one the caller can see: in the caller's tenant, and for a DV shelter
+     * only with DV access. Row-level security on {@code reservation} covers DV visibility only,
+     * not the tenant, so every read keyed by a shelter id from a request starts here.
+     */
+    private void requireVisibleShelter(UUID shelterId) {
+        if (shelterService.findById(shelterId).isEmpty()) {
+            throw new NoSuchElementException("Shelter not found: " + shelterId);
+        }
+    }
+
+    /** HELD reservations for one shelter+population; 404 unless the shelter is in the caller's tenant. */
     public List<Reservation> findHeldByShelterAndPopulation(UUID shelterId, String populationType) {
+        requireVisibleShelter(shelterId);
         return reservationRepository.findActiveByShelterId(shelterId, populationType);
     }
 
@@ -642,12 +685,20 @@ public class ReservationService implements HeldReservationCleaner {
     }
 
     /**
-     * Find all HELD reservations for a shelter (all population types).
-     * Used by shelter deactivation cascade (Issue #108).
+     * All HELD reservations for a shelter (all population types), for the coordinator and
+     * admin list. 404 unless the shelter is in the caller's tenant.
      */
     @Transactional(readOnly = true)
     public List<Reservation> findHeldByShelterId(UUID shelterId) {
+        requireVisibleShelter(shelterId);
         return reservationRepository.findHeldByShelterId(shelterId);
+    }
+
+    /** The active holds at a shelter without any client detail: nothing encrypted is read. 404 unless the shelter is in the caller's tenant. */
+    @Transactional(readOnly = true)
+    public List<org.fabt.reservation.repository.ReservationRepository.HeldSummary> findHeldSummaryByShelterId(UUID shelterId) {
+        requireVisibleShelter(shelterId);
+        return reservationRepository.findHeldSummaryByShelterId(shelterId);
     }
 
     /**

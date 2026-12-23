@@ -15,7 +15,7 @@ describe('questions about holds', () => {
     ['hold it a little longer', 'extend'], ['I need more time on my hold', 'extend'], ['can the reservation be renewed', 'extend'],
     ['¿pueden extender la reserva?', 'extend'], ['guarden la cama otra hora por favor', 'extend'], ['necesito más tiempo con la reserva', 'extend'],
     ['how long do I have on my hold', 'mine'], ['when does my hold expire', 'mine'], ['how much time is left on my hold', 'mine'],
-    ['¿cuánto tiempo me guardan la cama?', 'mine'], ['¿cuándo vence mi reserva?', 'mine'],
+    ['¿cuánto tiempo me guardan la cama?', 'mine'], ['¿cuándo vence mi reserva?', 'mine'], ['¿cuánto tiempo le queda a mi reserva?', 'mine'],
     ['how long does a hold last', 'length'], ['what happens when the hold expires', 'length'], ['how do holds work', 'length'],
     ['¿cuánto dura una reserva?', 'length'], ['¿qué pasa cuando vence la reserva?', 'length'],
     ['what holds do I have at my shelter', 'shelter'], ['show me the holds at our shelter', 'shelter'], ['who is holding beds here', 'shelter'], ['reservas en mi refugio', 'shelter'],

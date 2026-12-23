@@ -406,6 +406,23 @@ public class ReservationRepository {
      * without scrolling. The deactivation-cascade caller does not depend on
      * order, so the ORDER BY is a no-op for that path.
      */
+    /** An active hold with nothing about the client: id, group and times only. */
+    public record HeldSummary(UUID id, String populationType, java.time.Instant createdAt, java.time.Instant expiresAt) {}
+
+    /**
+     * Active holds at a shelter, soonest to expire first, selecting only the columns of
+     * {@link HeldSummary}: the encrypted client columns are not read, so nothing is decrypted.
+     */
+    public List<HeldSummary> findHeldSummaryByShelterId(UUID shelterId) {
+        return jdbcTemplate.query(
+                "SELECT id, population_type, created_at, expires_at FROM reservation "
+                        + "WHERE shelter_id = ? AND status = 'HELD' ORDER BY expires_at ASC",
+                (rs, n) -> new HeldSummary(
+                        rs.getObject("id", UUID.class), rs.getString("population_type"),
+                        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("expires_at").toInstant()),
+                shelterId);
+    }
+
     public List<Reservation> findHeldByShelterId(UUID shelterId) {
         return jdbcTemplate.query(
                 "SELECT * FROM reservation WHERE shelter_id = ? AND status = 'HELD' "

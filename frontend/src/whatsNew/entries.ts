@@ -72,6 +72,28 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     bodyKey: 'whatsNew.chatRules.body',
     requiresChat: true,
   },
+  {
+    id: 'accepting-new-guests',
+    version: '0.70.0',
+    roles: ['COORDINATOR', 'COC_ADMIN'],
+    titleKey: 'whatsNew.accepting.title',
+    bodyKey: 'whatsNew.accepting.body',
+  },
+  {
+    id: 'result-rules-on-cards',
+    version: '0.70.0',
+    roles: ['OUTREACH_WORKER'],
+    titleKey: 'whatsNew.cardRules.title',
+    bodyKey: 'whatsNew.cardRules.body',
+  },
+  {
+    id: 'chat-everyday-tasks',
+    version: '0.70.0',
+    roles: ['OUTREACH_WORKER', 'COORDINATOR'],
+    titleKey: 'whatsNew.chatEveryday.title',
+    bodyKey: 'whatsNew.chatEveryday.body',
+    requiresChat: true,
+  },
 ];
 
 function versionParts(v: string): number[] {

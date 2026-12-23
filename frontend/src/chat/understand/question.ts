@@ -19,6 +19,8 @@ export interface QuestionSearch {
   also: string[];
   county?: string;
   features: string[];
+  /** kinds of shelter named in the sentence (chat-task-coverage 2.10) */
+  types: string[];
   /** the user's own words that were not used, in order */
   unused: string[];
   howMany: boolean;
@@ -30,7 +32,7 @@ export interface QuestionSearch {
 export type Question =
   | QuestionSearch
   /** `keep`: what was understood besides the group, carried into the search once the user answers */
-  | { kind: 'ask'; about: Ask; keep: Pick<QuestionSearch, 'county' | 'features'>; options?: string[] }
+  | { kind: 'ask'; about: Ask; keep: Pick<QuestionSearch, 'county' | 'features' | 'types'>; options?: string[] }
   /** a report that looks like a count change or a bed set aside: nothing is changed, and chat says so */
   | { kind: 'setAside' }
   /** an action, a state, a report or a reference to the screen: never a search */
@@ -117,6 +119,23 @@ const NEEDS: Record<string, string[]> = {
  */
 const NOT_A_NEED = [...SERVICE_ANIMALS,
   '(?:afraid|scared|terrified|frightened) of (?:dogs|cats|pets|animals)', 'allergic to (?:dogs|cats|pets|animals)', 'miedo a los (?:perros|gatos|animales)', 'alergic[oa] a los (?:perros|gatos|animales)'];
+
+/**
+ * Kinds of shelter, as whole phrases (chat-task-coverage 2.10). Never one word that also describes a person
+ * or a night: "it is an emergency" and "he has mental health issues" name no kind of shelter. The DV kind is
+ * not here: those searches keep the rules they have. Checked in this order, the longer kinds first.
+ */
+const KIND = '(?:housing|shelters?|programs?|beds?|living|homes?|houses?|placements?|units?)';
+const LUGAR = '(?:viviendas?|refugios?|albergues?|programas?|camas?(?: en (?:refugios?|albergues?))?|alojamientos?|casas?)';
+const TYPES: Array<[string, string[]]> = [
+  ['REENTRY_TRANSITIONAL', [`re ?entry (?:transitional )?${KIND}`, `${LUGAR} (?:transitoria |transicional )?de (?:reingreso|reinsercion)`]],
+  ['TRANSITIONAL', [`transitional ${KIND}`, `${LUGAR} (?:transitori[oa]s?|transicional(?:es)?|de transicion)`]],
+  ['PERMANENT_SUPPORTIVE', [`permanent supportive(?: ${KIND})?`, 'permanent housing', 'psh', `${LUGAR} (?:de apoyo )?permanentes?`]],
+  ['RAPID_REHOUSING', ['rapid re ?housing', 'rrh', 'realojamiento rapido']],
+  ['SUBSTANCE_USE_TREATMENT', [`substance (?:use|abuse) (?:treatment|${KIND})(?: ${KIND})?`, `(?:recovery|rehab|detox) ${KIND}`, '(?:tratamiento|programas?) (?:por|de|para) (?:el )?uso de sustancias', `${LUGAR} de (?:recuperacion|rehabilitacion)`]],
+  ['MENTAL_HEALTH_TREATMENT', [`mental health (?:treatment|${KIND})(?: ${KIND})?`, 'tratamiento de salud mental', `${LUGAR} de salud mental`]],
+  ['EMERGENCY', ['emergency (?:shelters?|housing)', '(?:refugios?|albergues?) de emergencia']],
+];
 
 const NEGATION = ['not', 'no', 'except', 'without', 'excluding', 'but no', 'sin', 'excepto', 'menos', 'salvo', 'ni'];
 
@@ -215,6 +234,7 @@ const RX = {
   familyOf: new RegExp(` ((?:family|families|familia|household|group|party|grupo) (?:of|de) ${NUM})(?= )`),
   pronoun: / (he|she|they|my|hes|shes|theyre|him|her|el|ella|ellos|ellas|mi|mis|su|sus) /,
 };
+const TYPE_RX = TYPES.map(([type, list]) => [type, phrase(list)] as const);
 const NEED_RX = Object.entries(NEEDS).map(([feature, list]) => [feature, phrase(list)] as const);
 
 interface Typed { word: string; breakBefore: boolean }
@@ -341,6 +361,9 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
   const features: string[] = [];
   for (const [feature, re] of NEED_RX) if (s.takeAll(re) > 0) features.push(feature);
 
+  const types: string[] = [];
+  for (const [type, re] of TYPE_RX) if (s.takeAll(re) > 0) types.push(type);
+
   const county = countyOf(s, opts.counties);
   const bedCue = RX.bedCue.test(all);
   const needVerb = RX.needVerb.test(all);
@@ -376,7 +399,7 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
 
   // ---- 4. Negation next to anything understood (D4 step 3) ----
   const neg = s.index(RX.negation);
-  const understood = features.length > 0 || age !== undefined || ownChild !== null || ownChildren || parent || child || minor || teen || veteran || womenOnly || man || woman || family || singleAdult;
+  const understood = features.length > 0 || types.length > 0 || age !== undefined || ownChild !== null || ownChildren || parent || child || minor || teen || veteran || womenOnly || man || woman || family || singleAdult;
   if (neg >= 0 && understood && s.words.slice(neg + 1, neg + 5).some((w) => DETAIL.has(MEANING.get(w) ?? ''))) return ask('negation');
 
   let population: string | undefined;
@@ -425,7 +448,7 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
 
   // ---- 5. Is this a bed question? (D4 step 1, the five rules) ----
   const placeWord = RX.placeWord.test(all);
-  const details = population !== undefined || features.length > 0 || county !== undefined;
+  const details = population !== undefined || features.length > 0 || types.length > 0 || county !== undefined;
   const unused = s.leftovers();
   const pronoun = RX.pronoun.test(all);
   RX.leadingCount.lastIndex = 0;
@@ -435,11 +458,11 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
     || ((population !== undefined || features.length > 0 || age !== undefined) && needVerb)
     || (details && unused.length === 0 && !opts.confirmOpen && !pronoun && !leadingCount);
   if (!isQuestion) return null;
-  return { kind: 'search', population, also, county, features, unused, howMany: RX.howMany.test(all), genderNote, childAgeNote };
+  return { kind: 'search', population, also, county, features, types, unused, howMany: RX.howMany.test(all), genderNote, childAgeNote };
 
   /** A question back, but only when the sentence is about a bed at all: "my son plays football" is not. */
   function ask(about: Ask, options?: string[]): Question {
     if (!bedCue && !needVerb) return null;
-    return { kind: 'ask', about, keep: { county, features }, options: options ? [...new Set(options)] : undefined };
+    return { kind: 'ask', about, keep: { county, features, types }, options: options ? [...new Set(options)] : undefined };
   }
 }

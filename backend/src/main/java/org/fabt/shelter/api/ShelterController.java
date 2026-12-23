@@ -164,9 +164,10 @@ public class ShelterController {
             List<AvailabilitySnapshot> snapshots) {
         if (snapshots == null || snapshots.isEmpty()) {
             return new ShelterListResponse.AvailabilitySummary(
-                    null, 0, null, null, "UNKNOWN");
+                    null, 0, null, null, "UNKNOWN", false);
         }
-        int totalAvail = snapshots.stream().mapToInt(AvailabilitySnapshot::bedsAvailable).sum();
+        // a group that is not accepting new guests has no bed to offer, as in bed search (chat-task-coverage D7a)
+        int totalAvail = snapshots.stream().filter(AvailabilitySnapshot::acceptingNewGuests).mapToInt(AvailabilitySnapshot::bedsAvailable).sum();
         java.time.Instant latest = snapshots.stream()
                 .map(AvailabilitySnapshot::snapshotTs)
                 .filter(ts -> ts != null)
@@ -177,7 +178,8 @@ public class ShelterController {
                 snapshots.stream().map(AvailabilitySnapshot::countReportedAt).toList(), java.time.Instant.now());
         String freshness = org.fabt.observability.DataFreshness.fromAgeSeconds(ageSeconds).name();
         return new ShelterListResponse.AvailabilitySummary(
-                totalAvail, snapshots.size(), latest, ageSeconds, freshness);
+                totalAvail, snapshots.size(), latest, ageSeconds, freshness,
+                snapshots.stream().anyMatch(s -> !s.acceptingNewGuests()));
     }
 
     @Operation(
@@ -315,6 +317,8 @@ public class ShelterController {
         shelterService.findById(id)
                 .orElseThrow(() -> new java.util.NoSuchElementException("Shelter not found: " + id));
 
+        // the user must be in the caller's tenant too
+        shelterService.requireUserInTenant(request.userId());
         coordinatorAssignmentRepository.assign(request.userId(), id);
         return ResponseEntity.ok().build();
     }

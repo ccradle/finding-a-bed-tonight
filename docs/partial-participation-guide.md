@@ -50,7 +50,7 @@ Nothing. Your shelter profile stays in the system but shows zero available beds.
 
 **Q: Can we mark ourselves as temporarily closed?**
 
-Set all bed counts to zero and set "accepting new guests" to No. Your shelter will appear in search results as "Currently Full" (not accepting). When you reopen, update the count.
+On your shelter card, switch "Accepting new guests" off for each group, or type "we are closed tonight" in chat. Search then shows your shelter as not accepting new guests and new holds are refused; your bed counts stay as they are. It stays that way until you switch it back.
 
 ### Getting Started
 

@@ -34,8 +34,8 @@ class ChatMetricsTest {
                 assertThat(scrape).contains("fabt_chat_turns_total{intent=\"" + intent + "\",outcome=\"" + outcome + "\"} 0.0");
             }
         }
-        assertThat(ChatMetrics.INTENTS.size() * ChatMetrics.OUTCOMES.size()).isEqualTo(52);
-        assertThat(ChatMetrics.INTENTS).contains("surge_start", "surge_end");
+        assertThat(ChatMetrics.INTENTS.size() * ChatMetrics.OUTCOMES.size()).isEqualTo(80);
+        assertThat(ChatMetrics.INTENTS).contains("surge_start", "surge_end", "my_counts", "not_updated", "how_full", "waiting_referrals", "confirm_hold", "request_referral", "shelter_holds");
         assertThat(ChatMetrics.OUTCOMES).containsExactlyInAnyOrder("matched", "partial", "miss", "fallback");
     }
 
