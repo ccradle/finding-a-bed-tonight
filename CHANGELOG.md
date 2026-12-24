@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.72.0] — 2026-12-24 — Search by distance; DV address policy on every shelter response
+
+Search from a place or the device's location, with distance on each card. A DV shelter's address and coordinates now follow the tenant's address policy on every response, not only on reads. No migration. One forced re-login.
+
 ### Added
 - Bed search applies a starting point (#319). `location.latitude` and `location.longitude` give each located shelter a `distanceMiles` and put the located shelters nearest first among those with an open bed (and again among those with none); `location.radiusMiles` leaves out located shelters beyond it. A shelter with no coordinates has no distance, is not left out, and keeps the place it has in a search with no location. Half a starting point, coordinates off the globe, or a radius not above 0 and at most 500 return 400. No screen sends a starting point yet.
 
