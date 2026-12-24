@@ -21,7 +21,7 @@ If a shelter with the **same name and city** already exists in your organization
 
 The import preview shows "Will update: N / Will create: M" before you commit, so you can verify the outcome.
 
-**DV shelter safety:** If a re-import changes a shelter's DV status (dvShelter column), the preview will flag this as a safety-sensitive change because it affects who can see the shelter's address.
+**DV shelter safety:** If a re-import changes a shelter's DV status (dvShelter column), the preview will flag this as a safety-sensitive change because it affects who can see the shelter's address. A re-import never changes a DV shelter's address or coordinates; change those in the shelter form.
 
 ## Column Reference
 

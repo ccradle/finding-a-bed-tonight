@@ -64,6 +64,7 @@
   "shelter.editDetails": "Editar Detalles",
   "shelter.name": "Nombre del Refugio",
   "shelter.address": "Dirección",
+  "shelter.locationWithheld": "La dirección y la posición en el mapa de este refugio no se muestran a su cuenta. Guardar este formulario no las cambia.",
   "shelter.dvFlag": "Refugio de Violencia Doméstica",
   "shelter.dvFlagDisabled": "Contacte a su administrador de CoC para cambiar el estado de VD",
   "shelter.dvConfirmTitle": "¿Eliminar Protección VD?",

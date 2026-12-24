@@ -70,9 +70,26 @@ public class ShelterController {
     )
     @PostMapping
     @PreAuthorize("hasRole('COC_ADMIN')")
-    public ResponseEntity<ShelterResponse> create(@Valid @RequestBody CreateShelterRequest request) {
+    public ResponseEntity<ShelterResponse> create(@Valid @RequestBody CreateShelterRequest request,
+                                                  Authentication authentication) {
         Shelter shelter = shelterService.create(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(ShelterResponse.from(shelter));
+        return ResponseEntity.status(HttpStatus.CREATED).body(responseFor(shelter, authentication));
+    }
+
+    /**
+     * A shelter as this caller may see it. The response to a change follows the same DV address
+     * policy as a read: a caller who may not read a DV shelter's address and coordinates is not
+     * sent them back after saving, deactivating or reactivating it.
+     */
+    private ShelterResponse responseFor(Shelter shelter, Authentication authentication) {
+        ShelterResponse response = ShelterResponse.from(shelter);
+        if (!shelter.isDvShelter()) {
+            return response;
+        }
+        DvAddressPolicy policy = shelterService.getDvAddressPolicy(
+                org.fabt.shared.web.TenantContext.getTenantId());
+        return redactionHelper.shouldRedact(shelter, authentication, policy)
+                ? DvAddressRedactionHelper.redactAddress(response) : response;
     }
 
     @Operation(
@@ -280,9 +297,23 @@ public class ShelterController {
             }
         }
 
+        // A caller the DV address policy does not allow to see this shelter's location cannot
+        // change it either: their form holds blanks, not the address.
+        Shelter current = shelterService.findById(id)
+                .orElseThrow(() -> new java.util.NoSuchElementException("Shelter not found: " + id));
+        if (current.isDvShelter() && redactionHelper.shouldRedact(current, authentication,
+                shelterService.getDvAddressPolicy(org.fabt.shared.web.TenantContext.getTenantId()))) {
+            // Removing DV status would publish the location they may not see.
+            if (Boolean.FALSE.equals(request.dvShelter())) {
+                throw new AccessDeniedException(
+                        "The DV address policy does not allow this account to remove DV status");
+            }
+            request = request.withoutLocation();
+        }
+
         UUID actorUserId = UUID.fromString(authentication.getName());
         Shelter shelter = shelterService.update(id, request, actorUserId);
-        return ResponseEntity.ok(ShelterResponse.from(shelter));
+        return ResponseEntity.ok(responseFor(shelter, authentication));
     }
 
     @Operation(
@@ -378,7 +409,7 @@ public class ShelterController {
                                             + " pending referrals. Confirm to proceed.",
                                     "pendingDvReferrals", confirmation.pendingDvReferrals()));
             case DeactivationResult.Success success ->
-                    ResponseEntity.ok(ShelterResponse.from(success.shelter()));
+                    ResponseEntity.ok(responseFor(success.shelter(), authentication));
         };
     }
 
@@ -395,7 +426,7 @@ public class ShelterController {
         UUID actorUserId = UUID.fromString(authentication.getName());
 
         Shelter shelter = shelterService.reactivate(id, actorUserId);
-        return ResponseEntity.ok(ShelterResponse.from(shelter));
+        return ResponseEntity.ok(responseFor(shelter, authentication));
     }
 
     private boolean hasRole(Authentication authentication, String role) {

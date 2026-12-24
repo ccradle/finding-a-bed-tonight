@@ -1,5 +1,6 @@
 package org.fabt.shelter;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -243,6 +244,195 @@ class DvAddressRedactionTest extends BaseIntegrationTest {
         Map<String, Object> location = (Map<String, Object>) resp.getBody().get("location");
         assertNotNull(location);
         assertNull(location.get("physical_address"), "HSDS should NOT include physical_address for DV shelter");
+    }
+
+    // =========================================================================
+    // Responses to a change follow the same policy as a read
+    // =========================================================================
+
+    private static final String[] LOCATION_KEYS =
+            {"addressStreet", "addressCity", "addressState", "addressZip", "latitude", "longitude"};
+
+    @Test
+    void adminOnly_assignedCoordinatorUpdate_responseHasNoLocation_andNothingIsCleared() {
+        setPolicy("ADMIN_ONLY");
+
+        ResponseEntity<Map<String, Object>> updated = change(HttpMethod.PUT, "/api/v1/shelters/" + dvShelterId,
+                "{\"phone\": \"919-555-0101\"}", assignedCoordHeaders);
+
+        assertEquals(HttpStatus.OK, updated.getStatusCode());
+        assertEquals("919-555-0101", updated.getBody().get("phone"));
+        assertNoLocation(updated.getBody(), "update by an assigned coordinator under ADMIN_ONLY");
+        assertEquals(true, updated.getBody().get("locationWithheld"));
+        assertEquals(true, getShelterFromDetail(getDetail(dvShelterId, assignedCoordHeaders)).get("locationWithheld"));
+
+        // The coordinator was never sent the location; their save must not have cleared it.
+        Map<String, Object> asAdmin = getShelterFromDetail(getDetail(dvShelterId, adminHeaders));
+        assertEquals("123 Redact St", asAdmin.get("addressStreet"));
+        assertEquals(35.78, asAdmin.get("latitude"));
+        assertEquals(-78.64, asAdmin.get("longitude"));
+    }
+
+    @Test
+    void adminOnly_assignedCoordinatorSave_withBlankOrNewLocation_changesNothingStored() {
+        setPolicy("ADMIN_ONLY");
+
+        // What a form that was never sent the location submits: blanks, and a city the user had to type.
+        ResponseEntity<Map<String, Object>> saved = change(HttpMethod.PUT, "/api/v1/shelters/" + dvShelterId,
+                "{\"phone\": \"919-555-0105\", \"addressStreet\": \"\", \"addressCity\": \"Typed City\","
+                        + " \"addressState\": \"\", \"addressZip\": \"\", \"latitude\": 1.5, \"longitude\": 2.5}",
+                assignedCoordHeaders);
+        assertEquals(HttpStatus.OK, saved.getStatusCode());
+        assertEquals("919-555-0105", saved.getBody().get("phone"));
+
+        Map<String, Object> asAdmin = getShelterFromDetail(getDetail(dvShelterId, adminHeaders));
+        assertEquals("123 Redact St", asAdmin.get("addressStreet"));
+        assertEquals("Raleigh", asAdmin.get("addressCity"));
+        assertEquals("NC", asAdmin.get("addressState"));
+        assertEquals("27601", asAdmin.get("addressZip"));
+        assertEquals(35.78, asAdmin.get("latitude"));
+        assertEquals(-78.64, asAdmin.get("longitude"));
+    }
+
+    @Test
+    void adminOnly_adminSave_stillChangesTheLocation() {
+        setPolicy("ADMIN_ONLY");
+
+        change(HttpMethod.PUT, "/api/v1/shelters/" + dvShelterId,
+                "{\"addressStreet\": \"9 New Rd\", \"latitude\": 35.5}", adminHeaders);
+
+        Map<String, Object> asAdmin = getShelterFromDetail(getDetail(dvShelterId, adminHeaders));
+        assertEquals("9 New Rd", asAdmin.get("addressStreet"));
+        assertEquals(35.5, asAdmin.get("latitude"));
+    }
+
+    @Test
+    void none_adminChanges_responsesHaveNoLocation() {
+        setPolicy("NONE");
+
+        assertNoLocation(change(HttpMethod.PUT, "/api/v1/shelters/" + dvShelterId,
+                "{\"phone\": \"919-555-0102\"}", adminHeaders).getBody(), "update under NONE");
+        ResponseEntity<Map<String, Object>> deactivated = change(HttpMethod.PATCH,
+                "/api/v1/shelters/" + dvShelterId + "/deactivate",
+                "{\"reason\": \"TEMPORARY_CLOSURE\", \"confirmDv\": true}", adminHeaders);
+        assertEquals(HttpStatus.OK, deactivated.getStatusCode());
+        assertNoLocation(deactivated.getBody(), "deactivate under NONE");
+        ResponseEntity<Map<String, Object>> reactivated = change(HttpMethod.PATCH,
+                "/api/v1/shelters/" + dvShelterId + "/reactivate", "{}", adminHeaders);
+        assertEquals(HttpStatus.OK, reactivated.getStatusCode());
+        assertNoLocation(reactivated.getBody(), "reactivate under NONE");
+    }
+
+    @Test
+    void adminAndAssigned_adminUpdate_responseKeepsLocation() {
+        setPolicy("ADMIN_AND_ASSIGNED");
+
+        Map<String, Object> body = change(HttpMethod.PUT, "/api/v1/shelters/" + dvShelterId,
+                "{\"phone\": \"919-555-0103\"}", adminHeaders).getBody();
+
+        assertEquals("123 Redact St", body.get("addressStreet"));
+        assertEquals(35.78, body.get("latitude"));
+        assertEquals(false, body.get("locationWithheld"));
+    }
+
+    @Test
+    void nonDvShelter_updateResponseKeepsLocation_underNone() {
+        setPolicy("NONE");
+
+        Map<String, Object> body = change(HttpMethod.PUT, "/api/v1/shelters/" + nonDvShelterId,
+                "{\"phone\": \"919-555-0104\"}", adminHeaders).getBody();
+
+        assertEquals("123 Redact St", body.get("addressStreet"));
+        assertEquals(35.78, body.get("latitude"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listEndpoint_dvShelterEntryHasNoLocation_underNone() {
+        setPolicy("NONE");
+        ResponseEntity<List<Map<String, Object>>> resp = restTemplate.exchange(
+                "/api/v1/shelters", HttpMethod.GET, new HttpEntity<>(adminHeaders), new ParameterizedTypeReference<>() {});
+        assertEquals(HttpStatus.OK, resp.getStatusCode());
+
+        Map<String, Object> dv = resp.getBody().stream().map(e -> (Map<String, Object>) e.get("shelter"))
+                .filter(sh -> dvShelterId.toString().equals(sh.get("id"))).findFirst().orElseThrow();
+        assertNoLocation(dv, "DV shelter in the list under NONE");
+    }
+
+    @Test
+    void none_adminCannotChangeLocation_orRemoveDvStatus() {
+        setPolicy("NONE");
+
+        ResponseEntity<Map<String, Object>> saved = change(HttpMethod.PUT, "/api/v1/shelters/" + dvShelterId,
+                "{\"addressStreet\": \"5 Other St\", \"latitude\": 1.5, \"longitude\": 2.5}", adminHeaders);
+        assertEquals(HttpStatus.OK, saved.getStatusCode());
+        assertNoLocation(saved.getBody(), "update with location fields under NONE");
+
+        ResponseEntity<Map<String, Object>> flip = change(HttpMethod.PUT, "/api/v1/shelters/" + dvShelterId,
+                "{\"dvShelter\": false}", adminHeaders);
+        assertEquals(HttpStatus.FORBIDDEN, flip.getStatusCode());
+
+        setPolicy("ADMIN_AND_ASSIGNED");
+        Map<String, Object> asAdmin = getShelterFromDetail(getDetail(dvShelterId, adminHeaders));
+        assertEquals(true, asAdmin.get("dvShelter"));
+        assertEquals("123 Redact St", asAdmin.get("addressStreet"));
+        assertEquals(35.78, asAdmin.get("latitude"));
+        assertEquals(-78.64, asAdmin.get("longitude"));
+    }
+
+    @Test
+    void none_createResponseHasNoLocation() {
+        setPolicy("NONE");
+        String body = """
+                {"name": "DV Create %s", "addressStreet": "7 Hidden Ln", "addressCity": "Raleigh",
+                 "addressState": "NC", "addressZip": "27601", "latitude": 35.7, "longitude": -78.6,
+                 "dvShelter": true, "constraints": {"populationTypesServed": ["DV_SURVIVOR"]},
+                 "capacities": [{"populationType": "DV_SURVIVOR", "bedsTotal": 2}]}
+                """.formatted(UUID.randomUUID().toString().substring(0, 8));
+
+        ResponseEntity<Map<String, Object>> created = change(HttpMethod.POST, "/api/v1/shelters", body, adminHeaders);
+
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        assertNoLocation(created.getBody(), "create under NONE");
+        assertEquals(true, created.getBody().get("locationWithheld"));
+    }
+
+    @Test
+    void importNeverChangesADvSheltersLocation() {
+        setPolicy("ADMIN_AND_ASSIGNED");
+        String name = (String) getShelterFromDetail(getDetail(dvShelterId, adminHeaders)).get("name");
+        String csv = "name,address,city,state,zip,phone\n" + name + ",99 Imported Ave,Raleigh,NC,27699,919-555-0199\n";
+
+        HttpHeaders multipart = new HttpHeaders();
+        multipart.setBearerAuth(adminHeaders.getFirst(HttpHeaders.AUTHORIZATION).replace("Bearer ", ""));
+        multipart.setContentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA);
+        var form = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        form.add("file", new org.springframework.core.io.ByteArrayResource(csv.getBytes()) {
+            @Override
+            public String getFilename() {
+                return "dv.csv";
+            }
+        });
+        ResponseEntity<String> imported = restTemplate.exchange("/api/v1/import/211", HttpMethod.POST,
+                new HttpEntity<>(form, multipart), String.class);
+        assertEquals(HttpStatus.OK, imported.getStatusCode(), imported.getBody());
+        assertTrue(imported.getBody().contains("NOT changed"), imported.getBody());
+
+        Map<String, Object> asAdmin = getShelterFromDetail(getDetail(dvShelterId, adminHeaders));
+        assertEquals("123 Redact St", asAdmin.get("addressStreet"));
+        assertEquals("27601", asAdmin.get("addressZip"));
+        assertEquals("919-555-0199", asAdmin.get("phone"));
+    }
+
+    private ResponseEntity<Map<String, Object>> change(HttpMethod method, String path, String body, HttpHeaders headers) {
+        return restTemplate.exchange(path, method, new HttpEntity<>(body, headers), new ParameterizedTypeReference<>() {});
+    }
+
+    private static void assertNoLocation(Map<String, Object> shelter, String when) {
+        assertNotNull(shelter, when);
+        for (String key : LOCATION_KEYS) {
+            assertNull(shelter.get(key), key + " must not be in the response: " + when);
+        }
     }
 
     // =========================================================================

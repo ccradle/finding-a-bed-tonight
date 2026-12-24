@@ -581,7 +581,10 @@ public class ShelterService {
         return (req.addressStreet() != null && !req.addressStreet().equals(shelter.getAddressStreet()))
                 || (req.addressCity() != null && !req.addressCity().equals(shelter.getAddressCity()))
                 || (req.addressState() != null && !req.addressState().equals(shelter.getAddressState()))
-                || (req.addressZip() != null && !req.addressZip().equals(shelter.getAddressZip()));
+                || (req.addressZip() != null && !req.addressZip().equals(shelter.getAddressZip()))
+                // coordinates are the address in another form
+                || (req.latitude() != null && !req.latitude().equals(shelter.getLatitude()))
+                || (req.longitude() != null && !req.longitude().equals(shelter.getLongitude()));
     }
 
     private String formatAddress(Shelter shelter) {
