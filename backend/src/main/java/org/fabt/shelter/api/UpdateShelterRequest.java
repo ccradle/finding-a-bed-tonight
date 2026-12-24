@@ -28,4 +28,13 @@ public record UpdateShelterRequest(
         // the service forces shelterType=DV regardless of this field.
         ShelterType shelterType
 ) {
+    /**
+     * This request with the address and coordinates left unchanged. Used when the caller may not
+     * see a DV shelter's location: their form was never sent it, so what it sends back (empty
+     * strings) must not overwrite what is stored.
+     */
+    public UpdateShelterRequest withoutLocation() {
+        return new UpdateShelterRequest(name, null, null, null, null, phone, null, null, dvShelter,
+                constraints, capacities, county, requiresVerificationCall, shelterType);
+    }
 }

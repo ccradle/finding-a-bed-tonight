@@ -147,6 +147,14 @@ public class ShelterImportService {
 
                         // Full replace: update existing shelter with all fields from import row
                         UpdateShelterRequest updateReq = buildUpdateRequest(row);
+                        if (existingShelter.isDvShelter()) {
+                            // An import carries no actor and writes no address audit, so it
+                            // never changes a DV shelter's address or coordinates.
+                            updateReq = updateReq.withoutLocation();
+                            errorDetails.add(new ImportError(rowNum, "address",
+                                    "Notice: this is a DV shelter. Its address and coordinates are NOT changed"
+                                    + " by import. Change them in the shelter form."));
+                        }
                         shelterService.update(existingShelter.getId(), updateReq);
                         updated++;
                         log.debug("Import row {}: updated existing shelter '{}' in '{}'",

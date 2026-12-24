@@ -39,6 +39,7 @@ export function ShelterEditPage() {
             shelterType: string | null;
             county: string | null;
             requiresVerificationCall: boolean;
+            locationWithheld?: boolean;
           };
           constraints: {
             sobrietyRequired: boolean; idRequired: boolean; referralRequired: boolean;
@@ -67,6 +68,7 @@ export function ShelterEditPage() {
           shelterType: detail.shelter.shelterType,
           county: detail.shelter.county,
           requiresVerificationCall: detail.shelter.requiresVerificationCall,
+          locationWithheld: detail.shelter.locationWithheld === true,
           // Slice 4 §10 — parse the JsonString once here so ShelterForm
           // works in structured space.
           constraints: detail.constraints ? {

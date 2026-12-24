@@ -61,6 +61,8 @@ export interface ShelterInitialData {
   shelterType: string | null;
   county: string | null;
   requiresVerificationCall: boolean;
+  /** The server left out the address and coordinates (DV address policy). */
+  locationWithheld?: boolean;
   constraints?: {
     sobrietyRequired: boolean;
     idRequired: boolean;
@@ -189,7 +191,11 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
     }).catch(() => { /* best-effort */ });
   }, [isEditMode, initialData?.id]);
 
-  const isFieldReadOnly = (field: string) => readOnlyFields.includes(field);
+  // The form was never sent this shelter's location, so it neither shows nor sends it.
+  const locationWithheld = initialData?.locationWithheld === true;
+  // Removing DV status would publish a location this account may not see; the server refuses it.
+  const isFieldReadOnly = (field: string) =>
+    readOnlyFields.includes(field) || (locationWithheld && field === 'dvShelter');
 
   const togglePopulationType = (type: string) => {
     setPopulationTypesServed((prev) =>
@@ -250,7 +256,7 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
       setError('Shelter name is required');
       return;
     }
-    if (!addressCity.trim()) {
+    if (!locationWithheld && !addressCity.trim()) {
       setError('City is required');
       return;
     }
@@ -263,13 +269,15 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
 
     const payload: Record<string, unknown> = {
       name: name.trim(),
-      addressStreet: addressStreet.trim(),
-      addressCity: addressCity.trim(),
-      addressState: addressState.trim(),
-      addressZip: addressZip.trim(),
+      ...(locationWithheld ? {} : {
+        addressStreet: addressStreet.trim(),
+        addressCity: addressCity.trim(),
+        addressState: addressState.trim(),
+        addressZip: addressZip.trim(),
+        latitude: latitude ? parseFloat(latitude) : null,
+        longitude: longitude ? parseFloat(longitude) : null,
+      }),
       phone: phone.trim(),
-      latitude: latitude ? parseFloat(latitude) : null,
-      longitude: longitude ? parseFloat(longitude) : null,
       // Slice 4 §8.2 + §9.1 — slice-2 entity additions sent through the
       // create/update DTOs. `shelterType` rides the V91 lockstep already
       // enforced by ShelterService (slice 2D H2): dvShelter=true forces
@@ -442,6 +450,13 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
           />
         </div>
 
+        {locationWithheld && (
+          <p data-testid="shelter-location-withheld" style={{ ...fieldGroup, color: color.textMuted, fontSize: text.sm }}>
+            <FormattedMessage id="shelter.locationWithheld" />
+          </p>
+        )}
+
+        {!locationWithheld && (<>
         <div style={fieldGroup}>
           <label htmlFor="address-street" style={labelStyle}>
             <FormattedMessage id="shelter.address" />
@@ -507,6 +522,7 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
             />
           </div>
         </div>
+        </>)}
 
         <div style={fieldGroup}>
           <label htmlFor="phone" style={labelStyle}>
@@ -522,6 +538,7 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
           />
         </div>
 
+        {!locationWithheld && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
           <div>
             <label htmlFor="latitude" style={labelStyle}>
@@ -550,6 +567,7 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
             />
           </div>
         </div>
+        )}
 
         {/* DV Shelter toggle — edit mode only */}
         {isEditMode && (

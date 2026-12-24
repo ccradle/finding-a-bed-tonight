@@ -64,6 +64,7 @@
   "shelter.editDetails": "Edit Details",
   "shelter.name": "Shelter Name",
   "shelter.address": "Address",
+  "shelter.locationWithheld": "This shelter's address and map position are not shown to your account. Saving this form does not change them.",
   "shelter.dvFlag": "Domestic Violence Shelter",
   "shelter.dvFlagDisabled": "Contact your CoC administrator to change DV status",
   "shelter.dvConfirmTitle": "Remove DV Protection?",

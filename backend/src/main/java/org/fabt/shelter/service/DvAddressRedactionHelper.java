@@ -94,7 +94,8 @@ public class DvAddressRedactionHelper {
                 response.updatedAt(),
                 response.shelterType(),               // safe to expose — taxonomy, not address
                 response.county(),                    // safe — jurisdictional, less sensitive than street
-                response.requiresVerificationCall()
+                response.requiresVerificationCall(),
+                true
         );
     }
 }

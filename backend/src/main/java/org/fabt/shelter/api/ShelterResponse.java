@@ -30,7 +30,10 @@ public record ShelterResponse(
         // entered.
         String shelterType,
         String county,
-        boolean requiresVerificationCall
+        boolean requiresVerificationCall,
+        // True when the address and coordinates were left out because the tenant's DV address
+        // policy does not let this caller see them. Lets a form tell "withheld" from "empty".
+        boolean locationWithheld
 ) {
     public static ShelterResponse from(Shelter shelter) {
         return new ShelterResponse(
@@ -52,7 +55,8 @@ public record ShelterResponse(
                 shelter.getUpdatedAt(),
                 shelter.getShelterType() != null ? shelter.getShelterType().name() : null,
                 shelter.getCounty(),
-                shelter.isRequiresVerificationCall()
+                shelter.isRequiresVerificationCall(),
+                false
         );
     }
 }

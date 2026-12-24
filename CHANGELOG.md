@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- **A DV shelter's address and coordinates follow the tenant's DV address policy on every response.** Saving, deactivating, reactivating or creating a DV shelter returned them to the caller whatever the policy said; only reads applied it. Those responses now apply it too.
+- A caller the policy does not allow to see a DV shelter's location cannot change it, and cannot remove the shelter's DV status (403). Their save no longer needs, sends or blanks the address.
+- A CSV re-import never changes a DV shelter's address or coordinates; the import result says so. Change them in the shelter form, where the change is audited.
+- A change to a DV shelter's coordinates alone now writes the address-change audit entry.
+
+### Changed
+- Shelter responses carry `locationWithheld`. The shelter form hides the address and coordinate fields when it is true.
+
 ## [v0.71.2] — 2026-12-24 — Chat: "open" an own shelter by name
 
 ### Fixed
