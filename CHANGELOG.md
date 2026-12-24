@@ -22,6 +22,10 @@ Search from a place or the device's location, with distance on each card. A DV s
 - The `Permissions-Policy` header is now `geolocation=(self), microphone=(), camera=()`: the site's own pages may ask for the device's location; embedded third-party content may not.
 - Shelter responses carry `locationWithheld`. The shelter form hides the address and coordinate fields when it is true.
 
+### Fixed
+- **Nightly backup manifest.** The row counts in a backup's manifest were taken after the dump, in separate statements, so a row written in between made the manifest disagree with a sound dump and the restore drill report a table as different. The dump and the counts now share one database snapshot. The dump itself was never affected.
+- Deploy rehearsal: the check of what a rate-limited response looks like sends its requests at once, so it no longer depends on how fast the machine starts programs.
+
 ### Security
 - What a person types in "Near" is sent in a request body and is not logged. The chosen place is held in memory only: not in browser storage or the address bar.
 - A DV shelter cannot be located through distance: no distance is computed for one, a radius never includes or excludes it, and it keeps the place it has in a search with no location, which does not depend on where it is.

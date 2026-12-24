@@ -67,10 +67,11 @@ not-applicable:
 - Frontend: "Near" field, radius, "Use my location", distance on cards (search page); the shelter form hides the location fields when the location is withheld.
 - Frontend image's nginx (`infra/docker/nginx.conf.template`): the same `Permissions-Policy` value, in its four places.
 - Scripts: `scripts/build-places-data.py` (run on a laptop once a year; not run at deploy); `scripts/deploy-rehearsal.sh` asserts the header.
+- **Backup script** (`scripts/ops/db-backup.sh`): the manifest's row counts are read in the dump's own snapshot. The timer runs the installed copy at `/opt/fabt/db-backup.sh`, so §5.4 installs the new one. The dump format, the encryption, the bucket and the timer do not change.
 - Docs and tests.
 
 **Out of scope**
-- Database (no migration), env files, compose files, Prometheus rules, Alertmanager, Grafana, Cloudflare, KEK, backup timer. `git diff --name-status v0.71.2..HEAD -- backend/src/main/resources/db/migration/ deploy/ grafana/ prometheus.yml docker-compose.yml` lists nothing.
+- Database (no migration), env files, compose files, Prometheus rules, Alertmanager, Grafana, Cloudflare, KEK, the backup timer's unit and schedule. `git diff --name-status v0.71.2..HEAD -- backend/src/main/resources/db/migration/ deploy/ grafana/ prometheus.yml docker-compose.yml` lists nothing.
 - **Host nginx: no edit.** Read on the VM 2026-12-24: `/etc/nginx/sites-available/fabt`, `/etc/nginx/nginx.conf` and `/etc/nginx/conf.d/` contain no `Permissions-Policy`, and the live site sends exactly one such header (from the container). §6.1 checks the new value arrives once.
 - Chat: it does not send a starting point yet. The microphone stays blocked by the header (#342).
 - The map and address lookup for shelters: later slices of OpenSpec `location-and-map`.
@@ -103,12 +104,14 @@ curl -sI https://findabed.org/login | grep -i '^permissions-policy'             
 | `grafana` | — | ☐ | ☐ |
 | `alertmanager` | — | ☐ | ☐ |
 | Host `nginx` | — (sets no `Permissions-Policy`, §2) | ☐ | ☐ |
+| Backup script (`/opt/fabt/db-backup.sh`) | `scripts/ops/db-backup.sh` changed | ☑ | No service: `install` the file (§5.4) |
 
 ---
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release commit**, including the new `Permissions-Policy` assertion in Step 8.12.
+- [ ] **Rehearsal within 72 h, twice, green, on the release commit**, including the new `Permissions-Policy` assertion in Step 8.12 and the backup and restore drill (Step 8.17) with the new backup script.
+- [ ] **Backup self-test** — `bash scripts/ops/db-backup.test.sh`: all checks, including the one that writes rows while a backup runs.
 - [ ] **Backend suite** on the release commit.
 - [ ] **Frontend** — unit suite, lint, type check, build; chat chunk within 81,920 bytes (chat is not changed by this release).
 - [ ] **Browser suites through nginx, local** — search near a place, device location, outreach, DV, chat DV attack, shelter edit, coordinator, import.
@@ -168,6 +171,17 @@ docker exec fabt-frontend nginx -t 2>&1 | tail -1           # syntax is ok
 ```
 The backend does not start if the place table is missing or empty, so "backend is UP" also means the table loaded.
 
+### 5.4. Install the new backup script and take one backup with it
+After §5.3 is healthy. This does not touch the running stack.
+```bash
+sha256sum /opt/fabt/db-backup.sh scripts/ops/db-backup.sh | awk '{print $1}'     # two different values before
+sudo install -m 755 scripts/ops/db-backup.sh /opt/fabt/db-backup.sh
+sha256sum /opt/fabt/db-backup.sh scripts/ops/db-backup.sh | awk '{print $1}'     # the same value twice
+sudo systemctl start fabt-db-backup.service; systemctl is-failed fabt-db-backup.service   # "inactive" or "active", not "failed"
+curl -s 'http://localhost:9090/api/v1/query?query=fabt_backup_last_run_success' | jq -r '.data.result[0].value[1]'   # 1, after one scrape
+```
+If the run fails, put the previous file back (`git show v0.71.2:scripts/ops/db-backup.sh | sudo tee /opt/fabt/db-backup.sh >/dev/null`), start the service again, and confirm success: a night without a backup is worse than a manifest that can miscount.
+
 ## 6. Post-Deploy Gates
 
 ### 6.1. Version, header, schema, metric series, alerts, errors
@@ -213,6 +227,7 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 | "Use my location" says not available although the browser was never asked | The header: §6.1's two lines. Two headers, or the old value, means something in front of the container sets it; find it before changing anything. |
 | A DV shelter shows a distance, or moves in the list when the place changes | **Full rollback at once** (the order is computed by the backend), then file it without detail in the public tracker. |
 | A DV shelter's address is shown to a role the policy excludes | **Full rollback is NOT the fix**: v0.71.2 returns it on saves. Keep v0.72.0, file it without detail, and treat it as an incident. |
+| The backup run in §5.4 fails | Restore the previous script as §5.4 says, run it, confirm `fabt_backup_last_run_success` is 1, and file what the journal says (`journalctl -u fabt-db-backup.service -n 50`). |
 | Frontend rollback | `docker tag fabt-frontend:v0.71.2-lastgood fabt-frontend:latest`, then the §5.3 compose line with `frontend` only. No re-login. The header returns to `geolocation=()`. |
 | Full rollback | Retag both `-lastgood`, re-run the §5.3 compose line; `git checkout v0.71.2`. Another forced re-login. The DV write-response defect returns with it. |
 
