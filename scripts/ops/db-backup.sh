@@ -110,7 +110,35 @@ STEP=dump
 WORK=$(mktemp -d /tmp/fabt-backup.XXXXXX); chmod 700 "$WORK"
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 NAME="fabt-$TS"
-docker exec "$PG_CONTAINER" pg_dump -U "$PG_OWNER" -d "$PG_DB" -Fc > "$WORK/$NAME.dump"
+# One snapshot for the dump and for every figure the manifest states about it. A session holds a
+# REPEATABLE READ transaction open and exports its snapshot; pg_dump reads through that snapshot and the
+# row counts are taken in the same transaction. Counted after the dump in separate statements (as before
+# 2026-12-24), a row written in between made the manifest disagree with a dump that was sound, and the
+# restore drill then reported a table as different (rehearsal v0.72.0 run 4: bed_availability 47 vs 46).
+coproc SNAP { docker exec -i "$PG_CONTAINER" psql -U "$PG_OWNER" -d "$PG_DB" -qAtX -v ON_ERROR_STOP=1; }
+exec 7>&"${SNAP[1]}" 8<&"${SNAP[0]}"
+SNAP_OUT=""
+snap_q() {   # one statement returning exactly one row; the answer is left in SNAP_OUT
+  printf '%s;\n' "$1" >&7
+  IFS= read -r -t 120 SNAP_OUT <&8 || { echo "snapshot session did not answer (step $STEP)" >&2; exit 4; }
+  SNAP_OUT=$(printf '%s' "$SNAP_OUT" | tr -d '[:space:]')
+}
+printf 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n' >&7
+snap_q "select pg_export_snapshot()"; SNAPSHOT_ID="$SNAP_OUT"
+[[ "$SNAPSHOT_ID" =~ ^[0-9A-Fa-f-]+$ ]] || { echo "no snapshot id from postgres" >&2; exit 4; }
+docker exec "$PG_CONTAINER" pg_dump -U "$PG_OWNER" -d "$PG_DB" -Fc --snapshot="$SNAPSHOT_ID" > "$WORK/$NAME.dump"
+snap_q "select (select version from flyway_schema_history where success order by installed_rank desc limit 1)"; FLYWAY_HWM="$SNAP_OUT"
+snap_q "select coalesce((select max(kek_generation) from tenant_dek),0)"; DEK_MAX_GEN="$SNAP_OUT"
+ROWS=""
+for t in tenant app_user shelter bed_availability reservation referral_token audit_events tenant_dek; do
+  # -1 for a table that does not exist; the count runs only when it does, so the transaction is never aborted
+  snap_q "select case when to_regclass('public.$t') is null then -1 else (xpath('/row/c/text()', query_to_xml('select count(*) as c from public.$t', false, true, '')))[1]::text::bigint end"
+  ROWS+="\"$t\":$SNAP_OUT,"
+done
+ROWS="${ROWS%,}"
+printf 'COMMIT;\n\\q\n' >&7 || true
+exec 7>&- 8<&-
+wait "${SNAP_PID:-}" 2>/dev/null || true
 PLAIN_SIZE=$(stat -c %s "$WORK/$NAME.dump"); [[ "$PLAIN_SIZE" -gt 1024 ]] || { echo "dump suspiciously small ($PLAIN_SIZE B)" >&2; exit 4; }
 SHA_PLAIN=$(sha256sum "$WORK/$NAME.dump" | awk '{print $1}')
 
@@ -121,16 +149,13 @@ CIPHER_SIZE=$(stat -c %s "$WORK/$NAME.dump.age")
 SHA_CIPHER=$(sha256sum "$WORK/$NAME.dump.age" | awk '{print $1}')
 
 STEP=manifest
-FLYWAY_HWM=$(psql1 "select version from flyway_schema_history where success order by installed_rank desc limit 1")
+# FLYWAY_HWM, DEK_MAX_GEN and ROWS were read in the dump's own snapshot (step dump).
 # KEK generation: the RUNNING backend's configured generation (actuator gauge) is authoritative — it is what a
 # restore must reproduce in .env.prod. tenant_dek max is recorded alongside and used as the fallback when the
 # backend is not reachable (e.g. self-test without a backend).
-DEK_MAX_GEN=$(psql1 "select coalesce(max(kek_generation),0) from tenant_dek")
 KEK_GEN=$( { curl -sf --max-time 5 "${FABT_BACKEND_METRICS_URL:-http://localhost:9091/actuator/prometheus}" 2>/dev/null || true; } | awk '$1 ~ /^fabt_kek_generation(\{|$)/ {printf "%d", $2; exit}')   # series may carry labels: name{...} value
 [[ -n "$KEK_GEN" ]] || KEK_GEN="$DEK_MAX_GEN"
 PG_VERSION=$(psql1 "show server_version")
-row_count() { psql1 "select count(*) from $1" 2>/dev/null || echo -1; }
-ROWS=$(for t in tenant app_user shelter bed_availability reservation referral_token audit_events tenant_dek; do printf '"%s":%s,' "$t" "$(row_count "$t")"; done | sed 's/,$//')
 image_id() { local id; id=$(docker inspect --format '{{.Image}}' "$1" 2>/dev/null) || { echo unknown; return 0; }; echo "${id:7:12}"; }
 IMG_BACKEND=$(image_id fabt-backend)
 IMG_FRONTEND=$(image_id fabt-frontend)

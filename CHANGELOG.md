@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.72.0] — 2026-12-24 — Search by distance; DV address policy on every shelter response
+
+Search from a place or the device's location, with distance on each card. A DV shelter's address and coordinates now follow the tenant's address policy on every response, not only on reads. No migration. One forced re-login.
+
 ### Added
 - Bed search applies a starting point (#319). `location.latitude` and `location.longitude` give each located shelter a `distanceMiles` and put the located shelters nearest first among those with an open bed (and again among those with none); `location.radiusMiles` leaves out located shelters beyond it. A shelter with no coordinates has no distance, is not left out, and keeps the place it has in a search with no location. Half a starting point, coordinates off the globe, or a radius not above 0 and at most 500 return 400. No screen sends a starting point yet.
 
@@ -17,6 +21,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - The `Permissions-Policy` header is now `geolocation=(self), microphone=(), camera=()`: the site's own pages may ask for the device's location; embedded third-party content may not.
 - Shelter responses carry `locationWithheld`. The shelter form hides the address and coordinate fields when it is true.
+
+### Fixed
+- **Nightly backup manifest.** The row counts in a backup's manifest were taken after the dump, in separate statements, so a row written in between made the manifest disagree with a sound dump and the restore drill report a table as different. The dump and the counts now share one database snapshot. The dump itself was never affected.
+- Deploy rehearsal: the check of what a rate-limited response looks like sends its requests at once, so it no longer depends on how fast the machine starts programs.
 
 ### Security
 - What a person types in "Near" is sent in a request body and is not logged. The chosen place is held in memory only: not in browser storage or the address bar.

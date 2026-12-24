@@ -1096,16 +1096,28 @@ else
     # the rejection shape: JSON ApiError + headers. The bucket leaks 1 request a second, and the bearer request above
     # takes long enough that the next anonymous request can pass (a 401 with no body: seen 2026-12-22, run 2 of
     # v0.68.0). So refill the bucket and keep the first response that is a 429.
+    # Eight at once, each saving its own headers and body: requests sent one after another cannot outrun a
+    # 1-a-second bucket on a machine that takes ~0.4 s to start curl (both v0.72.0 rehearsals, 2026-12-24,
+    # got eight 401s and never saw the 429 this gate is about).
     REJ_HDRS=""
-    for _ in 1 2 3 4 5 6 7 8; do
-        REJ_HDRS="$(curl -s -D - -o "$ARTIFACT_DIR/edge-429-body.json" -H 'X-Real-IP: 203.0.113.3' "$NGX/api/v1/shelters" | tr -d '\r')"
-        echo "$REJ_HDRS" | grep -q '^HTTP/1.1 429' && break
+    REJ_ARGS=()
+    for REJ_I in 1 2 3 4 5 6 7 8; do
+        REJ_ARGS+=(--next -s -D "$ARTIFACT_DIR/edge-429-$REJ_I.hdr" -o "$ARTIFACT_DIR/edge-429-$REJ_I.json" -H 'X-Real-IP: 203.0.113.3' "$NGX/api/v1/shelters")
+    done
+    curl --parallel --parallel-immediate --parallel-max 8 "${REJ_ARGS[@]:1}" 2>>"$LOG" || true
+    : > "$ARTIFACT_DIR/edge-429-body.json"
+    for REJ_I in 1 2 3 4 5 6 7 8; do
+        if tr -d '\r' < "$ARTIFACT_DIR/edge-429-$REJ_I.hdr" 2>/dev/null | grep -q '^HTTP/1.1 429'; then
+            REJ_HDRS="$(tr -d '\r' < "$ARTIFACT_DIR/edge-429-$REJ_I.hdr")"
+            cp "$ARTIFACT_DIR/edge-429-$REJ_I.json" "$ARTIFACT_DIR/edge-429-body.json"
+            break
+        fi
     done
     if echo "$REJ_HDRS" | grep -q '^HTTP/1.1 429' && echo "$REJ_HDRS" | grep -qi '^Retry-After:' && echo "$REJ_HDRS" | grep -qi '^Content-Security-Policy:' \
         && grep -q '"error":"rate_limited"' "$ARTIFACT_DIR/edge-429-body.json"; then
         ok "  429 contract: JSON rate_limited body, Retry-After, security headers"
     else
-        fail "EDGE_429_SHAPE" "429 response missing JSON body / Retry-After / security headers (see $ARTIFACT_DIR/edge-429-body.json)"
+        fail "EDGE_429_SHAPE" "no 429 among eight parallel anonymous requests, or it lacks the JSON body / Retry-After / security headers (see $ARTIFACT_DIR/edge-429-*.hdr)"
     fi
 
     sleep 1   # let every bucket drain to its base rate before the next scenario
@@ -1194,6 +1206,16 @@ else
     else
         fail "EDGE_PROTO" "HSTS with X-Forwarded-Proto=https: $HSTS_WITH, without: $HSTS_WITHOUT (expected 1 / 0; pass-through or valve protocol-header broken)"
     fi
+    # k2. Permissions-Policy (location-and-map L4): the site's own pages may ask for the device's location
+    #     and nothing else may. Both the static page (nginx) and an API path (Spring, behind nginx) say so.
+    for PP_PATH in / /api/v1/version; do
+        PP="$(curl -s -D - -o /dev/null -H 'X-Real-IP: 203.0.113.13' "$NGX$PP_PATH" | tr -d '\r' | grep -i '^permissions-policy:' || true)"
+        if [[ "$(printf '%s\n' "$PP" | grep -c .)" -eq 1 ]] && printf '%s' "$PP" | grep -q 'geolocation=(self), microphone=(), camera=()'; then
+            ok "  Permissions-Policy on $PP_PATH: geolocation=(self), microphone=(), camera=() (one header)"
+        else
+            fail "EDGE_PERMISSIONS_POLICY" "$PP_PATH sent '$PP' (expected exactly one header with geolocation=(self), microphone=(), camera=())"
+        fi
+    done
     # l. restore the .env.rehearsal rates and re-assert the rendered file
     unset FABT_NGINX_RATE_API_ANON FABT_NGINX_BURST_API_ANON FABT_NGINX_RATE_API_ADDR FABT_NGINX_BURST_API_ADDR \
           FABT_NGINX_RATE_AUTH_IP FABT_NGINX_BURST_AUTH_IP FABT_NGINX_RATE_API_GLOBAL FABT_NGINX_BURST_API_GLOBAL \
