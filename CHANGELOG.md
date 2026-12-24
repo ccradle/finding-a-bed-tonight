@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.71.1] — 2026-12-24 — Chat: a rule asked by position, and closing an own shelter by name
+
+### Added
+- **"Close Oak Commons for the night", "reopen Oak Commons".** A coordinator or CoC admin can name one of their own shelters with "close" or "reopen" in chat (English and Spanish). Chat reads the counts and shows the same card as "we are closed tonight"; nothing is sent before Confirm. It is the switch for new guests, not a way to remove a shelter, and the card says so.
+
+### Fixed
+- "The first one max stay" got "I did not catch that": the words that say which shelter counted against the limit for a question with no question word. Found on the live site after v0.71.0.
+
+No server change beyond the version number. No migration and no new setting.
+
 ## [v0.71.0] — 2026-12-23 — Chat understands everyday wording
 
 ### Changed
