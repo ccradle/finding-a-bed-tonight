@@ -7,14 +7,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Bed search applies a starting point (#319). `location.latitude` and `location.longitude` give each located shelter a `distanceMiles` and put the located shelters nearest first among those with an open bed (and again among those with none); `location.radiusMiles` leaves out located shelters beyond it. A shelter with no coordinates has no distance, is not left out, and keeps the place it has in a search with no location. Half a starting point, coordinates off the globe, or a radius not above 0 and at most 500 return 400. No screen sends a starting point yet.
+
+### Changed
+- Shelter responses carry `locationWithheld`. The shelter form hides the address and coordinate fields when it is true.
+
 ### Security
+- A DV shelter cannot be located through distance: no distance is computed for one, a radius never includes or excludes it, and it keeps the place it has in a search with no location, which does not depend on where it is.
+- The starting point is used for the one request and is not written to the search log, metrics or logs. The debug line for an unreadable request body no longer quotes the value that could not be read.
 - **A DV shelter's address and coordinates follow the tenant's DV address policy on every response.** Saving, deactivating, reactivating or creating a DV shelter returned them to the caller whatever the policy said; only reads applied it. Those responses now apply it too.
 - A caller the policy does not allow to see a DV shelter's location cannot change it, and cannot remove the shelter's DV status (403). Their save no longer needs, sends or blanks the address.
 - A CSV re-import never changes a DV shelter's address or coordinates; the import result says so. Change them in the shelter form, where the change is audited.
 - A change to a DV shelter's coordinates alone now writes the address-change audit entry.
-
-### Changed
-- Shelter responses carry `locationWithheld`. The shelter form hides the address and coordinate fields when it is true.
 
 ## [v0.71.2] — 2026-12-24 — Chat: "open" an own shelter by name
 

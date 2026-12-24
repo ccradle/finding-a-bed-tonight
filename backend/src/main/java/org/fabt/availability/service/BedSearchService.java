@@ -115,6 +115,11 @@ public class BedSearchService {
         // Get all shelters for the tenant
         List<Shelter> shelters = shelterService.findByTenantId();
 
+        // shelter-match-rules D13. The starting point is about a person: it is read here and
+        // goes nowhere else (not to the search log, metrics or logs).
+        BedSearchRequest.LocationFilter from = SearchDistance.hasStartingPoint(request.location())
+                ? request.location() : null;
+
         List<BedSearchResult> results = new ArrayList<>();
 
         for (Shelter shelter : shelters) {
@@ -247,6 +252,17 @@ public class BedSearchService {
                         listed.documentationRequired());
             }
 
+            // Distance (D13). Never computed for a DV shelter: its coordinates take no part in
+            // the radius, the distance or the order, so no series of searches can place it.
+            // A shelter without coordinates has no distance either, and is not ruled out.
+            Double distanceMiles = null;
+            if (from != null && !shelter.isDvShelter()
+                    && shelter.getLatitude() != null && shelter.getLongitude() != null) {
+                double miles = SearchDistance.milesTo(from, shelter.getLatitude(), shelter.getLongitude());
+                if (from.radiusMiles() != null && miles > from.radiusMiles()) continue;
+                distanceMiles = SearchDistance.shown(miles);
+            }
+
             // Redact location data for DV shelters — FVPSA compliance.
             // Address shared verbally during warm handoff only.
             String address = shelter.isDvShelter() ? null : formatAddress(shelter);
@@ -263,7 +279,7 @@ public class BedSearchService {
                     popAvail,
                     dataAgeSeconds,
                     freshness,
-                    null, // distanceMiles — placeholder until geo-search change
+                    distanceMiles,
                     constraintsSummary,
                     surgeActive,
                     shelter.isDvShelter(),
@@ -289,6 +305,10 @@ public class BedSearchService {
                     return -totalAvail; // descending
                 }));
 
+        if (from != null) {
+            orderLocatedByDistance(results, surgeActive);
+        }
+
         // Apply limit
         int limit = request.limitOrDefault();
         List<BedSearchResult> limited = results.size() > limit
@@ -296,6 +316,43 @@ public class BedSearchService {
                 : results;
 
         return new BedSearchResponse(limited, results.size());
+    }
+
+    /**
+     * Nearer first, without moving any shelter that has no distance (shelter-match-rules D13).
+     *
+     * <p>{@code ranked} is in the order of a search with no starting point. Within the shelters
+     * that have an open bed, and again within those that have none, the shelters with a distance
+     * are put nearest first into the places shelters with a distance already hold. A shelter
+     * without one (every DV shelter) stays exactly where it was, so its place says nothing about
+     * where it is, and a caller with DV access does not lose it down the list.</p>
+     */
+    static void orderLocatedByDistance(List<BedSearchResult> ranked, boolean surgeActive) {
+        int start = 0;
+        while (start < ranked.size()) {
+            boolean open = hasOpenBed(ranked.get(start), surgeActive);
+            int end = start;
+            while (end < ranked.size() && hasOpenBed(ranked.get(end), surgeActive) == open) end++;
+
+            List<Integer> places = new ArrayList<>();
+            List<BedSearchResult> located = new ArrayList<>();
+            for (int i = start; i < end; i++) {
+                if (ranked.get(i).distanceMiles() != null) {
+                    places.add(i);
+                    located.add(ranked.get(i));
+                }
+            }
+            located.sort(Comparator.comparing(BedSearchResult::distanceMiles)); // stable: ties keep their rank
+            for (int k = 0; k < places.size(); k++) {
+                ranked.set(places.get(k), located.get(k));
+            }
+            start = end;
+        }
+    }
+
+    private static boolean hasOpenBed(BedSearchResult r, boolean surgeActive) {
+        return r.availability().stream()
+                .mapToInt(a -> a.bedsAvailable() + (surgeActive ? a.overflowBeds() : 0)).sum() > 0;
     }
 
     private String formatAddress(Shelter shelter) {
