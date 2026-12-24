@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { askDeviceLocation, roundForSearch } from './deviceLocation';
+import { PROMPT_ALLOWANCE_MS, askDeviceLocation, roundForSearch } from './deviceLocation';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -16,6 +16,22 @@ describe('device location for a search (OpenSpec location-and-map L4)', () => {
 
     expect(await askDeviceLocation()).toEqual({ latitude: 35.595, longitude: -82.551 });
     expect(getCurrentPosition.mock.calls[0][2]).toMatchObject({ enableHighAccuracy: false });
+  });
+
+  it('keeps only the rounded latitude and longitude', async () => {
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: (ok: (p: unknown) => void) => ok({
+      coords: { latitude: 35.595058, longitude: -82.551487, accuracy: 12, altitude: 650, heading: 90, speed: 1 }, timestamp: 1,
+    }) } });
+    expect(Object.keys((await askDeviceLocation())!).sort()).toEqual(['latitude', 'longitude']);
+  });
+
+  it('gives null when the permission prompt is never answered', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: () => { /* the prompt is left open */ } } });
+    const asked = askDeviceLocation(10_000);
+    await vi.advanceTimersByTimeAsync(10_000 + PROMPT_ALLOWANCE_MS);
+    expect(await asked).toBeNull();
+    vi.useRealTimers();
   });
 
   it('gives null when refused, and when the browser has no geolocation', async () => {

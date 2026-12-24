@@ -35,7 +35,7 @@ test.describe('Search from the device location', () => {
 
     const search = page.waitForRequest((r) => r.url().endsWith('/api/v1/queries/beds') && (r.postData() ?? '').includes('"location"'));
     await page.getByTestId('near-use-device').click();
-    await expect(page.getByTestId('near-chosen')).toHaveText('Nearest to my location');
+    await expect(page.getByTestId('near-chosen')).toHaveText(/^Nearest to where you were at \d{1,2}:\d{2}/);
     await expect(page.getByTestId('near-chosen')).toBeFocused();
 
     const body = JSON.parse((await search).postData() ?? '{}') as { location: { latitude: number; longitude: number } };

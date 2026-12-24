@@ -14,7 +14,7 @@ Feature: Security response headers
     And match responseHeaders['X-Content-Type-Options'][0] == 'nosniff'
     And match responseHeaders['X-Frame-Options'][0] == 'DENY'
     And match responseHeaders['Referrer-Policy'][0] == 'strict-origin-when-cross-origin'
-    And match responseHeaders['Permissions-Policy'][0] == 'geolocation=(), microphone=(), camera=()'
+    And match responseHeaders['Permissions-Policy'][0] == 'geolocation=(self), microphone=(), camera=()'
 
   Scenario: Security headers present on unauthenticated response
     Given path '/api/v1/shelters'

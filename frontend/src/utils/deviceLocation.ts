@@ -7,17 +7,30 @@
  */
 export interface RoundedPosition { latitude: number; longitude: number }
 
+/** How long a person is given to answer the browser's permission prompt. */
+export const PROMPT_ALLOWANCE_MS = 20_000;
+
 export function roundForSearch(degrees: number): number {
   return Math.round(degrees * 1000) / 1000;
 }
 
 /** Resolves with the rounded position, or null when it is refused, unavailable or times out. */
 export function askDeviceLocation(timeoutMs = 10_000): Promise<RoundedPosition | null> {
-  return new Promise((resolve) => {
+  return new Promise((done) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      resolve(null);
+      done(null);
       return;
     }
+    // The browser's own timeout starts only once permission is given. A prompt that is left
+    // unanswered would wait for ever, so this clock covers the prompt as well.
+    let answered = false;
+    const resolve = (value: RoundedPosition | null) => {
+      if (answered) return;
+      answered = true;
+      clearTimeout(clock);
+      done(value);
+    };
+    const clock = setTimeout(() => resolve(null), timeoutMs + PROMPT_ALLOWANCE_MS);
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({
         latitude: roundForSearch(pos.coords.latitude),
