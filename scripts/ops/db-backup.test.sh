@@ -39,6 +39,21 @@ chk "pg_restore --list reads the dump" 'docker exec -i "$C" sh -c "cat > /tmp/p.
 chk "metric success=1 with timestamp + kek gen" 'grep -q "^fabt_backup_last_run_success 1" "$T/m/backup.prom" && grep -q "^fabt_backup_last_success_timestamp_seconds [0-9]" "$T/m/backup.prom" && grep -q "^fabt_backup_kek_generation 2" "$T/m/backup.prom"'
 TS1=$(awk '/^fabt_backup_last_success_timestamp_seconds /{print $2}' "$T/m/backup.prom")
 chk "no secret-looking output in log (no AGE-SECRET, no ocid, no password=)" '! grep -qiE "AGE-SECRET|ocid1\.|password=" "$T/run1.log"'
+echo "== run 1b: rows written while the backup runs; the manifest must count what the dump holds"
+( for i in $(seq 1 400); do docker exec "$C" psql -q -U fabt -d fabt -c "insert into bed_availability values ($i)" >/dev/null 2>&1 || true; done ) &
+WRITER=$!
+sleep 1
+AGE_RECIPIENT="$REC" FABT_BACKUP_DRY_KEEP_DIR="$T/keepb" bash scripts/ops/db-backup.sh --dry-upload --pg-container "$C" --metrics-dir "$T/mb" --prefix rehearsal/ > "$T/run1b.log" 2>&1 || { cat "$T/run1b.log"; fails=$((fails+1)); }
+DURING=$(docker exec "$C" psql -tAq -U fabt -d fabt -c "select count(*) from bed_availability" | tr -d '[:space:]')
+kill $WRITER 2>/dev/null || true; wait $WRITER 2>/dev/null || true
+MB=$(ls "$T"/keepb/*.manifest.json); DB=$(ls "$T"/keepb/*.dump.age)
+age -d -i "$T/id.txt" -o "$T/plainb.dump" "$DB"
+docker exec "$C" psql -q -U fabt -d postgres -c "create database restored" >/dev/null
+docker exec -i "$C" sh -c "cat > /tmp/pb.dump && pg_restore -U fabt -d restored --no-owner /tmp/pb.dump" < "$T/plainb.dump"
+RESTORED=$(docker exec "$C" psql -tAq -U fabt -d restored -c "select count(*) from bed_availability" | tr -d '[:space:]')
+chk "the writer was writing during the backup (rows right after the run: $DURING)" '[[ "$DURING" -gt 0 ]]'
+chk "manifest bed_availability ($(jq -r .row_counts.bed_availability "$MB")) equals the restored dump ($RESTORED)" '[[ "$(jq -r .row_counts.bed_availability "$MB")" == "$RESTORED" ]]'
+chk "a table that does not exist counts as -1" 'docker exec "$C" psql -q -U fabt -d fabt -c "drop table referral_token" >/dev/null && AGE_RECIPIENT="$REC" FABT_BACKUP_DRY_KEEP_DIR="$T/keepc" bash scripts/ops/db-backup.sh --dry-upload --pg-container "$C" --metrics-dir "$T/mc" --prefix rehearsal/ > "$T/run1c.log" 2>&1 && [[ "$(jq -r .row_counts.referral_token "$T"/keepc/*.manifest.json)" == "-1" ]]'
 echo "== run 2: failure path (bad container)"
 set +e; AGE_RECIPIENT="$REC" bash scripts/ops/db-backup.sh --dry-upload --pg-container no-such-container --metrics-dir "$T/m" > "$T/run2.log" 2>&1; rc=$?; set -e
 chk "run 2 exits non-zero" '[[ $rc -ne 0 ]]'
