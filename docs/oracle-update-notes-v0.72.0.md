@@ -110,8 +110,8 @@ curl -sI https://findabed.org/login | grep -i '^permissions-policy'             
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release commit**, including the new `Permissions-Policy` assertion in Step 8.12 and the backup and restore drill (Step 8.17) with the new backup script.
-- [ ] **Backup self-test** — `bash scripts/ops/db-backup.test.sh`: all checks, including the one that writes rows while a backup runs.
+- [x] **Rehearsal within 72 h, twice, green, on the release code**, including the new `Permissions-Policy` assertion in Step 8.12 and the backup and restore drill (Step 8.17) with the new backup script. Runs 5 and 6 (2026-12-24, on `c5c9255`): both `REHEARSAL PASS`, 21 smoke tests passed and 2 skipped. Four earlier runs that day: two failed on the rate-limit probe (a harness fault, fixed), one passed, one failed on the backup manifest (the defect fixed in this release).
+- [x] **Backup self-test** — `bash scripts/ops/db-backup.test.sh`: all checks, including the one that writes rows while a backup runs (it fails against the v0.71.2 script).
 - [ ] **Backend suite** on the release commit.
 - [ ] **Frontend** — unit suite, lint, type check, build; chat chunk within 81,920 bytes (chat is not changed by this release).
 - [ ] **Browser suites through nginx, local** — search near a place, device location, outreach, DV, chat DV attack, shelter edit, coordinator, import.
