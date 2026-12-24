@@ -260,6 +260,16 @@ class DemoGuardFilterTest {
     }
 
     @Test
+    void place_lookup_allowed() throws ServletException, IOException {
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/queries/places");
+
+        filter.doFilterInternal(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
     void reservation_create_allowed() throws ServletException, IOException {
         request.setMethod("POST");
         request.setRequestURI("/api/v1/reservations");
