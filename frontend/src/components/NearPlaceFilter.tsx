@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { api } from '../services/api';
+import { askDeviceLocation } from '../utils/deviceLocation';
 import { color } from '../theme/colors';
 import { text, weight } from '../theme/typography';
 
@@ -22,7 +23,7 @@ interface Props {
   onRadiusChange: (miles: number | null) => void;
 }
 
-type Status = 'idle' | 'looking' | 'none' | 'choose' | 'error';
+type Status = 'idle' | 'looking' | 'none' | 'choose' | 'error' | 'locating' | 'noDevice';
 
 const field = {
   padding: '11px 14px', borderRadius: 10, border: `2px solid ${color.border}`, fontSize: text.base,
@@ -89,6 +90,24 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
       if (mine !== lookup.current) return;
       setMatches([]);
       setStatus('error');
+    }
+  };
+
+  // Only ever called from the button: the device is not asked on its own (L4).
+  const locateDevice = async () => {
+    if (status === 'locating') return;
+    lookup.current++;
+    setMatches([]);
+    setStatus('locating');
+    const here = await askDeviceLocation();
+    if (here) {
+      focusChosen.current = true;
+      onChange({ label: intl.formatMessage({ id: 'search.near.myLocation' }), ...here });
+      setStatus('idle');
+      setTyped('');
+    } else {
+      setStatus('noDevice');
+      input.current?.focus();
     }
   };
 
@@ -159,6 +178,15 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
           >
             <FormattedMessage id="search.near.find" />
           </button>
+          <button
+            type="button"
+            data-testid="near-use-device"
+            onClick={() => void locateDevice()}
+            disabled={status === 'locating'}
+            style={button}
+          >
+            <FormattedMessage id="search.near.useDevice" />
+          </button>
         </div>
       )}
 
@@ -183,7 +211,8 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
         </div>
       )}
       <p role="status" data-testid="near-status" style={{ margin: '8px 0 0', fontSize: text.sm, color: color.textSecondary, minHeight: 0 }}>
-        {status === 'looking' && <FormattedMessage id="search.near.looking" />}
+        {(status === 'looking' || status === 'locating') && <FormattedMessage id="search.near.looking" />}
+        {status === 'noDevice' && <FormattedMessage id="search.near.noDevice" />}
         {status === 'none' && <FormattedMessage id="search.near.none" />}
         {status === 'error' && <FormattedMessage id="search.near.error" />}
         {status === 'choose' && <FormattedMessage id="search.near.choose" />}
