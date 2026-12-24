@@ -17,7 +17,7 @@ import { readSurgeRequest, readUntilAnswer, resolveUntil, REASON_KEYS, REASON_MA
 import type { CountChange } from '../parser/intents';
 import { readQuestion, type Question, type QuestionSearch } from '../understand/question';
 import { isSurgeQuestion, namedWithOrdinal, plain, readRulesQuestion, sameShelter, type Rule, type RulesQuestion } from '../understand/rules';
-import { readGist, readListedRule, withoutNames } from '../understand/gist';
+import { readGist, readIntakeByName, readListedRule, withoutNames } from '../understand/gist';
 import { readEverydayTask, type EverydayTask } from '../understand/tasks';
 import { isOldCount, oldCountAdvice } from '../../utils/countAge';
 import { parseCandidates, isTie, type Grammar, type ParsedIntent } from '../parser/parser';
@@ -1215,6 +1215,10 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       const loose = (s.phase.kind === 'idle' || s.phase.kind === 'result') && (candidates.length === 0 || candidates[0].intent === 'search_beds')
         && !(mayCount && (readCapacityReport(raw) || readCountReport(raw)));
       if (loose) {
+        // "close Oak Commons for the night": one of the user's own shelters by name
+        const byName = mayCount ? readIntakeByName(raw, ctx.myShelters.map((m) => m.name)) : null;
+        const own = byName && ctx.myShelters.find((m) => m.name === byName.name);
+        if (byName && own) return handleParsed(setPhase(s, { kind: 'idle' }), { intent: 'update_counts', lang: ctx.locale, slots: { accepting: byName.accepting, shelterId: own.id, shelterName: own.name } as Slots, bound: 1, textSlots: 0, mode: 'strict', template: '' });
         const guess = gistTask(s, raw);
         if (guess) return guess;
       }
