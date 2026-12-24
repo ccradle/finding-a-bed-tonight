@@ -8,6 +8,7 @@ import { DataAge } from '../components/DataAge';
 import { RuleTags } from '../components/RuleTags';
 import { clockTime } from '../utils/clock';
 import { OldCountAdvice } from '../components/OldCountAdvice';
+import { NearPlaceFilter, type StartPoint } from '../components/NearPlaceFilter';
 import { isOldCount } from '../utils/countAge';
 import { text, weight, leading } from '../theme/typography';
 import { color } from '../theme/colors';
@@ -230,6 +231,13 @@ export function OutreachSearch() {
   // DV chip gated on dvAccess at render time per H1).
   const [shelterTypes, setShelterTypes] = useState<string[]>(deepLink.types);
   const [county, setCounty] = useState(deepLink.county ?? '');
+  // Where the search starts from. In memory only (location-and-map L5): not in storage or the URL.
+  const [startPoint, setStartPoint] = useState<StartPoint | null>(null);
+  const [radiusMiles, setRadiusMiles] = useState<number | null>(null);
+  // True when the list on screen came from a search with a starting point. Distances are shown
+  // from this, not from the field, so a failed or superseded search never mislabels the list.
+  const [resultsLocated, setResultsLocated] = useState(false);
+  const searchSeq = useRef(0);
   const [acceptsFelonies, setAcceptsFelonies] = useState(deepLink.acceptsFelonies);
   const [searchText, setSearchText] = useState('');
   // A later navigation to this route with new params (the chat sheet open on this
@@ -247,6 +255,9 @@ export function OutreachSearch() {
     setCounty(d.county ?? '');
     setAcceptsFelonies(d.acceptsFelonies);
     setSearchText('');
+    // a link from chat states the whole search; chat sends no starting point
+    setStartPoint(null);
+    setRadiusMiles(null);
   }, [location.search]);
   const [selectedShelter, setSelectedShelter] = useState<ShelterDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -302,6 +313,7 @@ export function OutreachSearch() {
   }, [asked, isOnline, navigate, location.pathname, location.search, location.hash]);
 
   const fetchBeds = useCallback(async () => {
+    const seq = ++searchSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -317,15 +329,26 @@ export function OutreachSearch() {
       if (shelterTypes.length > 0) body.shelterTypes = shelterTypes;
       if (county) body.county = county;
       if (acceptsFelonies) body.acceptsFelonies = true;
+      if (startPoint) {
+        body.location = {
+          latitude: startPoint.latitude,
+          longitude: startPoint.longitude,
+          ...(radiusMiles ? { radiusMiles } : {}),
+        };
+      }
 
       const data = await api.post<BedSearchResponse>('/api/v1/queries/beds', body);
+      // a later search has started: its answer is the one to show
+      if (seq !== searchSeq.current) return;
       setResults(data?.results || []);
+      setResultsLocated(startPoint != null);
     } catch {
+      if (seq !== searchSeq.current) return;
       setError(intl.formatMessage({ id: 'search.error' }));
     } finally {
-      setLoading(false);
+      if (seq === searchSeq.current) setLoading(false);
     }
-  }, [populationType, petsAllowed, wheelchairAccessible, shelterTypes, county, acceptsFelonies, intl]);
+  }, [populationType, petsAllowed, wheelchairAccessible, shelterTypes, county, acceptsFelonies, startPoint, radiusMiles, intl]);
 
   // Guard against StrictMode's dev-only mount/unmount/remount, which otherwise fires the
   // beds query twice on every outreach page load (#224). Prod mounts once.
@@ -638,6 +661,7 @@ export function OutreachSearch() {
   });
   // Old-count advice is said once above the list when every result is old,
   // so that people do not learn to skip it on each card (shelter-facts D5).
+  const withoutDistance = filtered.filter((r) => r.distanceMiles == null).length;
   const allCountsOld = filtered.length > 0 && filtered.every((r) => isOldCount(r.dataAgeSeconds));
   // Held beds are shown to those who manage beds; an outreach worker cannot offer one (D9).
   const seesHeldBeds = (user?.roles ?? []).some((role) => ['COORDINATOR', 'COC_ADMIN', 'PLATFORM_ADMIN'].includes(role));
@@ -733,6 +757,13 @@ export function OutreachSearch() {
         <ToggleChip active={petsAllowed} onClick={() => setPetsAllowed(!petsAllowed)} label={`🐕 ${intl.formatMessage({ id: 'search.pets' })}`} />
         <ToggleChip active={wheelchairAccessible} onClick={() => setWheelchairAccessible(!wheelchairAccessible)} label={`♿ ${intl.formatMessage({ id: 'search.wheelchair' })}`} />
       </div>
+
+      <NearPlaceFilter
+        value={startPoint}
+        radiusMiles={radiusMiles}
+        onChange={setStartPoint}
+        onRadiusChange={setRadiusMiles}
+      />
 
       {/* Advanced filters — slice 4 §8.3 + §9.3 + §17.M1 + warroom H1/H2/H3/H4.
           <details> per warroom M1 (keyboard + screen-reader native).
@@ -1066,6 +1097,12 @@ export function OutreachSearch() {
           <FormattedMessage id="search.referralOfflineNoPhone" />
         </div>
       )}
+      {/* always mounted, so the count is announced when it changes and not on every refresh */}
+      <p role="status" data-testid="near-no-distance-count" style={{ margin: resultsLocated && withoutDistance > 0 ? '0 0 10px' : 0, fontSize: text.sm, color: color.textSecondary }}>
+        {resultsLocated && withoutDistance > 0 && (
+          <FormattedMessage id="search.near.noDistanceCount" values={{ count: withoutDistance }} />
+        )}
+      </p>
       {!loading && allCountsOld && (
         <OldCountAdvice forWholeList data-testid="old-count-advice-all" />
       )}
@@ -1166,6 +1203,13 @@ export function OutreachSearch() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {r.phone && <span style={{ fontSize: text.base, color: color.primaryText, fontWeight: weight.semibold }}>📞 {r.phone}</span>}
+                {resultsLocated && (
+                  <span data-testid={`distance-${r.shelterId}`} style={{ fontSize: text.sm, color: color.textSecondary, fontWeight: weight.medium }}>
+                    {r.distanceMiles != null
+                      ? intl.formatMessage({ id: 'search.near.miles' }, { miles: intl.formatNumber(r.distanceMiles, { maximumFractionDigits: 1 }) })
+                      : intl.formatMessage({ id: 'search.near.noDistance' })}
+                  </span>
+                )}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {freshnessLabel(r.dataFreshness)}

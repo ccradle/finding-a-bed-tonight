@@ -61,6 +61,8 @@ public class DemoGuardFilter extends OncePerRequestFilter {
             new AllowedMutation("POST", "/api/v1/auth/access-code"),
             // Bed operations
             new AllowedMutation("POST", "/api/v1/queries/beds"),
+            // A read: finds a place name in a bundled table. POST keeps the text out of the URL.
+            new AllowedMutation("POST", "/api/v1/queries/places"),
             new AllowedMutation("POST", "/api/v1/reservations"),
             new AllowedMutation("PATCH", "/api/v1/reservations/*/confirm"),
             new AllowedMutation("PATCH", "/api/v1/reservations/*/cancel"),
