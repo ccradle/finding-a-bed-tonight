@@ -99,7 +99,7 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release commit.**
+- [x] **Rehearsal within 72 h, twice, green, on the release commit.** Two runs on `7045192` (2026-12-23): both `REHEARSAL PASS`, 21 smoke tests passed and 2 skipped.
 - [x] **Backend suite** — no file under `backend/src` changed since v0.70.0; CI runs it again on the release commit.
 - [x] **Frontend** — 1,928 unit tests passed and 2 skipped, the 14-test repeated-word sweep (the new reader is in it), lint, type check, build; chat chunk 78,514 of 81,920 bytes; no lookbehind pattern in any bundle.
 - [x] **Browser suites through nginx, local** — chat, DV, intake and coordinator specs on the fix commit: 151 passed, 0 failed, 5 skipped. CI ran the whole suite on PR #336.
@@ -107,13 +107,13 @@ systemctl is-active fabt-db-backup.timer                                        
 - [x] **Chat score** — unchanged: 92%, 91% and 69% on the three used sets.
 - [x] **Legal-language scan** — 0 flagged in tracked files.
 - [x] **Native Spanish and DV advocacy reviews, or the operator's decision to ship before them** (operator, 2026-12-23).
-- [ ] **Release PR merged; CI green on main** — pom `0.71.1`, CHANGELOG `[v0.71.1]`, this runbook.
-- [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.71.0) — the backend recreate is one forced tenant re-login.
-- [ ] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.71.1.jar`.
-- [ ] **Git tag + GitHub release** — notes lead with "Chat: a rule asked by position; close or reopen an own shelter by name; one forced re-login".
-- [ ] **SSH access confirmed.**
-- [ ] **VM: before-values** — bundle hash (`index-BiJNeC0g.js` on 2026-12-24 00:04Z); errors in 24 h (0 then); active alerts (0 then); the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Release PR merged; CI green on main** — pom `0.71.1`, CHANGELOG `[v0.71.1]`, this runbook.
+- [x] **Re-login notice** (operator waiver, as for v0.60.0–v0.71.0) — the backend recreate is one forced tenant re-login.
+- [x] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.71.1.jar`.
+- [x] **Git tag + GitHub release** — notes lead with "Chat: a rule asked by position; close or reopen an own shelter by name; one forced re-login".
+- [x] **SSH access confirmed.**
+- [x] **VM: before-values** — bundle hash (`index-BiJNeC0g.js` on 2026-12-24 00:04Z); errors in 24 h (0 then); active alerts (0 then); the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -213,7 +213,26 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-_To be filled in at deploy._
+Deployed 2026-12-24 (UTC) by the release session from the laptop, as scripts copied to the VM, checksum-compared and run detached.
+
+| Step | Result |
+|---|---|
+| CI | PR #337 green on `7045192`; merged as `71843bb` (same tree); main CI and E2E green before the tag |
+| Before | v0.71.0, bundle `index-BiJNeC0g.js`, 0 alerts, 0 errors in 24 h |
+| Last-good tags | `fabt-backend:v0.71.0-lastgood` `064829600af8`, `fabt-frontend:v0.71.0-lastgood` `0218f27ed346` |
+| Build | 01:08:18Z to 01:09:32Z; one JAR, `0.71.1`; backend `aeb49339467c`, frontend `9c55adf82d0c` |
+| Recreate | backend UP 01:18:47Z; nginx configuration valid |
+| §6.1 | version `0.71` / build `0.71.1`; bundle `index-B7qsokeP.js`; HWM 104; 33 rules; 80 chat metric series; 0 alerts; 0 errors; 33 of 33 groups accepting |
+| §6.2 smoke | 23 of 23 on the first attempt |
+| §6.3 outreach | "the first one max stay" answered "the longest stay is 1 day" for the first shelter listed |
+| §6.3 admin | "Close <a shelter of the tenant> for the night." showed the card "Stop accepting new guests at …"; cancelled, nothing sent; 33 of 33 groups still accepting. The same sentence with a name that is not a shelter of the tenant showed no card |
+| §6.3 DV | with DV results listed, "the first one max stay" got "Ask during the screening request", with no rule |
+
+**Deviations.**
+- The session's deploy script stopped after the build, before the recreate, and the site stayed on v0.71.0 for about nine minutes more. Cause: a line in that script that listed the new images used a pattern that could never match, and under `set -e` with `pipefail` that ended the script without a message. The same line is what stopped the v0.71.0 script after its build. The recreate and the checks were then run as a second script, which first checked the tag, that `latest` was the v0.71.1 image, and both last-good tags. The runbook's own commands (§5.3) do not have this fault. For the next deploy: a script's listing lines must not be able to end it, and its last line before the recreate should print a marker.
+- The session script's check of the migration and monitoring window compared v0.71.1 with itself after an edit. The comparison of v0.71.0 with v0.71.1 was run by hand on the laptop and on the VM before the recreate: nothing listed.
+
+The native Spanish and outside DV advocacy reviews were not done before this release.
 
 ---
 
