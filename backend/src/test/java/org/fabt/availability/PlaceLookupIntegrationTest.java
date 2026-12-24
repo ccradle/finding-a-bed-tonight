@@ -53,6 +53,23 @@ class PlaceLookupIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void unreadableBody_is400_andDoesNotRepeatWhatWasSent() {
+        HttpHeaders headers = authHelper.outreachWorkerHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> resp = restTemplate.exchange("/api/v1/queries/places", HttpMethod.POST,
+                new HttpEntity<>("{\"q\": \"28801-secret", headers), String.class);
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(resp.getBody()).doesNotContain("28801").doesNotContain("secret");
+    }
+
+    @Test
+    void textOverSixtyCharacters_matchesNothing() {
+        var resp = find("{\"q\": \"" + "asheville ".repeat(7) + "\"}", authHelper.outreachWorkerHeaders());
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(resp.getBody().get("places")).isEmpty();
+    }
+
+    @Test
     void notSignedIn_isRefused() {
         ResponseEntity<String> resp = restTemplate.exchange("/api/v1/queries/places", HttpMethod.POST,
                 new HttpEntity<>("{\"q\": \"28801\"}", jsonHeaders()), String.class);

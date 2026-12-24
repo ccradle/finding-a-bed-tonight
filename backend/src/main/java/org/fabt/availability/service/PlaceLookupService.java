@@ -33,6 +33,9 @@ public class PlaceLookupService {
     public static final int MAX_QUERY_LENGTH = 60;
     public static final int MAX_MATCHES = 8;
 
+    private static final java.util.regex.Pattern FIVE_DIGITS =
+            java.util.regex.Pattern.compile("(?:^| )(\\d{5})(?: |$)");
+
     public record Place(String kind, String name, double latitude, double longitude) {}
 
     private record Entry(Place place, String key) {}
@@ -48,6 +51,9 @@ public class PlaceLookupService {
             }
             loaded.addAll(read("places/" + code + ".tsv"));
         }
+        if (loaded.isEmpty()) {
+            throw new IllegalStateException("fabt.places.states names no state; place lookup needs at least one");
+        }
         this.entries = List.copyOf(loaded);
         log.info("Place lookup loaded {} places for {}", entries.size(), states);
     }
@@ -62,14 +68,20 @@ public class PlaceLookupService {
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
+            int number = 0;
             while ((line = reader.readLine()) != null) {
+                number++;
                 if (line.isBlank() || line.startsWith("#")) {
                     continue;
                 }
                 String[] cells = line.split("\t");
-                Place place = new Place(cells[0], cells[1],
-                        Double.parseDouble(cells[2]), Double.parseDouble(cells[3]));
-                out.add(new Entry(place, key(place.name())));
+                try {
+                    Place place = new Place(cells[0], cells[1],
+                            Double.parseDouble(cells[2]), Double.parseDouble(cells[3]));
+                    out.add(new Entry(place, key(place.name())));
+                } catch (RuntimeException e) {
+                    throw new IllegalStateException("Bad row in " + path + " at line " + number, e);
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -80,7 +92,10 @@ public class PlaceLookupService {
     /** Lower case, accents and punctuation removed, so "winston salem" finds "Winston-Salem, NC". */
     static String key(String text) {
         String plain = Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-        return plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+        String words = plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+        // one spelling for the usual abbreviations: "saint pauls" finds "St. Pauls"
+        return (" " + words + " ").replace(" saint ", " st ").replace(" mount ", " mt ")
+                .replace(" fort ", " ft ").trim();
     }
 
     /**
@@ -92,7 +107,10 @@ public class PlaceLookupService {
         if (query == null || query.length() > MAX_QUERY_LENGTH) {
             return List.of();
         }
-        String q = key(query);
+        String typed = key(query);
+        // "28801 1234" (ZIP+4) and "asheville 28801": the five digits say it all
+        java.util.regex.Matcher zip = FIVE_DIGITS.matcher(typed);
+        String q = zip.find() ? zip.group(1) : typed;
         if (q.matches("\\d{3,5}")) {
             return entries.stream().filter(e -> e.place().kind().equals("ZIP") && e.key().startsWith(q))
                     .limit(MAX_MATCHES).map(Entry::place).toList();

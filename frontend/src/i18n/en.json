@@ -159,6 +159,7 @@
   "search.near.within": "Within {miles} miles",
   "search.near.chooseLabel": "Choose a place",
   "search.near.choose": "More than one place matches. Choose one.",
+  "search.near.looking": "Looking…",
   "search.near.none": "No place matches that. Showing all shelters.",
   "search.near.error": "Could not look up that place. Showing all shelters.",
   "search.near.miles": "{miles} mi",

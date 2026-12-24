@@ -43,14 +43,23 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
   const input = useRef<HTMLInputElement>(null);
   // Clear removes the button that had focus; the field is only there after the next render.
   const focusField = useRef(false);
+  // Choosing a place removes the field and the buttons; focus goes to the line that names it.
+  const chosen = useRef<HTMLSpanElement>(null);
+  const focusChosen = useRef(false);
+  const lookup = useRef(0);
   useEffect(() => {
     if (!value && focusField.current) {
       focusField.current = false;
       input.current?.focus();
     }
+    if (value && focusChosen.current) {
+      focusChosen.current = false;
+      chosen.current?.focus();
+    }
   }, [value]);
 
   const choose = (p: Place) => {
+    focusChosen.current = true;
     onChange({ label: p.name, latitude: p.latitude, longitude: p.longitude });
     setMatches([]);
     setStatus('idle');
@@ -59,10 +68,13 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
 
   const find = async () => {
     const q = typed.trim();
-    if (q.length < 2) return;
+    if (q.length < 2 || status === 'looking') return;
+    const mine = ++lookup.current;
     setStatus('looking');
     try {
       const data = await api.post<{ places: Place[] }>('/api/v1/queries/places', { q });
+      // the text changed while this was looked up: the answer is for something else
+      if (mine !== lookup.current) return;
       const found = data?.places ?? [];
       if (found.length === 0) {
         setMatches([]);
@@ -74,6 +86,7 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
         setStatus('choose');
       }
     } catch {
+      if (mine !== lookup.current) return;
       setMatches([]);
       setStatus('error');
     }
@@ -97,7 +110,7 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
     <div data-testid="near-filter" style={{ marginBottom: 20 }}>
       {value ? (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span data-testid="near-chosen" style={{ fontSize: text.base, fontWeight: weight.semibold, color: color.text }}>
+          <span ref={chosen} tabIndex={-1} data-testid="near-chosen" style={{ fontSize: text.base, fontWeight: weight.semibold, color: color.text }}>
             <FormattedMessage id="search.near.chosen" values={{ place: value.label }} />
           </span>
           <select
@@ -130,7 +143,7 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
             autoComplete="off"
             maxLength={60}
             value={typed}
-            onChange={(e) => { setTyped(e.target.value); if (status !== 'idle') setStatus('idle'); }}
+            onChange={(e) => { setTyped(e.target.value); lookup.current++; if (status !== 'idle') setStatus('idle'); }}
             onKeyDown={onKeyDown}
             placeholder={intl.formatMessage({ id: 'search.near.placeholder' })}
             style={{ ...field, flex: '1 1 180px' }}
@@ -140,7 +153,9 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
             data-testid="near-find"
             onClick={() => void find()}
             disabled={status === 'looking' || typed.trim().length < 2}
-            style={button}
+            style={status === 'looking' || typed.trim().length < 2
+              ? { ...button, color: color.textMuted, backgroundColor: color.bgTertiary, cursor: 'not-allowed' }
+              : button}
           >
             <FormattedMessage id="search.near.find" />
           </button>
@@ -168,6 +183,7 @@ export function NearPlaceFilter({ value, radiusMiles, onChange, onRadiusChange }
         </div>
       )}
       <p role="status" data-testid="near-status" style={{ margin: '8px 0 0', fontSize: text.sm, color: color.textSecondary, minHeight: 0 }}>
+        {status === 'looking' && <FormattedMessage id="search.near.looking" />}
         {status === 'none' && <FormattedMessage id="search.near.none" />}
         {status === 'error' && <FormattedMessage id="search.near.error" />}
         {status === 'choose' && <FormattedMessage id="search.near.choose" />}

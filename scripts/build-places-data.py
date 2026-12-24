@@ -25,15 +25,17 @@ import urllib.request
 import zipfile
 
 BASE = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/{year}_Gazetteer/"
-SUFFIX = re.compile(r" (city|town|village|CDP|borough|municipality|city \(balance\)|consolidated government.*)$")
+SUFFIX = re.compile(r" (city|town|village|CDP|borough|municipality|urban county|city \(balance\)"
+                    r"|(consolidated|metropolitan|unified) government.*)$")
 
 
 def fetch(url: str, to: pathlib.Path) -> bytes:
-    if not to.exists():
-        req = urllib.request.Request(url, headers={"User-Agent": "curl"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            to.write_bytes(r.read())
-    data = to.read_bytes()
+    # Always fetched fresh: a file left in the directory is not trusted. The Census Bureau
+    # publishes no checksum, so the hash is printed for the record of the build.
+    req = urllib.request.Request(url, headers={"User-Agent": "curl"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        data = r.read()
+    to.write_bytes(data)
     print(f"{to.name}  sha256 {hashlib.sha256(data).hexdigest()}  {len(data)} bytes", file=sys.stderr)
     return data
 
@@ -64,6 +66,10 @@ def main() -> None:
     ap.add_argument("--download-dir", required=True, type=pathlib.Path)
     ap.add_argument("--out", required=True, type=pathlib.Path)
     a = ap.parse_args()
+    for flag, value, shape in (("--state", a.state, r"[A-Z]{2}"), ("--fips", a.fips, r"\d{2}"),
+                               ("--year", a.year, r"20\d{2}"), ("--zip-prefixes", a.zip_prefixes, r"\d{2,3}(,\d{2,3})*")):
+        if not re.fullmatch(shape, value):
+            sys.exit(f"{flag} {value!r} is not of the form {shape}")
 
     base = BASE.format(year=a.year)
     a.download_dir.mkdir(parents=True, exist_ok=True)
@@ -72,20 +78,32 @@ def main() -> None:
     zcta_zip = fetch(base + f"{a.year}_Gaz_zcta_national.zip", a.download_dir / "zcta.zip")
     with zipfile.ZipFile(io.BytesIO(zcta_zip)) as z:
         (member,) = [n for n in z.namelist() if n.endswith(".txt")]
-        zcta = z.read(member).decode("utf-8", "replace")
+        zcta = z.read(member).decode("utf-8")
     prefixes = tuple(p.strip() for p in a.zip_prefixes.split(","))
     for r in rows(zcta):
         if re.fullmatch(r"\d{5}", r["GEOID"]) and r["GEOID"].startswith(prefixes):
             out.append(("ZIP", r["GEOID"], *point(r)))
 
-    places = fetch(base + f"{a.year}_gaz_place_{a.fips}.txt", a.download_dir / "place.txt").decode("utf-8", "replace")
+    places = fetch(base + f"{a.year}_gaz_place_{a.fips}.txt", a.download_dir / "place.txt").decode("utf-8")
     for r in rows(places):
         name = SUFFIX.sub("", r["NAME"])
         out.append(("PLACE", f"{name}, {a.state}", *point(r)))
 
-    counties = fetch(base + f"{a.year}_gaz_counties_{a.fips}.txt", a.download_dir / "county.txt").decode("utf-8", "replace")
+    counties = fetch(base + f"{a.year}_gaz_counties_{a.fips}.txt", a.download_dir / "county.txt").decode("utf-8")
     for r in rows(counties):
         out.append(("COUNTY", f"{r['NAME']}, {a.state}", *point(r)))
+
+    # Two places in a state can share a name. Each then says the county whose centre is nearest,
+    # so a person can tell them apart. "near" because a place can straddle a county line.
+    county_points = [(n.rsplit(",", 1)[0], float(la), float(lo)) for k, n, la, lo in out if k == "COUNTY"]
+    names = [n for k, n, _, _ in out if k == "PLACE"]
+    for i, (kind, name, la, lo) in enumerate(out):
+        if kind == "PLACE" and names.count(name) > 1:
+            near = min(county_points, key=lambda c: (c[1] - float(la)) ** 2 + (c[2] - float(lo)) ** 2)[0]
+            out[i] = (kind, f"{name} (near {near})", la, lo)
+    labels = [(k, n) for k, n, _, _ in out]
+    if len(set(labels)) != len(labels):
+        sys.exit("two rows still share a kind and name")
 
     for kind, name, _, _ in out:
         if "\t" in name or "\n" in name or not name:

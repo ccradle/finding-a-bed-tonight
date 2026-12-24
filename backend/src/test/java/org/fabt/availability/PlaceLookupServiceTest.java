@@ -36,6 +36,29 @@ class PlaceLookupServiceTest {
     }
 
     @Test
+    void zipInsideOtherText_andUsualAbbreviations() {
+        assertThat(places.find("28801-1234")).extracting(Place::name).containsExactly("28801");
+        assertThat(places.find("Asheville 28801")).extracting(Place::name).containsExactly("28801");
+        assertThat(places.find("saint pauls").get(0).name()).isEqualTo("St. Pauls, NC");
+        assertThat(places.find("st pauls").get(0).name()).isEqualTo("St. Pauls, NC");
+        assertThat(places.find("mt airy").get(0).name()).isEqualTo("Mount Airy, NC");
+    }
+
+    @Test
+    void placesThatShareAName_canBeToldApart() {
+        List<Place> fairviews = places.find("fairview");
+        assertThat(fairviews).hasSizeGreaterThanOrEqualTo(2);
+        assertThat(fairviews).extracting(Place::name).doesNotHaveDuplicates()
+                .allSatisfy(n -> assertThat(n).startsWith("Fairview, NC (near "));
+    }
+
+    @Test
+    void noStates_failsAtStart() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new PlaceLookupService(List.of()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void pointsAreOnTheGlobe_andCoarse() {
         Place asheville = places.find("asheville").get(0);
         assertThat(asheville.latitude()).isBetween(35.4, 35.7);

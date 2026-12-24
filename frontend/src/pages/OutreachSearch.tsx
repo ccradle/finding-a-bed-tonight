@@ -234,6 +234,10 @@ export function OutreachSearch() {
   // Where the search starts from. In memory only (location-and-map L5): not in storage or the URL.
   const [startPoint, setStartPoint] = useState<StartPoint | null>(null);
   const [radiusMiles, setRadiusMiles] = useState<number | null>(null);
+  // True when the list on screen came from a search with a starting point. Distances are shown
+  // from this, not from the field, so a failed or superseded search never mislabels the list.
+  const [resultsLocated, setResultsLocated] = useState(false);
+  const searchSeq = useRef(0);
   const [acceptsFelonies, setAcceptsFelonies] = useState(deepLink.acceptsFelonies);
   const [searchText, setSearchText] = useState('');
   // A later navigation to this route with new params (the chat sheet open on this
@@ -251,6 +255,9 @@ export function OutreachSearch() {
     setCounty(d.county ?? '');
     setAcceptsFelonies(d.acceptsFelonies);
     setSearchText('');
+    // a link from chat states the whole search; chat sends no starting point
+    setStartPoint(null);
+    setRadiusMiles(null);
   }, [location.search]);
   const [selectedShelter, setSelectedShelter] = useState<ShelterDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -306,6 +313,7 @@ export function OutreachSearch() {
   }, [asked, isOnline, navigate, location.pathname, location.search, location.hash]);
 
   const fetchBeds = useCallback(async () => {
+    const seq = ++searchSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -330,11 +338,15 @@ export function OutreachSearch() {
       }
 
       const data = await api.post<BedSearchResponse>('/api/v1/queries/beds', body);
+      // a later search has started: its answer is the one to show
+      if (seq !== searchSeq.current) return;
       setResults(data?.results || []);
+      setResultsLocated(startPoint != null);
     } catch {
+      if (seq !== searchSeq.current) return;
       setError(intl.formatMessage({ id: 'search.error' }));
     } finally {
-      setLoading(false);
+      if (seq === searchSeq.current) setLoading(false);
     }
   }, [populationType, petsAllowed, wheelchairAccessible, shelterTypes, county, acceptsFelonies, startPoint, radiusMiles, intl]);
 
@@ -1085,11 +1097,12 @@ export function OutreachSearch() {
           <FormattedMessage id="search.referralOfflineNoPhone" />
         </div>
       )}
-      {!loading && startPoint && withoutDistance > 0 && (
-        <p role="status" data-testid="near-no-distance-count" style={{ margin: '0 0 10px', fontSize: text.sm, color: color.textSecondary }}>
+      {/* always mounted, so the count is announced when it changes and not on every refresh */}
+      <p role="status" data-testid="near-no-distance-count" style={{ margin: resultsLocated && withoutDistance > 0 ? '0 0 10px' : 0, fontSize: text.sm, color: color.textSecondary }}>
+        {resultsLocated && withoutDistance > 0 && (
           <FormattedMessage id="search.near.noDistanceCount" values={{ count: withoutDistance }} />
-        </p>
-      )}
+        )}
+      </p>
       {!loading && allCountsOld && (
         <OldCountAdvice forWholeList data-testid="old-count-advice-all" />
       )}
@@ -1190,7 +1203,7 @@ export function OutreachSearch() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {r.phone && <span style={{ fontSize: text.base, color: color.primaryText, fontWeight: weight.semibold }}>📞 {r.phone}</span>}
-                {startPoint && (
+                {resultsLocated && (
                   <span data-testid={`distance-${r.shelterId}`} style={{ fontSize: text.sm, color: color.textSecondary, fontWeight: weight.medium }}>
                     {r.distanceMiles != null
                       ? intl.formatMessage({ id: 'search.near.miles' }, { miles: intl.formatNumber(r.distanceMiles, { maximumFractionDigits: 1 }) })
