@@ -139,7 +139,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(
             org.springframework.http.converter.HttpMessageNotReadableException ex) {
-        log.debug("Bad request: unreadable body: {}", ex.getMessage());
+        // The parser's message quotes the value it could not read, which can be a person's
+        // coordinates (bed search location). Log what kind of failure it was, never the text.
+        Throwable cause = ex.getMostSpecificCause();
+        log.debug("Bad request: unreadable body ({})", cause.getClass().getSimpleName());
         countClientError(HttpStatus.BAD_REQUEST.value(), ex);
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)

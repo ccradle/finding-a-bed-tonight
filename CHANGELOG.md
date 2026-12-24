@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Bed search applies a starting point (#319). `location.latitude` and `location.longitude` give each located shelter a `distanceMiles` and put the located shelters nearest first among those with an open bed (and again among those with none); `location.radiusMiles` leaves out located shelters beyond it. A shelter with no coordinates has no distance, is not left out, and keeps the place it has in a search with no location. Half a starting point, coordinates off the globe, or a radius not above 0 and at most 500 return 400. No screen sends a starting point yet.
+
+### Security
+- A DV shelter cannot be located through distance: no distance is computed for one, a radius never includes or excludes it, and it keeps the place it has in a search with no location, which does not depend on where it is.
+- The starting point is used for the one request and is not written to the search log, metrics or logs. The debug line for an unreadable request body no longer quotes the value that could not be read.
+
 ## [v0.71.2] — 2026-12-24 — Chat: "open" an own shelter by name
 
 ### Fixed

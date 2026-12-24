@@ -36,8 +36,15 @@ public class BedSearchController {
                     "them, only requested types are returned, and populationType is required with it; " +
                     "unknown values return 400), constraint filters (petsAllowed, " +
                     "wheelchairAccessible, sobrietyRequired, idRequired, referralRequired), location " +
-                    "(latitude, longitude, radiusMiles — accepted for schema compatibility but distance " +
-                    "ranking is deferred until PostGIS geo-search change), and limit (default 20). " +
+                    "(latitude and longitude together, optional radiusMiles above 0 and at most 500; " +
+                    "otherwise 400), and limit (default 20). With a location, each located shelter carries " +
+                    "distanceMiles (great-circle, one decimal place), shelters farther than radiusMiles are " +
+                    "left out, and the located shelters are put nearest first among those with an open bed " +
+                    "(and again among those with none). A shelter without coordinates has no distance, is " +
+                    "not left out, and keeps the place it has in a search with no location. A DV shelter " +
+                    "never has a distance, is never included or left out by the radius, and likewise keeps " +
+                    "its place, which does not depend on where it is. The location is " +
+                    "used for the one request and is not logged or stored. " +
                     "Amenity filters (petsAllowed, wheelchairAccessible): set to true to require the " +
                     "amenity. Barrier filters (sobrietyRequired, idRequired, referralRequired): set to " +
                     "false to exclude shelters with that barrier. Omit any filter for no preference. " +
@@ -69,6 +76,7 @@ public class BedSearchController {
         // it as IllegalArgumentException → GlobalExceptionHandler 400.
         validateShelterTypes(request.shelterTypes());
         validateAlsoPopulationTypes(request);
+        org.fabt.availability.service.SearchDistance.validate(request.location());
 
         boolean surgeActive = surgeEventService.getActive().isPresent();
         BedSearchResponse response = bedSearchService.search(request, surgeActive);

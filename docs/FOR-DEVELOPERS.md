@@ -1357,7 +1357,7 @@ follow-up).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/api/v1/queries/beds` | Any authenticated | Search beds with filters (populationType, constraints, location, limit). Ranked results with availability, data freshness, and held bed counts Each result's `constraints` is absent when the shelter has no stored rules (do not read that as "no ID needed"); when present it carries `curfewTime` (HH:mm), `maxStayDays`, `intakeHours` and `documentationRequired` if stored. Those four are never sent for a DV shelter, with nothing to mark the omission |
+| `POST` | `/api/v1/queries/beds` | Any authenticated | Search beds with filters (populationType, constraints, location, limit). Ranked results with availability, data freshness, and held bed counts. With `location` (latitude and longitude, optional `radiusMiles` up to 500) each located shelter carries `distanceMiles` and the located shelters are put nearest first among those with an open bed; a shelter without a distance keeps its place; a DV shelter never has a distance, is never included or left out by the radius, and its place does not depend on where it is; the location is not logged or stored. Each result's `constraints` is absent when the shelter has no stored rules (do not read that as "no ID needed"); when present it carries `curfewTime` (HH:mm), `maxStayDays`, `intakeHours` and `documentationRequired` if stored. Those four are never sent for a DV shelter, with nothing to mark the omission |
 
 ### Surge Events
 
