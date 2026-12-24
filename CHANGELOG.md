@@ -12,7 +12,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Search near a place.** The search page has a "Near" field: a ZIP code, city or county orders the list nearest first and shows each shelter's distance, with an optional radius of 5, 10, 25 or 50 miles. A shelter with no distance says so and is never left out. The place table is bundled with the application (US Census Bureau Gazetteer, 2026, North Carolina); `POST /api/v1/queries/places` looks it up and no outside service is called. `fabt.places.states` names the states; `scripts/build-places-data.py` rebuilds a table each year.
 
+- **"Use my location" on the search page.** The device is asked only when the button is pressed. The position is rounded to three decimal places (about 110 m) before it is sent, held in memory only, and a refusal leaves the place field to type in.
+
 ### Changed
+- The `Permissions-Policy` header is now `geolocation=(self), microphone=(), camera=()`: the site's own pages may ask for the device's location; embedded third-party content may not.
 - Shelter responses carry `locationWithheld`. The shelter form hides the address and coordinate fields when it is true.
 
 ### Security
