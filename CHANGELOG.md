@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.71.2] — 2026-12-24 — Chat: "open" an own shelter by name
+
+### Fixed
+- "Open Oak Commons for the night" got "I did not catch that" while "Reopen Oak Commons" worked. "Open" with one of the user's own shelters named now starts the same card; a shelter that is already accepting gets a sentence and no card. Found on the live site after v0.71.1.
+
+No server change beyond the version number. No migration and no new setting.
+
 ## [v0.71.1] — 2026-12-24 — Chat: a rule asked by position, and closing an own shelter by name
 
 ### Added
