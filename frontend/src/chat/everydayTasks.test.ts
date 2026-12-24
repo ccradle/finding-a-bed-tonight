@@ -273,6 +273,8 @@ describe('stop and start accepting new guests (D7a)', () => {
   it('already so: says it and offers no Confirm; half so: a card', () => {
     expect(talk(ctx(COORD), ['we are closed tonight', loaded(false)]).key).toBe('chat.intake.alreadyOff');
     expect(talk(ctx(COORD), ['we are open again', loaded(true)]).key).toBe('chat.intake.alreadyOn');
+    expect(talk(ctx(COORD), ['open Oak Commons for the night', loaded(true)]).key).toBe('chat.intake.alreadyOn');
+    expect(talk(ctx(COORD), ['close Oak Commons', loaded(false)]).key).toBe('chat.intake.alreadyOff');
     // only the group that changes is written, so the other group's count does not look newly reported
     expect(talk(ctx(COORD), ['we are closed tonight', loaded(false, true)]).state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'FAMILY_WITH_CHILDREN', accepting: false }] } });
     expect(talk(ctx(COORD), ['we are open again', loaded(false, true)]).state.phase).toMatchObject({ kind: 'confirming', slots: { counts: [{ unit: 'VETERAN', accepting: true }] } });
@@ -280,7 +282,7 @@ describe('stop and start accepting new guests (D7a)', () => {
   it('closes or reopens one of the user\'s own shelters by name, through the same card', () => {
     const two = { ...ADMIN, myShelters: [{ id: 'm1', name: 'Oak Commons (demo)' }, { id: 'm2', name: 'Birch Hall' }] };
     for (const [q, accepting] of [['Close Oak Commons (demo) for the night.', false], ['close oak commons demo', false], ['please close Oak Commons (demo) tonight', false], ['Oak Commons (demo) is closed for the night', false],
-      ['cerrar Oak Commons (demo) por esta noche', false], ['reopen Oak Commons (demo)', true], ['open Oak Commons (demo) again', true], ['reabrir Oak Commons (demo)', true]] as const) {
+      ['cerrar Oak Commons (demo) por esta noche', false], ['reopen Oak Commons (demo)', true], ['open Oak Commons (demo) again', true], ['Open Oak Commons (demo) for the night', true], ['open Oak Commons (demo)', true], ['please open up Oak Commons (demo) tonight', true], ['abrir Oak Commons (demo) esta noche', true], ['reabrir Oak Commons (demo)', true]] as const) {
       const first = talk(ctx(two), [q]);
       expect(first.effects.filter((e) => e.type === 'loadCounts'), q).toMatchObject([{ shelterId: 'm1' }]);
       const r = talk(ctx(two), [q, loaded(!accepting)]);
@@ -289,7 +291,7 @@ describe('stop and start accepting new guests (D7a)', () => {
       expect(first.effects.some((e) => e.type === 'execute'), q).toBe(false);
     }
     // another shelter's name, two names, more than closing, or an outreach worker: not this
-    for (const q of ['close Harbor House for the night', 'close Oak Commons (demo) and Birch Hall', 'close Oak Commons (demo) for good and delete it', 'open Oak Commons (demo)', 'is Oak Commons (demo) open',
+    for (const q of ['close Harbor House for the night', 'close Oak Commons (demo) and Birch Hall', 'close Oak Commons (demo) for good and delete it', 'open the Oak Commons (demo) page', 'open a hold at Oak Commons (demo)', 'when does Oak Commons (demo) open', 'is Oak Commons (demo) open',
       'close the hold at Oak Commons (demo)', 'when does Oak Commons (demo) close', 'Oak Commons (demo) closed 3 beds']) {
       expect(JSON.stringify(talk(ctx(two), [q, loaded(true)]).state.phase), q).not.toContain('"accepting"');
     }

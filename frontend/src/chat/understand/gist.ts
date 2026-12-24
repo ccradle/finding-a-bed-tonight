@@ -150,11 +150,11 @@ export function readListedRule(raw: string, names: readonly string[]): RulesQues
 
 const TONIGHT = '(?: (?:for (?:the night|tonight|today|now)|tonight|today|to new guests|for intake|por (?:esta noche|hoy|ahora)|esta noche|hoy|para nuevos huespedes))?';
 const CLOSE_IT = new RegExp(`^(?:please |can you |lets |por favor )*(?:close|closing|shut|pause|cerrar|cierra|cierren|cerremos|pausar)(?: down)?${TONIGHT}$|^(?:is |esta |queda )?(?:closed|cerrad[oa])${TONIGHT}$`);
-const OPEN_IT = new RegExp('^(?:please |can you |lets |por favor )*(?:(?:reopen|re open|reabrir|reabre|reabran)(?: again| de nuevo| otra vez)?|(?:open|abrir|abre|abran)(?: up)? (?:again|back up|de nuevo|otra vez|for intake|for new guests|para nuevos huespedes))(?: now| tonight| today| ahora| hoy)?$|^(?:is |esta )?(?:open|abiert[oa]) (?:again|de nuevo|otra vez)$');
+const OPEN_IT = new RegExp('^(?:please |can you |lets |por favor )*(?:(?:reopen|re open|reabrir|reabre|reabran)(?: again| de nuevo| otra vez)?|(?:open|abrir|abre|abran)(?: up)?(?: again| back up| de nuevo| otra vez)?(?: for intake| for new guests| to new guests| para nuevos huespedes)?)(?: now| tonight| today| for the night| for tonight| ahora| hoy| esta noche| por esta noche)?$|^(?:is |esta )?(?:open|abiert[oa]) (?:again|de nuevo|otra vez)$');
 
 /**
- * "Close Oak Commons for the night", "reopen Oak Commons": one of the user's own shelters by name, and nothing
- * else but closing or reopening. It is the switch for new guests; the card says so before anything is sent.
+ * "Close Oak Commons for the night", "open Oak Commons for the night", "reopen Oak Commons": one of the user's own
+ * shelters by name, and nothing else but closing or opening. A shelter that is already so gets a sentence, not a card. It is the switch for new guests; the card says so before anything is sent.
  */
 export function readIntakeByName(raw: string, names: readonly string[]): { accepting: boolean; name: string } | null {
   const said = ` ${plain(raw)} `;
