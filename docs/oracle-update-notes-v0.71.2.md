@@ -96,20 +96,20 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release commit.**
+- [x] **Rehearsal within 72 h, twice, green, on the release commit.** Two runs on `f36275e` (2026-12-23): both `REHEARSAL PASS`, 21 smoke tests passed and 2 skipped.
 - [x] **Backend suite** — no file under `backend/src` changed since v0.70.0; CI runs it again on the release commit.
 - [x] **Frontend** — 1,928 unit tests passed and 2 skipped, the 14-test repeated-word sweep, lint, type check, build; chat chunk 78,535 of 81,920 bytes; no lookbehind pattern in any bundle.
 - [x] **Browser suites through nginx, local** — chat, DV, intake and coordinator specs on the fix commit: 151 passed, 0 failed, 5 skipped. CI ran the whole suite on PR #339.
 - [x] **DV attack suites** — unit and browser, unchanged and passing. The reader matches only the names of the user's own shelters.
 - [x] **Legal-language scan** — 0 flagged in tracked files.
 - [x] **Native Spanish and DV advocacy reviews, or the operator's decision to ship before them** (operator, 2026-12-23).
-- [ ] **Release PR merged; CI green on main** — pom `0.71.2`, CHANGELOG `[v0.71.2]`, this runbook.
-- [ ] **Re-login notice** (operator waiver, as for v0.60.0–v0.71.1) — the backend recreate is one forced tenant re-login.
-- [ ] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.71.2.jar`.
-- [ ] **Git tag + GitHub release** — notes lead with "Chat: open an own shelter by name; one forced re-login".
-- [ ] **SSH access confirmed.**
-- [ ] **VM: before-values** — bundle hash (`index-B7qsokeP.js` on 2026-12-24); errors in 24 h (0 then); active alerts (0 then); the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Release PR merged; CI green on main** — pom `0.71.2`, CHANGELOG `[v0.71.2]`, this runbook.
+- [x] **Re-login notice** (operator waiver, as for v0.60.0–v0.71.1) — the backend recreate is one forced tenant re-login.
+- [x] **Local**: `mvn -B -DskipTests -f backend/pom.xml clean package -q` → exactly one `*-0.71.2.jar`.
+- [x] **Git tag + GitHub release** — notes lead with "Chat: open an own shelter by name; one forced re-login".
+- [x] **SSH access confirmed.**
+- [x] **VM: before-values** — bundle hash (`index-B7qsokeP.js` on 2026-12-24); errors in 24 h (0 then); active alerts (0 then); the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -208,7 +208,21 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-_To be filled in at deploy._
+Deployed 2026-12-24 (UTC) by the release session from the laptop, as one script copied to the VM, checksum-compared and run detached. The operator's go was given ahead, on condition that both rehearsals and CI passed; both did.
+
+| Step | Result |
+|---|---|
+| CI | PR #340 green on `f36275e`; merged as `fe6caf2` (same tree); main CI and E2E green before the tag |
+| Before | v0.71.1, bundle `index-B7qsokeP.js`, 0 alerts, 0 errors in 24 h |
+| Last-good tags | `fabt-backend:v0.71.1-lastgood` `aeb49339467c`, `fabt-frontend:v0.71.1-lastgood` `9c55adf82d0c` |
+| Window | `git diff --name-status v0.71.1..v0.71.2` on the migration and monitoring paths: nothing |
+| Build | 03:06:50Z to 03:08:04Z; one JAR, `0.71.2`; backend `a1d0c06b19e4`, frontend `a1b054204da5` |
+| Recreate | started 03:08:05Z; backend UP 03:08:25Z; nginx configuration valid |
+| §6.1 | version `0.71` / build `0.71.2`; bundle `index-qj1iAL-F.js`; HWM 104; 33 rules; 80 chat metric series; 0 alerts; 0 errors; 33 of 33 groups accepting |
+| §6.2 smoke | 23 of 23 on the first attempt |
+| §6.3 | "Open <a shelter of the tenant> for the night": "… is already accepting new guests", no card. "Close <that shelter> for the night.": the card, cancelled, nothing sent; 33 of 33 groups still accepting. "open the <that shelter> page": no card |
+
+No deviation from the runbook. The script had no listing line that could end it, and printed a marker before each stage. The native Spanish and outside DV advocacy reviews were not done before this release.
 
 ---
 
