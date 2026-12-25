@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Batch job history is stored again and survives a restart (#299). Since the Spring Boot 4 migration, runs were kept in memory only. Runs older than 30 days are deleted nightly, except each job's latest. Migration V105 adds three indexes.
+
 ## [v0.72.0] — 2026-12-24 — Search by distance; DV address policy on every shelter response
 
 Search from a place or the device's location, with distance on each card. A DV shelter's address and coordinates now follow the tenant's address policy on every response, not only on reads. No migration. One forced re-login.

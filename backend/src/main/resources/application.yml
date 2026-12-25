@@ -164,6 +164,10 @@ fabt:
     tenant-ids: ${FABT_DEMO_COUNT_REFRESH_TENANT_IDS:}
     cron: ${FABT_DEMO_COUNT_REFRESH_CRON:0 0 9 * * *}
     zone: ${FABT_DEMO_COUNT_REFRESH_ZONE:UTC}
+  batch:
+    # Days that finished batch runs stay visible in Admin > Batch Jobs (#299).
+    # Each job's latest run is kept whatever its age.
+    history-retention-days: ${FABT_BATCH_HISTORY_RETENTION_DAYS:30}
   platform:
     # Public contact email for the FABT project team. Set via env var
     # FABT_PLATFORM_CONTACT_EMAIL on prod (~/fabt-secrets/.env.prod) and dev
