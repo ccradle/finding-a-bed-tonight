@@ -11,17 +11,11 @@
 
 The backend is a Spring Boot 4.0 modular monolith with virtual threads. Each bounded context lives in its own top-level package under `org.fabt.*` with enforced boundaries (22 ArchUnit rules). A shared kernel provides cross-cutting infrastructure (security filters, caching, event bus, JDBC configuration).
 
-Three deployment tiers allow the same codebase to serve communities of vastly different size and budget:
+## Deployment
 
----
+There is one supported setup today, called **Lite**: the application and PostgreSQL on one server. It is what findabed.org runs and what the test suite covers. We estimate $15-30 a month for a small server; your hosting provider sets the price.
 
-## Deployment Tiers
-
-| Tier | Infrastructure | Target | Cost |
-|---|---|---|---|
-| **Lite** | PostgreSQL only | Rural counties, volunteer-run CoCs | $15-30/mo |
-| **Standard** | PostgreSQL + Redis | Mid-size CoCs, city IT departments | $30-75/mo |
-| **Full** | PostgreSQL + Redis + Kafka | Metro areas, multi-service agencies | $100+/mo |
+Two larger setups, **Standard** (adds Redis) and **Full** (adds Redis and Kafka), are planned and not built. Their profiles exist in the code as placeholders: do not deploy them (#41).
 
 ---
 
@@ -31,8 +25,8 @@ Three deployment tiers allow the same codebase to serve communities of vastly di
 |---|---|
 | Backend | Java 25, Spring Boot 4.0, Spring MVC, Spring Data JDBC, Virtual Threads |
 | Database | PostgreSQL 16.5+ (enforced by `PgVersionGate` at boot; floor doubles as CVE gate), Flyway (75 migrations, latest V89 platform_admin_access_log; renumber-forward posture from v0.45 — see `deploy/prod-state.json`), Row Level Security (D14 tenant-RLS + FORCE RLS on 7 regulated tables: `audit_events`, `hmis_audit_log`, `hmis_outbox`, `password_reset_token`, `one_time_access_code`, `tenant_key_material`, `kid_to_tenant_key`; plus DV shelters + notifications), pgaudit extension (Debian + PGDG image) for detection-of-last-resort, `application_name = 'fabt:tenant:<uuid>'` co-located with `app.tenant_id` so pgaudit log lines carry tenant UUID |
-| Cache | Caffeine L1 / + Redis L2 (Standard/Full) |
-| Events | Spring Events (Lite) / Kafka (Full) |
+| Cache | Caffeine, in process. Redis L2 is a placeholder (Standard/Full, not built) |
+| Events | Spring Events. Kafka is a placeholder (Full, not built) |
 | Auth | JWT (per-tenant HKDF-SHA256 signing keys + opaque `kid` header + revocation registry) + OAuth2/OIDC + API Keys (hybrid). Per-tenant DEK-envelope (v1 `FABT` magic + kid + AES-GCM) for secrets at rest — see `design-a3-encryption-envelope.md` + `design-a4-jwt-refactor.md`. |
 | Frontend | React 19, Vite, TypeScript, Workbox PWA (injectManifest), react-intl (EN/ES), CSS custom properties design tokens |
 | Testing | JUnit 5, Testcontainers, ArchUnit, Playwright (chromium + nginx projects), Vitest, Karate (214 scenarios), Gatling (10 simulations). Aggregate counts grow with each release — current baseline is **1269/1269 backend** (`mvn test`) + **384/384 Playwright** (`BASE_URL=http://localhost:8081 npx playwright test`) verified at v0.53 PR review (PR #164). |
@@ -140,7 +134,7 @@ The REST API is designed for future AI agent consumption via the Model Context P
 2. **Machine-readable error responses** — structured error bodies with context for agent reasoning
 3. **Semantic OpenAPI descriptions** — endpoint descriptions written for AI model consumption
 4. **Stable UUID identifiers** — all primary keys are UUIDs, forming predictable resource URIs
-5. **Structured domain events** — self-describing events on Kafka topics (Full tier)
+5. **Structured domain events** — self-describing events; publishing them to Kafka topics is planned (Full profile, not built)
 6. **Stateless query path** — no session state, cookies, or server-side context; every query is self-contained
 
 Phase 2 will add an MCP server as a thin wrapper around the REST API, enabling natural language bed search, proactive availability alerting, and conversational CoC reporting. See [MCP-BRIEFING.md](https://github.com/ccradle/findABed/blob/main/MCP-BRIEFING.md) in the docs repo for the full decision record.

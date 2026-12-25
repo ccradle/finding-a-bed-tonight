@@ -109,13 +109,11 @@ Changes with specs and implementation tasks in progress. See `openspec/changes/<
 
 ---
 
-## Deployment Tiers
+## Deployment
 
-| Tier | Infrastructure | Target | Cost |
-|---|---|---|---|
-| **Lite** | PostgreSQL only | Rural counties, volunteer-run CoCs | $15-30/mo |
-| **Standard** | PostgreSQL + Redis | Mid-size CoCs, city IT departments | $30-75/mo |
-| **Full** | PostgreSQL + Redis + Kafka | Metro areas, multi-service agencies | $100+/mo |
+There is one supported setup today, called **Lite**: the application and PostgreSQL on one server. It is what findabed.org runs and what the test suite covers. We estimate $15-30 a month for a small server; your hosting provider sets the price.
+
+Two larger setups, **Standard** (adds Redis) and **Full** (adds Redis and Kafka), are planned and not built. Their profiles exist in the code as placeholders: do not deploy them (#41).
 
 ---
 

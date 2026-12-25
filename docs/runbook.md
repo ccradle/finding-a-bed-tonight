@@ -8,7 +8,7 @@
 | **Owner** | Platform team |
 | **Repo** | github.com/ccradle/finding-a-bed-tonight |
 | **Tech stack** | Java 25, Spring Boot 4.0, PostgreSQL 16, React PWA, Virtual Threads |
-| **Deployment tiers** | Lite (JAR + PG), Standard (+Redis), Full (+Kafka) |
+| **Deployment** | Lite (JAR + PG). Standard (+Redis) and Full (+Kafka) are placeholders: do not deploy (#41) |
 | **Default port** | 8080 (application), 9091 (management, when observability profile active) |
 | **Dashboard** | Grafana → FABT Operations (`:3000` dev, production varies) |
 | **Logs** | Structured JSON (Logstash encoder), fields: timestamp, level, tenantId, userId, traceId, spanId |
