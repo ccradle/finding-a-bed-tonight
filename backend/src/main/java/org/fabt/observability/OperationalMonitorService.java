@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.StreamSupport;
 
 import org.fabt.availability.domain.BedSearchRequest;
@@ -218,7 +219,10 @@ public class OperationalMonitorService implements SchedulingConfigurer {
         // shelter-facts task 3.6: one total across every community (the gauge used to
         // be overwritten by whichever tenant finished last), active shelters only,
         // and stale means the oldest group report is over 8 hours old or unknown.
-        java.util.concurrent.atomic.AtomicInteger total = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger total = new AtomicInteger();
+        AtomicInteger capacity = new AtomicInteger();
+        AtomicInteger occupied = new AtomicInteger();
+        AtomicInteger open = new AtomicInteger();
         BoundedFanOut.forEachTenant(tenantIds, false, MAX_CONCURRENT_TENANT_CHECKS, tenantId -> {
             List<Shelter> shelters = shelterRepository.findByTenantId(tenantId).stream()
                     .filter(Shelter::isActive)
@@ -235,6 +239,10 @@ public class OperationalMonitorService implements SchedulingConfigurer {
             }
 
             total.addAndGet(staleShelters.size());
+            BedTotals beds = getBedTotals(tenantId);
+            capacity.addAndGet(beds.capacity());
+            occupied.addAndGet(beds.occupied());
+            open.addAndGet(beds.open());
 
             if (!staleShelters.isEmpty()) {
                 log.warn("Stale shelter summary: {} of {} active shelters stale for tenant {}",
@@ -242,6 +250,7 @@ public class OperationalMonitorService implements SchedulingConfigurer {
             }
         });
         metrics.setStaleShelterCount(total.get());
+        metrics.setBedTotals(capacity.get(), occupied.get(), open.get());
     }
 
     /**
@@ -332,6 +341,24 @@ public class OperationalMonitorService implements SchedulingConfigurer {
      * Oldest report among the shelter's groups (newest row per population type),
      * or null if any group was never reported or there are none (shelter-facts D2).
      */
+    private record BedTotals(int capacity, int occupied, int open) {}
+
+    /** Latest counts at one community's active non-DV shelters. Open beds exclude holds and groups not taking guests. */
+    private BedTotals getBedTotals(UUID tenantId) {
+        BedTotals totals = jdbcTemplate.query(
+                "SELECT COALESCE(SUM(beds_total), 0), COALESCE(SUM(beds_occupied), 0), "
+                        + "COALESCE(SUM(GREATEST(beds_total - beds_occupied - beds_on_hold, 0)) FILTER (WHERE accepting_new_guests), 0) "
+                        + "FROM (SELECT DISTINCT ON (b.shelter_id, b.population_type) b.beds_total, b.beds_occupied, "
+                        + "b.beds_on_hold, b.accepting_new_guests "
+                        + "FROM bed_availability b JOIN shelter s ON s.id = b.shelter_id "
+                        + "WHERE s.tenant_id = ? AND s.active AND NOT s.dv_shelter "
+                        + "ORDER BY b.shelter_id, b.population_type, b.snapshot_ts DESC) latest",
+                rs -> rs.next() ? new BedTotals(rs.getInt(1), rs.getInt(2), rs.getInt(3)) : null,
+                tenantId
+        );
+        return totals != null ? totals : new BedTotals(0, 0, 0);
+    }
+
     private Instant getOldestReportTime(UUID shelterId) {
         List<Instant> reports = jdbcTemplate.query(
                 "SELECT DISTINCT ON (population_type) count_reported_at FROM bed_availability "

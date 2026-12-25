@@ -7,12 +7,12 @@
   "links": [],
   "panels": [
     {
-      "title": "System Utilization Rate",
+      "title": "System Utilization Rate (non-DV shelters)",
       "type": "gauge",
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
       "targets": [
         {
-          "expr": "avg(fabt_bed_utilization_ratio)",
+          "expr": "sum(fabt_bed_occupied) / (sum(fabt_bed_capacity) > 0)",
           "legendFormat": "Utilization",
           "refId": "A"
         }
@@ -35,12 +35,12 @@
       }
     },
     {
-      "title": "Zero-Result Search Rate",
+      "title": "Zero-Result Searches per Hour",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
       "targets": [
         {
-          "expr": "rate(fabt_search_zero_results_total[1h])",
+          "expr": "sum(increase(fabt_search_zero_results_total[1h]))",
           "legendFormat": "Zero-result searches/hour",
           "refId": "A"
         }
@@ -49,7 +49,7 @@
         "defaults": {
           "color": { "mode": "fixed", "fixedColor": "red" },
           "custom": { "lineWidth": 2, "fillOpacity": 15 },
-          "unit": "reqps"
+          "unit": "short"
         },
         "overrides": []
       }
@@ -60,7 +60,7 @@
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
       "targets": [
         {
-          "expr": "sum(rate(fabt_reservation_confirmed_total[1h])) / sum(rate(fabt_reservation_created_total[1h]))",
+          "expr": "sum(increase(fabt_reservation_count_total{status=\"CONFIRMED\"}[$__range])) / (sum(increase(fabt_reservation_count_total{status=\"CREATED\"}[$__range])) > 0)",
           "legendFormat": "Conversion %",
           "refId": "A"
         }
@@ -81,17 +81,17 @@
       }
     },
     {
-      "title": "Bed Capacity Trend",
+      "title": "Bed Capacity Trend (non-DV shelters)",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "targets": [
         {
-          "expr": "sum(fabt_beds_total)",
+          "expr": "sum(fabt_bed_capacity)",
           "legendFormat": "Total Beds",
           "refId": "A"
         },
         {
-          "expr": "sum(fabt_beds_occupied)",
+          "expr": "sum(fabt_bed_occupied)",
           "legendFormat": "Occupied",
           "refId": "B"
         }
@@ -107,12 +107,12 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "targets": [
         {
-          "expr": "rate(fabt_bed_search_total[1h])",
-          "legendFormat": "Search Volume",
+          "expr": "sum(increase(fabt_bed_search_count_total[1h]))",
+          "legendFormat": "Searches in the last hour",
           "refId": "A"
         },
         {
-          "expr": "sum(fabt_beds_available)",
+          "expr": "sum(fabt_bed_open)",
           "legendFormat": "Available Beds",
           "refId": "B"
         }
@@ -128,7 +128,7 @@
       "gridPos": { "h": 4, "w": 8, "x": 0, "y": 16 },
       "targets": [
         {
-          "expr": "fabt_stale_shelter_count",
+          "expr": "fabt_shelter_stale_count",
           "legendFormat": "Stale Shelters",
           "refId": "A"
         }
@@ -148,18 +148,18 @@
       }
     },
     {
-      "title": "Batch Job Success Rate",
+      "title": "Batch Job Runs per Hour",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 16 },
       "targets": [
         {
-          "expr": "rate(spring_batch_job_seconds_count{status=\"COMPLETED\"}[1h])",
-          "legendFormat": "{{name}} success",
+          "expr": "sum(increase(spring_batch_job_seconds_count{spring_batch_job_status=\"COMPLETED\"}[1h]))",
+          "legendFormat": "Completed",
           "refId": "A"
         },
         {
-          "expr": "rate(spring_batch_job_seconds_count{status=\"FAILED\"}[1h])",
-          "legendFormat": "{{name}} failed",
+          "expr": "sum(increase(spring_batch_job_seconds_count{spring_batch_job_status=\"FAILED\"}[1h]))",
+          "legendFormat": "Failed",
           "refId": "B"
         }
       ],
@@ -167,7 +167,7 @@
         "defaults": { "custom": { "lineWidth": 2, "fillOpacity": 15 } },
         "overrides": [
           {
-            "matcher": { "id": "byRegexp", "options": ".*failed.*" },
+            "matcher": { "id": "byRegexp", "options": ".*Failed.*" },
             "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
           }
         ]
@@ -179,8 +179,8 @@
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 16 },
       "targets": [
         {
-          "expr": "rate(spring_batch_job_seconds_sum[5m]) / rate(spring_batch_job_seconds_count[5m])",
-          "legendFormat": "{{name}} avg duration",
+          "expr": "sum by (spring_batch_job_name) (increase(spring_batch_job_seconds_sum[1h])) / (sum by (spring_batch_job_name) (increase(spring_batch_job_seconds_count[1h])) > 0)",
+          "legendFormat": "{{spring_batch_job_name}}",
           "refId": "A"
         }
       ],

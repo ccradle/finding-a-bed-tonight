@@ -11,6 +11,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Updated `es-toolkit` (used by the analytics charts) and `minimatch`; the shipped frontend packages have no open audit alerts.
 
 ### Fixed
+- The Grafana dashboards query only metrics the app records (#357). Eight of nine on the CoC analytics dashboard did not exist, so its panels were empty. Bed capacity, occupied and open beds at non-DV shelters are now recorded; the HMIS circuit breaker panel is removed because there is no such breaker. A test checks every dashboard.
 - A coordinator's dashboard lists only the shelters assigned to them (#356). It listed every shelter in the CoC as assigned and then refused the update.
 - Changing a user's status without giving one returns 400 instead of 500, the two-step sign-in box fits its card, and the shelter search box has the app's background in dark mode (#358).
 - Removed statements about DV referrals that the product does not support: that no audit record of a referral remains, that a shelter address is never stored or displayed, and that nothing could be subpoenaed. Referrals are deleted within 24 hours; audit records of each request and decision, without client details, remain.
