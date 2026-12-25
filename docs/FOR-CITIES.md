@@ -41,7 +41,7 @@ See [WCAG-ACR.md](WCAG-ACR.md) for the full self-assessed conformance report.
 
 The platform implements defense-in-depth security practices:
 
-- **OWASP Dependency Check** -- the CI pipeline fails the build if any dependency has a known vulnerability with CVSS score 7 or higher
+- **Library vulnerability check** -- since v0.73.1, CI looks up the backend and frontend libraries we ship in public vulnerability databases, and fails on any rated high or critical. Before v0.73.1 this document said such a check was running when it was not
 - **Row Level Security (RLS)** -- PostgreSQL enforces tenant isolation and DV shelter access at the database layer, not just the application layer
 - **Rate limiting** -- API endpoints are rate-limited to prevent abuse
 - **ZAP scan baseline** -- OWASP ZAP automated security scanning is used as part of the security review process
