@@ -53,6 +53,7 @@ not-applicable:
 **Out of scope**
 - Migrations, frontend source, Compose files, dashboards, env files, Prometheus rules, Alertmanager, host nginx, Cloudflare, KEK, the backup script and timer.
 - The three remaining advisories, all moderate, in OpenTelemetry 1.55: its version is set by Spring Boot 4.0.
+- The script library bundled in Swagger UI: development only, because the API documentation is switched off on the VM (checked 2026-12-25). The advisory check does not look inside bundled scripts.
 - The chat safety phrases and chat "near": a later release, after their review.
 
 **What users on the demo site will see.** Only the sign-in screen, once.
@@ -81,7 +82,7 @@ systemctl is-active fabt-db-backup.timer                                        
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release code.**
+- [x] **Rehearsal within 72 h, twice, green, on the release code.** Runs 1 and 2 (2026-12-25 22:25Z and 22:42Z, on `79388996`): both `REHEARSAL PASS`, 21 smoke tests passed and 2 skipped.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.73.1`, CHANGELOG `[v0.73.1]`, this runbook.
