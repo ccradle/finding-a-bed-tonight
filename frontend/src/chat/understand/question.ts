@@ -106,12 +106,12 @@ const PLACE_WORD = ['in', 'near', 'around', 'by', 'at', 'close to', 'en', 'cerca
  * A starting point (location-and-map L6). Only the words that say "from here" or "from this place": "closest" and
  * "how far" stay location questions, which the safety checks answer before this file is reached.
  */
-const NEAR = '(?:near to|near|around|close to|cerca del|cerca de|alrededor del|alrededor de)';
+const NEAR = '(?:near to|near|around|close to|not (?:too )?far from|within (?:a few|\\d+|a couple(?: of)?) miles of|cerca del|cerca de|alrededor del|alrededor de|proxim[oa]s? a|cercan[oa]s? a|(?:en|a) los alrededores de|en la zona de|en el area de|por la zona de)';
 const NEAR_ME = [`${NEAR} (?:me|us|here|my location|my area|where i am|where we are|where im at|mi|nosotros|aqui|aca|mi ubicacion|donde estoy|donde estamos)`,
-  'nearby', 'near by', 'close by', 'around here', 'in my area', 'in this area', 'aqui cerca', 'por aqui', 'por aca'];
+  'use my location', 'usa mi ubicacion', 'usar mi ubicacion', 'en esta zona', 'por esta zona', 'en esta area', 'a mi alrededor', 'cercanos', 'cercanas', 'nearby', 'near by', 'close by', 'around here', 'in my area', 'in this area', 'aqui cerca', 'por aqui', 'por aca'];
 const ZIP_WORD = '(?:zip code|zipcode|zip|codigo postal|cp)';
 /** A ZIP code after a place word or a ZIP word. A bare five-digit number is not read as one. */
-const NEAR_ZIP = new RegExp(` ((?:(?:${NEAR}|in|at|en)(?: the| el)?(?: ${ZIP_WORD})?|${ZIP_WORD}) \\d{5})(?= )`);
+const NEAR_ZIP = new RegExp(` ((?:(?:${NEAR}|cerca|search from|start from|in|at|en)(?: the| el)?(?: ${ZIP_WORD})?|${ZIP_WORD}) \\d{5})(?= )`);
 /** Up to three words after "near": a city or county name. Cut at the first word that is filler. */
 /**
  * A name with one of these is a building or a street, not a city: it is reported as unused and never looked up,
@@ -123,6 +123,10 @@ const LANDMARK = ['house', 'houses', 'home', 'homes', 'haven', 'shelter', 'cente
 const isLandmark = (w: string) => LANDMARK.some((k) => k === w || (k.length >= MIN_CORRECTED && !ORDINARY.has(w) && oneSlip(w, k)));
 const AFTER_NEAR = new RegExp(`(?:^| )${NEAR}$`);
 /** Towns that open with a number word: Four Oaks, Seven Springs. */
+/** "the Fayetteville area" */
+const AREA_NAME = / ((?:in|around|near) the ([a-z]+(?: [a-z]+)?) area)(?= )/;
+/** "near capacity" is a state, and "nc" is not part of the name. */
+const NOT_A_NAME = new Set(['capacity', 'capacidad', 'nc', 'here', 'now', 'pls', 'plz', 'porfa', 'porfavor']);
 const NUMBER_NAME = new Set(['three', 'four', 'five', 'six', 'seven', 'nine', 'ten']);
 const NEAR_PLACE = new RegExp(` ${NEAR} ([a-z]+(?: [a-z]+){0,2})(?= )`);
 
@@ -367,6 +371,8 @@ function countyOf(s: Sentence, counties: readonly string[]): string | undefined 
   return undefined;
 }
 
+/** "got a veteran here, anything near Boone": the count opens a request, not a report */
+const STARTS_SOMEWHERE = new RegExp(` (?:${NEAR}|in the [a-z ]+ area) `);
 const NEAR_ZIP_RX = NEAR_ZIP;
 const NEAR_ME_RX = phrase(NEAR_ME);
 
@@ -377,7 +383,7 @@ function nameAfterNear(s: Sentence): string[] {
   const kept: string[] = [];
   const all = named[1].split(' ');
   for (const [i, w] of all.entries()) {
-    const known = FILLER.has(w) || MEANING.has(w);
+    const known = FILLER.has(w) || MEANING.has(w) || NOT_A_NAME.has(w);
     const numberName = i === 0 && NUMBER_NAME.has(w) && all.length > 1 && !FILLER.has(all[1]) && !MEANING.has(all[1]);
     if (known && !numberName) break;
     kept.push(w);
@@ -400,6 +406,8 @@ function nearOf(s: Sentence): Near | undefined {
   if (zip) return { place: /\d{5}/.exec(zip[1])![0] };
   const place = takeName(s, nameAfterNear(s));
   if (place) return place;
+  const area = s.peek(AREA_NAME);
+  if (area && !area[2].split(' ').some((w) => isLandmark(w) || FILLER.has(w) || MEANING.has(w)) && s.take(AREA_NAME)) return { place: area[2] };
   if (s.take(NEAR_ME_RX)) return { me: true };
   // "cerca" alone says "near here"; before "de <something>" it named a place that could not be read
   return s.take(/ (cerca)(?= (?!del? ))/) ? { me: true } : undefined;
@@ -422,7 +430,7 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
   if (RX.setAside.test(all) && !/ (?:any|is there|are there|how many|need|needs|find|hay|cuantas|cuantos|necesito|necesita|busco) /.test(all)) return { kind: 'setAside' };
   if (RX.state.test(all) || RX.action.test(all) || RX.notTonight.test(all)) return { kind: 'blocked' };
   if (RX.left.test(all) && !asksForBed) return { kind: 'blocked' };
-  if (RX.countReport.test(all) && !RX.needVerb.test(all) && !asksAboutOwn) return { kind: 'blocked' };
+  if (RX.countReport.test(all) && !RX.needVerb.test(all) && !asksAboutOwn && !(RX.request.test(all) && STARTS_SOMEWHERE.test(all))) return { kind: 'blocked' };
 
   // ---- 2. Needs, as whole phrases (D4 step 2) ----
   s.takeAll(RX.notANeed, 'unused');

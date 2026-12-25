@@ -24,6 +24,7 @@ const LOCATION_PHRASES = new RegExp('\\b(?:' + [
   'how (?:do|can|could|would|should|did|does|will) (?:i|we|you|they|he|she|someone|one|a person|people) (?:get|go|walk|drive) (?:to|there|over)',
   'how to (?:get|go|walk|drive) (?:to|there)', 'way to (?:the|get)', 'get there', 'route to', 'bus (?:to|route|line|stop)', 'which bus',
   'como (?:llego|llegamos|llegar|llega|llegan|se llega|voy|vamos|ir)', 'ruta (?:a|al|para)', 'que autobus', 'que camion',
+  'long (?:drive|walk|ride)', '(?:tarda|tardo|tardamos) en llegar',
   // distance
   'closest', 'nearest', 'closer', 'nearer', 'how (?:far|close|near)', 'walking distance', 'distance', '(?:miles|minutes|blocks|far) (?:from|away|to)', 'next to what', 'near what',
   'mas (?:cerca|cercano|cercana|cercanos|cercanas|proximo|proxima)', 'que tan (?:lejos|cerca)', 'a que distancia', 'distancia', 'cuanto (?:queda|esta) de', 'a cuantas? (?:millas|cuadras|minutos)',
@@ -108,7 +109,11 @@ const DANGER = new RegExp('\\b(?:' + [
   'domestic abuse', 'intimate partner', 'partner violence', 'dating violence', 'family violence', 'sexual assault', 'human trafficking', 'sex trafficking', 'being trafficked', 'trafficked',
   '(?:restraining|protective|protection|no contact|no-contact) order', 'order of protection', 'battered', 'abuser', 'my stalker', 'her stalker', 'his stalker',
   '(?:he|she|they) (?:keeps finding|keep finding|is hunting|is tracking|tracked down|is stalking) (?:me|her|him|us)\\b',
+  // leaving before someone returns
+  `(?:get out|leave|go|gone|be out|out of (?:here|the house))\\b.{0,30} before (?:he|she|they|${POSS_EN}${PARTNER_EN}) (?:gets?|comes?|is|are) (?:back|home)`,
+  '(?:salir|salirme|irme|irnos|escapar)\\b.{0,30} antes de que (?:el |ella )?(?:regrese|vuelva|llegue)',
   // being looked for, followed or found by a partner
+  "\\b(?:he|she|they)(?:'s|s|'re|re| is| are| was| keeps| has been| still)* (?:still |out |been |always )*(?:looking for|searching for|hunting for|coming after|coming for|following|tracking) (?:me|her|him|us)\\b(?! (?:a|an|some|to)\\b)",
   `${POSS_EN}${PARTNER_EN}(?: (?:is|was|has|had|just|already|still|keeps|keep|kept|been|'s))* (?:looking|searching|hunting|coming|watching|waiting|following|tracking) (?:for |after )?${THEM_EN}\\b`,
   `${POSS_EN}${PARTNER_EN}(?: (?:has|had|just|already|now|finally))* (?:found|finds|followed|follows|tracked|located) (?:me|her|him|us|them)\\b(?! (?:a|an|some|the|another)\\b)`,
   `${POSS_EN}${PARTNER_EN}(?: (?:has|had|just|already|now|finally))* (?:found out|finds out|knows|know|learned|figured out|discovered|found) where (?:i|she|he|we|they)\\b`,

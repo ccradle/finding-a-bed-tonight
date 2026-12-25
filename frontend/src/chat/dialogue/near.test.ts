@@ -104,7 +104,7 @@ describe('where a person is does not leave the search', () => {
   });
 
   it('danger comes first: no lookup and no device', () => {
-    for (const text of ['my husband is hunting for me, beds near 28801', 'huyo de mi esposo, camas cerca de mí']) {
+    for (const text of ['I need to get out of the house before he gets back, any shelter near 28801', 'necesito salir de la casa antes de que regrese, camas cerca de mí', 'she left last night, he\'s looking for her. need a bed near 28801', 'he is still following me, beds near me', 'my husband is hunting for me, beds near 28801', 'huyo de mi esposo, camas cerca de mí']) {
       const s = say(text);
       expect(s.effects.filter((e) => e.type !== 'metric'), text).toEqual([]);
       expect(last(s.state).reply, text).toBe('safety');
