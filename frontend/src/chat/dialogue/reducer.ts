@@ -26,7 +26,7 @@ import { fold, levenshtein } from '../parser/text';
 import { resolvePeriod } from '../parser/recognizers';
 import { nearestIntents } from './suggest';
 import { knownDv, mergeContext, rememberDv, screeningTarget } from './context';
-import type { Chip, Context, DialogueState, Effect, Event, Message, Note, Phase, RecapCard, ShelterOption, SlotName, Slots, Text } from './types';
+import type { Chip, Context, DialogueState, Effect, Event, Message, Note, Phase, Place, RecapCard, ShelterOption, SlotName, Slots, Text } from './types';
 
 export interface Deps { grammar: Grammar; /** the clock, for end times; tests set it */ now?: () => Date }
 
@@ -571,7 +571,8 @@ function searchSlots(q: QuestionSearch, template?: Slots): Slots {
     ...(types.length ? { shelterTypes: types } : {}),
     population: q.population ?? template?.population,
     ...(q.population && q.also.length ? { alsoPopulations: q.also } : {}),
-    county: q.county ?? template?.county,
+    // a county that came after "near" is where to start, not a filter
+    county: q.county ?? (q.near ? undefined : template?.county),
     ...(features.length ? { features } : {}),
     ...(q.unused.length ? { unused: q.unused } : {}),
     ...(q.near ? { near: q.near } : {}),
@@ -645,6 +646,15 @@ function findStart(state: DialogueState, slots: Slots): Step {
   }
   const chips: Chip[] = [{ kind: 'useLocation', slots, text: t('search.near.useDevice') }, { kind: 'searchAnyway', slots: withoutStart(slots), text: t('chat.near.skip') }, cancelChip];
   return { state: idleReply(state, t('chat.near.askDevice'), { chips, openInForm: openFormUrl('search_beds', slots) }), effects: [] };
+}
+
+/** The one place whose whole name was typed: the city of Durham before Durham County, and a county when no city has the name. */
+function namedExactly(places: readonly Place[], typed: string): Place | undefined {
+  const bare = (p: Place) => fold(p.name).replace(/ [a-z]{2}$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const cities = places.filter((p) => p.kind === 'PLACE' && bare(p) === typed);
+  if (cities.length) return cities.length === 1 ? cities[0] : undefined;
+  const counties = places.filter((p) => p.kind === 'COUNTY' && (bare(p) === typed || bare(p) === `${typed} county`));
+  return counties.length === 1 ? counties[0] : undefined;
 }
 
 /** Chat asks instead of guessing. The answer chips fill the group of the same search. */
@@ -1476,8 +1486,8 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       const idle = setPhase(state, { kind: 'idle' });
       if (event.failed) return advance(idle, 'search_beds', withoutStart(ph.slots, 'error'));
       if (event.places.length === 0) return advance(idle, 'search_beds', withoutStart(ph.slots, 'none'));
-      if (event.places.length === 1) {
-        const [p] = event.places;
+      const p = event.places.length === 1 ? event.places[0] : namedExactly(event.places, event.key);
+      if (p) {
         return advance(idle, 'search_beds', { ...ph.slots, start: { label: p.name, latitude: p.latitude, longitude: p.longitude } });
       }
       const chips: Chip[] = [...event.places.map((place): Chip => ({ kind: 'place', place, slots: ph.slots, text: t('chat.near.place', { place: place.name }) })),

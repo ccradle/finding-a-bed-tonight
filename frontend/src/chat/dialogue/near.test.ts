@@ -32,6 +32,17 @@ describe('a place in a chat search', () => {
     expect(last(done(found.state).state).before).toContainEqual({ kind: 'near', label: 'Asheville' });
   });
 
+  it('"near Durham" is the city, filters nothing, and is not asked about; "near Wake" is the county', () => {
+    const at = (kind: string, name: string, latitude: number) => ({ kind, name, latitude, longitude: -78.9 });
+    const run = (text: string, key: string, places: ReturnType<typeof at>[]) => {
+      const asked = say(text);
+      expect(effect(asked.effects, 'findPlace')?.q).toBe(key);
+      return searchBody(effect(step(asked.state, { type: 'places', key, places }).effects, 'execute')!.slots);
+    };
+    expect(run('beds near Durham', 'durham', [at('COUNTY', 'Durham County, NC', 1), at('PLACE', 'Durham, NC', 2)])).toEqual({ location: { latitude: 2, longitude: -78.9 } });
+    expect(run('beds near Wake', 'wake', [at('COUNTY', 'Wake County, NC', 1), at('PLACE', 'Wake Forest, NC', 2)])).toEqual({ location: { latitude: 1, longitude: -78.9 } });
+  });
+
   it('asks which place when several match', () => {
     const places = [{ name: 'Fairview (Buncombe)', latitude: 35.5, longitude: -82.4 }, { name: 'Fairview (Union)', latitude: 35.1, longitude: -80.5 }];
     const s = step(say('beds near Fairview').state, { type: 'places', key: 'fairview', places });

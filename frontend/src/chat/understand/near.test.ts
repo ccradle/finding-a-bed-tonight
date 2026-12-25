@@ -44,10 +44,14 @@ describe('a starting point in a question', () => {
     expect(q).toMatchObject({ kind: 'search', population: 'FAMILY_WITH_CHILDREN', features: ['petsAllowed'], near: { place: '28801' }, unused: [] });
   });
 
-  it('a county the tenant lists stays a county filter', () => {
-    const q = read('beds near Wake county');
-    expect(q).toMatchObject({ kind: 'search', county: 'Wake' });
-    expect(near('beds near Wake county')).toBeUndefined();
+  it('"near" a county or its city is a starting point; "in" one stays a filter', () => {
+    for (const [text, place] of [['beds near Durham', 'durham'], ['beds near Wake county', 'wake county'], ['camas cerca de Durham', 'durham']]) {
+      expect(read(text), text).toMatchObject({ kind: 'search', county: undefined, near: { place } });
+    }
+    for (const text of ['beds in Durham', 'camas en Durham', 'Durham county beds']) {
+      expect(read(text), text).toMatchObject({ kind: 'search', county: 'Durham' });
+      expect(near(text), text).toBeUndefined();
+    }
   });
 
   it('the town of Elon is not a slip of "felon"', () => {

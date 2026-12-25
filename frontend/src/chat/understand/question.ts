@@ -392,15 +392,7 @@ function nameAfterNear(s: Sentence): string[] {
 }
 const takeName = (s: Sentence, name: string[]): Near | undefined => (name.length && s.take(new RegExp(` (${NEAR} ${name.join(' ')})(?= )`)) ? { place: name.join(' ') } : undefined);
 
-/** A town whose name opens with a listed county's name and goes on. */
-function townOf(s: Sentence, counties: readonly string[]): Near | undefined {
-  const name = nameAfterNear(s);
-  const text = name.join(' ');
-  const longer = counties.some((c) => { const n = prepare(c); return text.startsWith(`${n} `) && !/^(?:county|co)\b/.test(text.slice(n.length + 1)); });
-  return longer ? takeName(s, name) : undefined;
-}
-
-/** Where the list should start from, taken out of the free words. A county the tenant lists was taken before this. */
+/** Where the list should start from, taken out of the free words before a county is looked for. */
 function nearOf(s: Sentence): Near | undefined {
   const zip = s.take(NEAR_ZIP_RX);
   if (zip) return { place: /\d{5}/.exec(zip[1])![0] };
@@ -442,10 +434,9 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
   const types: string[] = [];
   for (const [type, re] of TYPE_RX) if (s.takeAll(re) > 0) types.push(type);
 
-  // "near Wake Forest" is the town, not Wake County
-  const town = townOf(s, opts.counties);
-  const county = town ? undefined : countyOf(s, opts.counties);
-  const near = town ?? nearOf(s);
+  // "near Durham" orders the list from Durham and hides nothing; "in Durham" keeps to the county (operator, 2026-12-25)
+  const near = nearOf(s);
+  const county = countyOf(s, opts.counties);
   const bedCue = RX.bedCue.test(all);
   const needVerb = RX.needVerb.test(all);
 
