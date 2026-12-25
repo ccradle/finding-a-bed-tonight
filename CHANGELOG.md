@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- Updated `es-toolkit` (used by the analytics charts) and `minimatch`; the shipped frontend packages have no open audit alerts.
+
 ### Fixed
 - Removed statements about DV referrals that the product does not support: that no audit record of a referral remains, that a shelter address is never stored or displayed, and that nothing could be subpoenaed. Referrals are deleted within 24 hours; audit records of each request and decision, without client details, remain.
 - The documents no longer offer the Standard (Redis) and Full (Redis, Kafka) deployments, which are placeholders (#41). One setup is supported: the application and PostgreSQL on one server.
