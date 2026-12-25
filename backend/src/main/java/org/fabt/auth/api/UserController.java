@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.fabt.auth.domain.User;
 import org.fabt.auth.service.UserService;
 import org.springframework.http.HttpStatus;
@@ -114,7 +115,7 @@ public class UserController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<UserResponse> changeStatus(
             @Parameter(description = "UUID of the user") @PathVariable UUID id,
-            @RequestBody StatusChangeRequest request,
+            @Valid @RequestBody StatusChangeRequest request,
             Authentication authentication,
             HttpServletRequest httpRequest) {
         UUID actorUserId = (UUID) authentication.getPrincipal();
@@ -130,5 +131,5 @@ public class UserController {
         return ResponseEntity.ok(UserResponse.from(saved));
     }
 
-    public record StatusChangeRequest(String status) {}
+    public record StatusChangeRequest(@NotBlank(message = "status is required: ACTIVE or DEACTIVATED") String status) {}
 }

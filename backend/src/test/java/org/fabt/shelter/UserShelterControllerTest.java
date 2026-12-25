@@ -51,6 +51,36 @@ class UserShelterControllerTest extends BaseIntegrationTest {
     // =========================================================================
 
     @Test
+    @DisplayName("Shelter list with mine=true: a coordinator gets only assigned shelters, an administrator gets all")
+    void listMine_limitsCoordinatorToAssignedShelters() {
+        UUID assigned = createShelter("Mine Assigned " + UUID.randomUUID());
+        UUID other = createShelter("Mine Other " + UUID.randomUUID());
+        assignCoordinator(assigned, coordinator.getId());
+
+        String mine = list("/api/v1/shelters?mine=true", authHelper.coordinatorHeaders());
+        assertThat(mine).contains(assigned.toString()).doesNotContain(other.toString());
+
+        // Without the option the list is unchanged: other screens read the whole CoC.
+        assertThat(list("/api/v1/shelters", authHelper.coordinatorHeaders()))
+                .contains(assigned.toString(), other.toString());
+        assertThat(list("/api/v1/shelters?mine=true", adminHeaders))
+                .contains(assigned.toString(), other.toString());
+    }
+
+    @Test
+    @DisplayName("Shelter list with mine=true: a coordinator without assignments gets an empty list")
+    void listMine_noAssignments_isEmpty() {
+        createShelter("Mine None " + UUID.randomUUID());
+        assertThat(list("/api/v1/shelters?mine=true", authHelper.coordinatorHeaders())).isEqualTo("[]");
+    }
+
+    private String list(String path, HttpHeaders headers) {
+        ResponseEntity<String> response = restTemplate.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return response.getBody();
+    }
+
+    @Test
     @DisplayName("T-2: Coordinator with 2 assigned shelters returns 2 shelter objects")
     void getUserShelters_coordinatorWith2Shelters_returns2() {
         UUID shelter1 = createShelter("Shelter Alpha");
