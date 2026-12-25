@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Removed statements about DV referrals that the product does not support: that no audit record of a referral remains, that a shelter address is never stored or displayed, and that nothing could be subpoenaed. Referrals are deleted within 24 hours; audit records of each request and decision, without client details, remain.
+
 ## [v0.72.0] — 2026-12-24 — Search by distance; DV address policy on every shelter response
 
 Search from a place or the device's location, with distance on each card. A DV shelter's address and coordinates now follow the tenant's address policy on every response, not only on reads. No migration. One forced re-login.

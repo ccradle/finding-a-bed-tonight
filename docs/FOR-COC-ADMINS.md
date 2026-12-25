@@ -175,11 +175,11 @@ DV shelters are invisible in public search results. An outreach worker cannot se
 1. The outreach worker requests a referral (no client name entered)
 2. The DV shelter coordinator receives the request and screens it
 3. If accepted, the coordinator calls the outreach worker directly (warm handoff)
-4. The shelter address is shared verbally, never through the platform
+4. The shelter address is shared verbally
 
 ### What happens to referral data
 
-Referral tokens are hard-deleted within 24 hours. Not archived. Not soft-deleted. Permanently destroyed. After 24 hours, there is no record in the system that a referral was ever requested.
+Referral tokens are hard-deleted within 24 hours.
 
 ### Offline behavior for referrals
 
@@ -189,7 +189,7 @@ Bed holds and availability updates DO work offline — they queue locally and se
 
 ### Legal framing
 
-The DV protection architecture is designed to support VAWA and FVPSA requirements. It has not been independently certified as compliant. The DV referral path's zero-PII, zero-address, 24-hour hard-delete design means there is effectively nothing to subpoena from a DV referral — the data does not exist. *(v0.55+ note: the non-DV navigator-hold path optionally collects client name, DOB, and notes for third-party hold workflows like reentry housing navigators; these are encrypted at rest, erased no later than 25 hours after the hold ends, and structurally separated from the DV path by the V91 `shelter_dv_implies_dv_type` CHECK constraint.)*
+The DV protection architecture is designed to support VAWA and FVPSA requirements. It has not been independently certified as compliant. *(v0.55+ note: the non-DV navigator-hold path optionally collects client name, DOB, and notes for third-party hold workflows like reentry housing navigators; these are encrypted at rest, erased no later than 25 hours after the hold ends, and structurally separated from the DV path by the V91 `shelter_dv_implies_dv_type` CHECK constraint.)*
 
 For the full technical and legal basis, see [DV-OPAQUE-REFERRAL.md](DV-OPAQUE-REFERRAL.md).
 

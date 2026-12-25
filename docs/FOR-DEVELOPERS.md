@@ -1053,7 +1053,7 @@ See **[docs/WCAG-ACR.md](WCAG-ACR.md)** for the full conformance report, remedia
 FABT implements a **privacy-preserving referral system** for domestic violence shelters, designed to support VAWA (34 U.S.C. 12291(b)(2)), FVPSA, and HUD HMIS requirements. Key design principles:
 
 - **Zero client PII** for DV referrals — DV referral tokens contain only household size, population type, urgency, and the worker's callback number. *(The v0.55+ non-DV navigator-hold path on `reservation` may optionally carry encrypted `held_for_client_name_encrypted` / `held_for_client_dob_encrypted` / `hold_notes_encrypted` columns; these are unrelated to the DV referral path, are erased no later than 25 hours after the hold reaches a terminal status, and the V91 `shelter_dv_implies_dv_type` CHECK constraint enforces the structural separation between DV inventory and the navigator-hold flow.)*
-- **Shelter address never displayed** — shared verbally during warm handoff phone call only
+- **Warm handoff** — the shelter address is shared verbally by phone
 - **Human-in-the-loop** — DV shelter staff screen every referral for safety before accepting
 - **Hard-delete purge** — all referral tokens are permanently deleted within 24 hours of completion
 - **Aggregate analytics only** — Micrometer counters track referral volume for HUD reporting; durable analytics require the observability stack (Prometheus)
@@ -1856,7 +1856,7 @@ finding-a-bed-tonight/
 
 - [x] Token-based opaque referral: zero client PII, designed to support VAWA/FVPSA, human-in-the-loop safety screening
 - [x] Warm handoff: shelter phone shared on acceptance, shelter address shared verbally, not through the referral (a stored address is redacted by role)
-- [x] Token purge: hard-delete within 24 hours, no audit trail of individual referrals
+- [x] Token purge: hard-delete within 24 hours
 - [x] Defense-in-depth RLS: `SET ROLE fabt_app` on every connection + service-layer `dvAccess` check (D14)
 - [x] DV Referral Grafana dashboard: separate from operations (sensitive aggregate patterns)
 - [x] Test data reset endpoint: `DELETE /api/v1/test/reset` (dev/test profile only, PLATFORM_ADMIN + confirmation header)
