@@ -227,4 +227,18 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-(To be completed after the deploy.)
+Deployed 2026-12-25 (UTC) by the release session from the laptop, as one script copied to the VM, checksum-compared and run detached. The operator gave the go after main CI was green on `5bb6079a`, included the reboot, and waived the re-login notice.
+
+| Step | Result |
+|---|---|
+| CI | PR #362 green on `b89a9e58`; merged as `5bb6079a`; main CI, E2E and Push green before the tag |
+| Before (21:27Z) | v0.72.0 / HWM 104 / 33 rules / 0 alerts / 0 errors in 24 h; bundle `index-C2PPyrHc.js` |
+| §5.0b dump | Taken before the reboot; 43 tables listed by `pg_restore` |
+| §5.0 reboot | Issued 21:27:18Z with one minute's notice; SSH back 21:28:44Z; backend UP by 21:29:34Z; same kernel (the reboot was for `libc6` and `dbus`). `node-exporter` stayed down, as expected |
+| §5.3 | One JAR, `0.73.0`; backend `d19b54526be1`, frontend `670327dd3045`; recreate 21:31:11Z, UP 21:31:31Z |
+| §5.4 | `node-exporter` running, `unless-stopped` |
+| §6.1 (21:35Z) | version `0.73` / build `0.73.0`; bundle `index-C8mH9LRD.js`; HWM 105; 33 rules; 80 chat series; 0 alerts; 0 errors; 2 new batch runs stored; `fabt_bed_capacity` 657; new dashboard file visible in Grafana's container; backup metric 1 |
+| §6.2 smoke | 23 of 23 on the first attempt (`logs/post-deploy-smoke-v0.73.0.log`) |
+| §6.3 | Scripted, read-only: a coordinator sees "3 assigned shelters" and three cards; at 1024 px no sideways scroll in English or Spanish, menu present; dark search box has the page's background |
+
+**Not done.** From §6.3: saving a bed count (it would change demo data) and opening Admin > Batch Jobs (the stored runs were read from the database).
