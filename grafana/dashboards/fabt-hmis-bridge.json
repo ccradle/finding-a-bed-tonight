@@ -67,7 +67,7 @@
     {
       "title": "Dead Letter Count",
       "type": "stat",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "targets": [
         {
           "expr": "fabt_hmis_dead_letter_count",
@@ -93,7 +93,7 @@
     {
       "title": "Records Pushed",
       "type": "stat",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "targets": [
         {
           "expr": "fabt_hmis_records_pushed_total",

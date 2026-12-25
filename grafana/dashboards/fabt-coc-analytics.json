@@ -35,12 +35,12 @@
       }
     },
     {
-      "title": "Zero-Result Search Rate",
+      "title": "Zero-Result Searches per Hour",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
       "targets": [
         {
-          "expr": "rate(fabt_search_zero_results_total[1h])",
+          "expr": "sum(increase(fabt_search_zero_results_total[1h]))",
           "legendFormat": "Zero-result searches/hour",
           "refId": "A"
         }
@@ -49,7 +49,7 @@
         "defaults": {
           "color": { "mode": "fixed", "fixedColor": "red" },
           "custom": { "lineWidth": 2, "fillOpacity": 15 },
-          "unit": "reqps"
+          "unit": "short"
         },
         "overrides": []
       }
@@ -107,8 +107,8 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "targets": [
         {
-          "expr": "sum(rate(fabt_bed_search_count_total[1h]))",
-          "legendFormat": "Search Volume",
+          "expr": "sum(increase(fabt_bed_search_count_total[1h]))",
+          "legendFormat": "Searches in the last hour",
           "refId": "A"
         },
         {
@@ -148,18 +148,18 @@
       }
     },
     {
-      "title": "Batch Job Success Rate",
+      "title": "Batch Job Runs per Hour",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 16 },
       "targets": [
         {
-          "expr": "rate(spring_batch_job_seconds_count{spring_batch_job_status=\"COMPLETED\"}[1h])",
-          "legendFormat": "{{name}} success",
+          "expr": "sum(increase(spring_batch_job_seconds_count{spring_batch_job_status=\"COMPLETED\"}[1h]))",
+          "legendFormat": "Completed",
           "refId": "A"
         },
         {
-          "expr": "rate(spring_batch_job_seconds_count{spring_batch_job_status=\"FAILED\"}[1h])",
-          "legendFormat": "{{name}} failed",
+          "expr": "sum(increase(spring_batch_job_seconds_count{spring_batch_job_status=\"FAILED\"}[1h]))",
+          "legendFormat": "Failed",
           "refId": "B"
         }
       ],
@@ -167,7 +167,7 @@
         "defaults": { "custom": { "lineWidth": 2, "fillOpacity": 15 } },
         "overrides": [
           {
-            "matcher": { "id": "byRegexp", "options": ".*failed.*" },
+            "matcher": { "id": "byRegexp", "options": ".*Failed.*" },
             "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
           }
         ]
@@ -179,8 +179,8 @@
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 16 },
       "targets": [
         {
-          "expr": "rate(spring_batch_job_seconds_sum[5m]) / rate(spring_batch_job_seconds_count[5m])",
-          "legendFormat": "{{name}} avg duration",
+          "expr": "sum by (spring_batch_job_name) (increase(spring_batch_job_seconds_sum[1h])) / (sum by (spring_batch_job_name) (increase(spring_batch_job_seconds_count[1h])) > 0)",
+          "legendFormat": "{{spring_batch_job_name}}",
           "refId": "A"
         }
       ],
