@@ -2,6 +2,7 @@ package org.fabt.shelter.api;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -105,10 +106,14 @@ public class ShelterController {
                     "optional pagination: pass page (0-indexed) and size (default 20) to receive a " +
                     "paginated response with content array, page, size, totalElements, and totalPages. " +
                     "Omit page to receive the full unpaginated array. " +
+                    "Pass mine=true for only the shelters the caller may update: for a coordinator, " +
+                    "the assigned ones; administrators still receive all. " +
                     "Requires any authenticated role."
     )
     @GetMapping
     public ResponseEntity<?> list(
+            @Parameter(description = "Only shelters the caller may update. A coordinator receives the assigned shelters.")
+            @RequestParam(required = false, defaultValue = "false") boolean mine,
             @Parameter(description = "Filter to shelters that allow pets. Omit to not filter on this constraint.")
             @RequestParam(required = false) Boolean petsAllowed,
             @Parameter(description = "Filter to wheelchair-accessible shelters. Omit to not filter on this constraint.")
@@ -132,6 +137,12 @@ public class ShelterController {
             shelterList = shelterService.findFiltered(criteria);
         } else {
             shelterList = shelterService.findByTenantId();
+        }
+        // Same rule as the availability update: only a coordinator without an administrator role is limited (#356).
+        if (mine && isCoordinatorOnly(authentication)) {
+            Set<UUID> assigned = Set.copyOf(
+                    coordinatorAssignmentRepository.findShelterIdsByUserId(UUID.fromString(authentication.getName())));
+            shelterList = shelterList.stream().filter(s -> assigned.contains(s.getId())).toList();
         }
 
         // Build availability summaries from latest snapshots
@@ -175,6 +186,12 @@ public class ShelterController {
         }
 
         return ResponseEntity.ok(responses);
+    }
+
+    private boolean isCoordinatorOnly(Authentication authentication) {
+        return hasRole(authentication, "ROLE_COORDINATOR")
+                && !hasRole(authentication, "ROLE_COC_ADMIN")
+                && !hasRole(authentication, "ROLE_PLATFORM_ADMIN");
     }
 
     private ShelterListResponse.AvailabilitySummary buildAvailabilitySummary(
@@ -275,9 +292,7 @@ public class ShelterController {
             @Parameter(description = "UUID of the shelter to update") @PathVariable UUID id,
             @Valid @RequestBody UpdateShelterRequest request,
             Authentication authentication) {
-        boolean isCoordinatorOnly = hasRole(authentication, "ROLE_COORDINATOR")
-                && !hasRole(authentication, "ROLE_COC_ADMIN")
-                && !hasRole(authentication, "ROLE_PLATFORM_ADMIN");
+        boolean isCoordinatorOnly = isCoordinatorOnly(authentication);
 
         // Coordinators must be assigned to this shelter
         if (isCoordinatorOnly) {

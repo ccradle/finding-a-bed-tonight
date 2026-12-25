@@ -322,7 +322,7 @@ export function LoginPage() {
               autoFocus
               placeholder={showBackupInput ? 'XXXXXXXX' : '000000'}
               style={{
-                width: '100%', padding: 14, borderRadius: 8, border: `2px solid ${color.border}`,
+                width: '100%', boxSizing: 'border-box', padding: 14, borderRadius: 8, border: `2px solid ${color.border}`,
                 fontSize: text.xl, fontFamily: 'monospace', textAlign: 'center', letterSpacing: '0.3em',
                 marginBottom: 12,
               }}

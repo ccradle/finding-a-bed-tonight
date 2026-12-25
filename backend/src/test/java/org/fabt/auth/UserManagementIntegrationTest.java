@@ -179,6 +179,21 @@ class UserManagementIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @DisplayName("Status change without a usable status is a 400, not a 500")
+    void changeStatus_missingOrUnknownStatus_returns400() {
+        User testUser = authHelper.setupUserWithDvAccess(
+                "status-missing@test.fabt.org", "Status Missing", new String[]{"OUTREACH_WORKER"});
+        HttpHeaders adminHeaders = authHelper.adminHeaders();
+        adminHeaders.setContentType(MediaType.APPLICATION_JSON);
+        for (String body : new String[]{"{}", "{\"status\": null}", "{\"status\": \"\"}", "{\"status\": \"PAUSED\"}"}) {
+            ResponseEntity<String> response = restTemplate.exchange(
+                    "/api/v1/users/" + testUser.getId() + "/status",
+                    HttpMethod.PATCH, new HttpEntity<>(body, adminHeaders), String.class);
+            assertThat(response.getStatusCode()).as(body).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    @Test
     @DisplayName("T-20: Reactivate user, login works again")
     void reactivateUser_loginWorks() {
         User testUser = authHelper.setupUserWithDvAccess(
