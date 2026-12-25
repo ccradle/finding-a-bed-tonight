@@ -12,8 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - Platform operator dashboard: View on "List tenants" scrolls to the list and moves focus to it, and the button reads Hide while it is open (#236).
+- The user drawer no longer says "no shelters assigned" before the list has loaded, or when loading it failed.
 - Text boxes across the app use the app's background in dark mode instead of the browser's grey.
-- On tablets and small laptop windows (768 to 1199 px) the page no longer scrolls sideways with Sign out off the screen. The language, password, security and sign-out controls are in the header's menu at those widths, as on phones.
+- On tablets and small laptop windows (768 to 1279 px) the page no longer scrolls sideways with Sign out off the screen. The language, password, security and sign-out controls are in the header's menu at those widths, as on phones.
 - The Grafana dashboards query only metrics the app records (#357). Eight of nine on the CoC analytics dashboard did not exist, so its panels were empty. Bed capacity, occupied and open beds at non-DV shelters are now recorded; the HMIS circuit breaker panel is removed because there is no such breaker. A test checks every dashboard.
 - A coordinator's dashboard lists only the shelters assigned to them (#356). It listed every shelter in the CoC as assigned and then refused the update.
 - Changing a user's status without giving one returns 400 instead of 500, the two-step sign-in box fits its card, and the shelter search box has the app's background in dark mode (#358).

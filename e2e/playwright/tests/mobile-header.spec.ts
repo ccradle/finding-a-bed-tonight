@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
  * Mobile Header Overflow — Playwright tests.
  *
  * Tests the kebab overflow menu at mobile viewports (412px, 480px, 320px)
- * and tablets, where the account controls do not fit on one row, and the inline controls at 1200px+.
+ * and tablets, where the account controls do not fit on one row, and the inline controls at 1280px+.
  *
  * Run: BASE_URL=http://localhost:8081 npx playwright test tests/mobile-header.spec.ts --trace on
  */
@@ -338,10 +338,21 @@ test.describe('Mobile Header — Negative Tests (Desktop Unchanged)', () => {
       await outreachPage.addInitScript(l => localStorage.setItem('fabt_locale', l), locale);
       await outreachPage.goto('/outreach');
       await expect(outreachPage.getByTestId('notification-bell-button')).toBeVisible();
-      for (const width of [320, 412, 767, 768, 820, 1024, 1180, 1199, 1200, 1280, 1440]) {
+      for (const width of [320, 412, 767, 768, 820, 1024, 1180, 1279, 1280, 1366, 1440]) {
         await outreachPage.setViewportSize({ width, height: 800 });
-        await expect(outreachPage.getByTestId('header-kebab-menu')).toHaveCount(width < 1200 ? 1 : 0);
+        await expect(outreachPage.getByTestId('header-kebab-menu')).toHaveCount(width < 1280 ? 1 : 0);
         await expectHeaderFits(outreachPage, `${locale} at ${width}px`);
+      }
+      // Letters are wider in some systems' fonts (CI's Linux needs 50px more than Windows), and names
+      // can be long. Stand in for both here so every machine checks them.
+      await outreachPage.addStyleTag({ content: 'header, header * { letter-spacing: 0.06em !important; }' });
+      for (const width of [768, 1279, 1280]) {
+        await outreachPage.setViewportSize({ width, height: 800 });
+        await expect(outreachPage.getByTestId('header-kebab-menu')).toHaveCount(width < 1280 ? 1 : 0);
+        await outreachPage.getByTestId('header-controls').locator('span[title]').evaluateAll((names) => {
+          names.forEach((n) => { n.textContent = 'A Regional Continuum of Care With a Long Name'; });
+        });
+        await expectHeaderFits(outreachPage, `${locale} at ${width}px, wide letters and long names`);
       }
     });
   }
