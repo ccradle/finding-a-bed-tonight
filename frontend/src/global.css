@@ -256,6 +256,13 @@ body {
   color: var(--color-text);
 }
 
+/* Text boxes without a colour of their own got the browser's grey in dark mode. */
+input:where(:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], :disabled)),
+select:where(:not(:disabled)),
+textarea:where(:not(:disabled)) {
+  background-color: var(--color-bg);
+}
+
 /* Prevent text-size-adjust on mobile orientation change */
 html {
   -webkit-text-size-adjust: 100%;
