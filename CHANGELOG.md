@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - Removed statements about DV referrals that the product does not support: that no audit record of a referral remains, that a shelter address is never stored or displayed, and that nothing could be subpoenaed. Referrals are deleted within 24 hours; audit records of each request and decision, without client details, remain.
 - The documents no longer offer the Standard (Redis) and Full (Redis, Kafka) deployments, which are placeholders (#41). One setup is supported: the application and PostgreSQL on one server.
+- Batch job history is stored again and survives a restart (#299). Since the Spring Boot 4 migration, runs were kept in memory only. Runs older than 30 days are deleted nightly, except each job's latest. Migration V105 adds three indexes.
 
 ## [v0.72.0] — 2026-12-24 — Search by distance; DV address policy on every shelter response
 

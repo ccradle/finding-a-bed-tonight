@@ -900,6 +900,9 @@ Applied to: analytics DV summary endpoint, HMIS push (HmisTransformer), HIC expo
 ### HMIS Push (Spring Batch)
 The `hmisPush` batch job replaced the old `@Scheduled` hourly push. Default cron: `0 0 */6 * * *` (every 6 hours). Business logic unchanged (outbox pattern, 3 retries, dead letter). Execution history visible in Admin UI → Batch Jobs.
 
+### Batch job history
+Finished runs are stored in the `batch_*` tables and survive a restart. A nightly task at 03:40 server time deletes runs older than 30 days (`FABT_BATCH_HISTORY_RETENTION_DAYS`) and always keeps each job's latest run. From the Spring Boot 4 migration until #299 was fixed, runs were kept in memory only, so there is no history for that period.
+
 ### Bed Search Demand Logging
 Every bed search is logged to `bed_search_log`. Zero-result searches increment the `fabt_search_zero_results_total` Micrometer counter. This data feeds the demand analytics and Grafana zero-result rate panel.
 

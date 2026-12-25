@@ -164,6 +164,10 @@ Table "batch_job_execution" {
   "exit_code" "character varying(2500)"
   "exit_message" "character varying(2500)"
   "last_updated" timestamp
+
+  Indexes {
+    job_instance_id [type: btree, name: "idx_batch_job_execution_instance"]
+  }
 }
 
 Table "batch_job_execution_context" {
@@ -178,6 +182,10 @@ Table "batch_job_execution_params" {
   "parameter_type" "character varying(100)" [not null]
   "parameter_value" "character varying(2500)"
   "identifying" character(1) [not null]
+
+  Indexes {
+    job_execution_id [type: btree, name: "idx_batch_job_execution_params_execution"]
+  }
 }
 
 Table "batch_job_instance" {
@@ -211,6 +219,10 @@ Table "batch_step_execution" {
   "exit_code" "character varying(2500)"
   "exit_message" "character varying(2500)"
   "last_updated" timestamp
+
+  Indexes {
+    job_execution_id [type: btree, name: "idx_batch_step_execution_execution"]
+  }
 }
 
 Table "batch_step_execution_context" {
