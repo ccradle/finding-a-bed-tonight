@@ -246,7 +246,25 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-Not yet deployed.
+Deployed 2026-12-25 (UTC) by the release session from the laptop, as one script copied to the VM, checksum-compared and run detached. The operator gave the go after PR #348's CI was green, and decided beforehand: ship before the native Spanish and DV advocacy reviews; re-login notice waived; the backup script fix rides along.
+
+| Step | Result |
+|---|---|
+| CI | PR #348 green on `9f6e608`; merged as `58347f7`; main CI, E2E and Push green before the tag |
+| Tag and release | `v0.72.0` on `58347f7`; release published |
+| Before (00:09Z) | v0.71.2 / build 0.71.2 / HWM 104 / 33 rules / 0 alerts / 0 exported vars / backup timer active; host nginx sets no `Permissions-Policy`; live header `geolocation=()`; bundle `index-qj1iAL-F.js`; 0 errors in 24 h |
+| §5.1 last-good | `fabt-backend:v0.71.2-lastgood` `a1d0c06b19e4`, `fabt-frontend:v0.71.2-lastgood` `a1b054204da5` |
+| §5.2 window | Exact tag; migration and monitoring paths: nothing; `infra/docker/`: only `nginx.conf.template` |
+| §5.3 build | One JAR, `0.72.0` (00:10:28Z); backend `174328a99350`, frontend `648f026509cc` |
+| §5.3 recreate | started 00:11:26Z; backend UP 00:11:47Z; nginx configuration valid |
+| §5.4 backup script | Installed copy differed before, identical after; one run at 00:34Z ended OK (Flyway 104, real upload); `fabt_backup_last_run_success` 1 |
+| §6.1 | version `0.72` / build `0.72.0`; bundle `index-C2PPyrHc.js`; one `Permissions-Policy` header on the page and on the API, `geolocation=(self), microphone=(), camera=()`; place lookup without a sign-in 401; HWM 104; 33 rules; 80 chat metric series; 0 alerts; 0 errors; the place table's start line logged once |
+| §6.2 smoke | 23 of 23 on the first attempt (`logs/post-deploy-smoke-v0.72.0.log`) |
+| §6.3 | Scripted in a browser, read-only. Outreach worker, a ZIP code in "Near": 10 shelters, all with a distance, nearest first, no DV shelter. "zzzz": "No place matches that. Showing all shelters." After a reload the place is gone. User with DV access, same ZIP code: 13 shelters, 3 of them DV, none of the 3 with a distance or coordinates |
+
+**Not done.** From §6.3: the radius choices, "fairview" (two counties), the phone permission prompts on iOS and Android, and the DV coordinator's save without a change. The phone prompts need a person with a phone.
+
+**Observed.** The first §6.1 pass ran 22 minutes after the start, so its 15-minute log window missed the place table's start line; a 40-minute window shows it once, with 0 errors. The native Spanish and outside DV advocacy reviews were not done before this release.
 
 ---
 
