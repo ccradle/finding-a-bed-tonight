@@ -99,6 +99,8 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
   const toggle = (id: string) => setOpen((was) => { const now = new Set(was); if (!now.delete(id)) now.add(id); return now; });
   const used = message.before?.find((n) => n.kind === 'used');
   const filters = used?.kind === 'used' ? used.features : [];
+  // the list is ordered from a starting point: each card says how far, or that it does not say
+  const located = message.before?.some((n) => n.kind === 'near') ?? false;
   const uid = useId();
   const nextRef = useRef<HTMLLIElement>(null);
   // the button that was pressed is gone: continue at the first newly shown card
@@ -140,6 +142,13 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
                   </span>
                 ))}
                 <DataAge dataAgeSeconds={s.dataAgeSeconds} />
+                {located ? (
+                  <span data-testid="chat-result-distance">
+                    {s.distanceMiles != null
+                      ? intl.formatMessage({ id: 'search.near.miles' }, { miles: intl.formatNumber(s.distanceMiles, { maximumFractionDigits: 1 }) })
+                      : intl.formatMessage({ id: 'search.near.noDistance' })}
+                  </span>
+                ) : null}
                 {s.requiresVerificationCall ? <span>{intl.formatMessage({ id: 'chat.card.callFirst' })}</span> : null}
               </div>
               {/* rules are never shown for a DV-flagged shelter (D6) */}

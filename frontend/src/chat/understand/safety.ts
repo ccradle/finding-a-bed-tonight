@@ -49,7 +49,15 @@ const LOCATION_KNOWN: ReadonlySet<string> = new Set([
   ...LOCATION_WORDS, 'where', 'street', 'streets', 'closest', 'nearest', 'distance', 'donde', 'calle', 'calles', 'distancia', 'cerca', 'queda',
 ]);
 
-function locationIn(text: string): boolean {
+/**
+ * The user's own place, given as where a search should start (location-and-map L6): a ZIP code they type, or
+ * "my location". These say where the user is, never where a shelter is, so they are taken out before the check.
+ * "what zip is it in" and "its location" keep their words and stay location questions.
+ */
+const OWN_PLACE = /\b(?:(?:zip code|zipcode|zip) \d{5}|(?:my|our) (?:location|area)|(?:mi|nuestra) ubicacion)\b/g;
+
+function locationIn(whole: string): boolean {
+  const text = whole.replace(OWN_PLACE, ' ');
   if (new RegExp(`\\b(?:${LOCATION_WORDS.join('|')})\\b`).test(text)) return true;
   if (STREET.test(text.replace(STREET_EVERYDAY, ' '))) return true;
   if (LOCATION_PHRASES.test(text)) return true;

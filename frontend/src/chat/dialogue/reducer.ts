@@ -574,6 +574,7 @@ function searchSlots(q: QuestionSearch, template?: Slots): Slots {
     county: q.county ?? template?.county,
     ...(features.length ? { features } : {}),
     ...(q.unused.length ? { unused: q.unused } : {}),
+    ...(q.near ? { near: q.near } : {}),
     ...(q.howMany ? { howMany: true } : {}),
     ...(q.genderNote ? { genderNote: true } : {}),
     ...(q.childAgeNote ? { childAgeNote: true } : {}),
@@ -593,6 +594,8 @@ function searchNotes(slots: Slots, results: unknown, found: number): Pick<Messag
   const types = slots.shelterTypes ?? [];
   // said for every search that has a filter, however it was worded: the user can check what was asked (D11)
   if (populations.length || slots.county || features.length || types.length) before.push({ kind: 'used', populations, ...(slots.county ? { county: slots.county } : {}), features, ...(types.length ? { types } : {}) });
+  if (slots.start) before.push({ kind: 'near', label: slots.start.label, ...(slots.start.at ? { at: slots.start.at } : {}) });
+  if (slots.nearNote) before.push({ kind: 'text', text: t(`chat.near.${slots.nearNote}`) });
   if (slots.topicNote) before.push({ kind: 'text', text: t(`chat.topic.${slots.topicNote}`) });
   if (slots.unused?.length) before.push({ kind: 'unused', words: slots.unused, ...(rows.length === 0 ? { empty: true } : {}) });
   if (slots.howMany) {
@@ -623,10 +626,31 @@ const ASK_LABEL: Record<string, Record<string, string>> = {
   adultChild: { SINGLE_ADULT: 'chat.question.opt.together', YOUTH_18_24: 'chat.question.opt.youngAlone' },
 };
 
+/** The same search with no starting point, and why when it could not be found. */
+function withoutStart(slots: Slots, nearNote?: Slots['nearNote']): Slots {
+  const rest: Slots = { ...slots };
+  delete rest.near; delete rest.start; delete rest.nearNote;
+  return nearNote ? { ...rest, nearNote } : rest;
+}
+
+/**
+ * A search that names a starting point (location-and-map L4, L6). A place is looked up in the server's table.
+ * The device is asked only after the user presses the button offered here: never by a typed sentence alone.
+ */
+function findStart(state: DialogueState, slots: Slots): Step {
+  const near = slots.near!;
+  if ('place' in near) {
+    const s = push(setPhase(state, { kind: 'locating', intent: 'search_beds', slots, key: near.place }), { from: 'bot', text: t('search.near.looking'), role: 'status' });
+    return { state: s, effects: [{ type: 'findPlace', key: near.place, q: near.place }] };
+  }
+  const chips: Chip[] = [{ kind: 'useLocation', slots, text: t('search.near.useDevice') }, { kind: 'searchAnyway', slots: withoutStart(slots), text: t('chat.near.skip') }, cancelChip];
+  return { state: idleReply(state, t('chat.near.askDevice'), { chips, openInForm: openFormUrl('search_beds', slots) }), effects: [] };
+}
+
 /** Chat asks instead of guessing. The answer chips fill the group of the same search. */
 function questionAsk(state: DialogueState, q: Extract<Question, { kind: 'ask' }>): Step {
   const ctx = state.ctx;
-  const slots: Slots = { ...(q.keep.county ? { county: q.keep.county } : {}), ...(q.keep.features.length ? { features: q.keep.features } : {}), ...(q.keep.types.length ? { shelterTypes: q.keep.types } : {}) };
+  const slots: Slots = { ...(q.keep.near ? { near: q.keep.near } : {}), ...(q.keep.county ? { county: q.keep.county } : {}), ...(q.keep.features.length ? { features: q.keep.features } : {}), ...(q.keep.types.length ? { shelterTypes: q.keep.types } : {}) };
   const options: Chip[] = q.options
     ? q.options.map((value): Chip => ({ kind: 'slot', slot: 'population', value, text: t(ASK_LABEL[q.about]?.[value] ?? `chat.population.${value}`) }))
     : slotChips('search_beds', 'population', ctx, slots);
@@ -658,6 +682,7 @@ function advance(state: DialogueState, intent: IntentName, slots: Slots): Step {
       return { state: idleReply(state, t('chat.referral.searchFirst'), { chips: [{ kind: 'searchFirst', text: t('chat.chip.searchFirst') }, ...intentChips(ctx)] }), effects: [] };
     }
   }
+  if (intent === 'search_beds' && slots.near && !slots.start) return findStart(state, slots);
   // defaults live here, where typed text, chips and Retry all pass
   if (intent === 'unmet_demand' && !slots.period) slots = { ...slots, period: resolvePeriod('last7') };
   // DV guardrail: a DV shelter goes to screening before any other question; an unknown one is never held
@@ -1046,6 +1071,13 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
         case 'searchFirst': return advance({ ...state, missStreak: 0 }, 'search_beds', {});
         case 'search': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
         case 'searchAnyway': return advance({ ...state, missStreak: 0 }, 'search_beds', chip.slots);
+        case 'useLocation': {
+          const key = `device-${state.nextId}`;
+          const s = push(setPhase({ ...state, missStreak: 0 }, { kind: 'locating', intent: 'search_beds', slots: chip.slots, key }), { from: 'bot', text: t('search.near.locating'), role: 'status' });
+          return { state: s, effects: [{ type: 'locate', key }] };
+        }
+        case 'place':
+          return advance({ ...state, missStreak: 0 }, 'search_beds', { ...chip.slots, start: { label: chip.place.name, latitude: chip.place.latitude, longitude: chip.place.longitude } });
         case 'rule': {
           const shelter = ctx.lastResults.find((o) => o.id === chip.shelterId);
           return shelter ? ruleAnswer(state, chip.rule, shelter) : ruleNotListed(state);
@@ -1307,7 +1339,7 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
         if (asked?.kind === 'ask') return questionAsk(s, asked);
         if (asked?.kind === 'search') {
           if (candidates.length === 0) return questionSearch(s, asked);
-          if (asked.population || asked.types.length) return questionSearch(s, { ...asked, unused: [] }, candidates[0].slots);
+          if (asked.population || asked.types.length || asked.near) return questionSearch(s, { ...asked, unused: [] }, candidates[0].slots);
         }
         if (asked?.kind === 'setAside' && candidates.length === 0) return fixedReply(s, t('chat.info.nothingChanged'), 'info', intentChips(ctx));
       }
@@ -1435,6 +1467,29 @@ function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
       }
       if (!event.active) return { state: idleReply(idle, t('chat.surge.noneActive'), { openInForm: url }), effects: [] };
       return advance(idle, 'surge_end', { surgeChecked: true, surgeId: event.active.id, reason: event.active.reason, since: event.active.activatedAt });
+    }
+
+    case 'places': {
+      const ph = state.phase;
+      // an answer to a lookup that was cancelled or replaced is dropped
+      if (ph.kind !== 'locating' || ph.key !== event.key) return { state, effects: [] };
+      const idle = setPhase(state, { kind: 'idle' });
+      if (event.failed) return advance(idle, 'search_beds', withoutStart(ph.slots, 'error'));
+      if (event.places.length === 0) return advance(idle, 'search_beds', withoutStart(ph.slots, 'none'));
+      if (event.places.length === 1) {
+        const [p] = event.places;
+        return advance(idle, 'search_beds', { ...ph.slots, start: { label: p.name, latitude: p.latitude, longitude: p.longitude } });
+      }
+      const chips: Chip[] = [...event.places.map((place): Chip => ({ kind: 'place', place, slots: ph.slots, text: t('chat.near.place', { place: place.name }) })),
+        { kind: 'searchAnyway', slots: withoutStart(ph.slots), text: t('chat.near.skip') }, cancelChip];
+      return { state: idleReply(idle, t('search.near.choose'), { chips, openInForm: openFormUrl('search_beds', ph.slots) }), effects: [] };
+    }
+    case 'located': {
+      const ph = state.phase;
+      if (ph.kind !== 'locating' || ph.key !== event.key) return { state, effects: [] };
+      const idle = setPhase(state, { kind: 'idle' });
+      if (!event.point) return advance(idle, 'search_beds', withoutStart(ph.slots, 'noDevice'));
+      return advance(idle, 'search_beds', { ...ph.slots, start: { label: '', at: event.at, ...event.point } });
     }
 
     case 'countsFailed': {

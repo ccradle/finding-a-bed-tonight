@@ -28,11 +28,15 @@ export interface QuestionSearch {
   genderNote: boolean;
   /** the speaker's own child under 18: shelters differ on the ages they take */
   childAgeNote: boolean;
+  /** where the list should start from (location-and-map L6): the device, or a place still to be looked up */
+  near?: Near;
 }
+/** `place` is a ZIP code or the folded words after "near": it is looked up, and it is all that is sent. */
+export type Near = { me: true } | { place: string };
 export type Question =
   | QuestionSearch
   /** `keep`: what was understood besides the group, carried into the search once the user answers */
-  | { kind: 'ask'; about: Ask; keep: Pick<QuestionSearch, 'county' | 'features' | 'types'>; options?: string[] }
+  | { kind: 'ask'; about: Ask; keep: Pick<QuestionSearch, 'county' | 'features' | 'types' | 'near'>; options?: string[] }
   /** a report that looks like a count change or a bed set aside: nothing is changed, and chat says so */
   | { kind: 'setAside' }
   /** an action, a state, a report or a reference to the screen: never a search */
@@ -98,6 +102,29 @@ const BED_CUE = ['bed', 'beds', 'cot', 'cots', 'shelter', 'shelters', 'space', '
   'dormir', 'quedar', 'quedarse', 'quedarnos', 'algo para', 'quien lo recibe', 'quien la recibe', 'quien los recibe', 'recibe', 'reciben', 'algo abierto', 'donde'];
 const HOW_MANY = ['how many', 'cuantas', 'cuantos', 'number of', 'count of'];
 const PLACE_WORD = ['in', 'near', 'around', 'by', 'at', 'close to', 'en', 'cerca de', 'por'];
+/**
+ * A starting point (location-and-map L6). Only the words that say "from here" or "from this place": "closest" and
+ * "how far" stay location questions, which the safety checks answer before this file is reached.
+ */
+const NEAR = '(?:near to|near|around|close to|cerca del|cerca de|alrededor del|alrededor de)';
+const NEAR_ME = [`${NEAR} (?:me|us|here|my location|my area|where i am|where we are|where im at|mi|nosotros|aqui|aca|mi ubicacion|donde estoy|donde estamos)`,
+  'nearby', 'near by', 'close by', 'around here', 'in my area', 'in this area', 'aqui cerca', 'por aqui', 'por aca'];
+const ZIP_WORD = '(?:zip code|zipcode|zip|codigo postal|cp)';
+/** A ZIP code after a place word or a ZIP word. A bare five-digit number is not read as one. */
+const NEAR_ZIP = new RegExp(` ((?:(?:${NEAR}|in|at|en)(?: the| el)?(?: ${ZIP_WORD})?|${ZIP_WORD}) \\d{5})(?= )`);
+/** Up to three words after "near": a city or county name. Cut at the first word that is filler. */
+/**
+ * A name with one of these is a building or a street, not a city: it is reported as unused and never looked up,
+ * so a shelter's name typed after "near" is not sent to the server. A slip of one counts as one.
+ */
+const LANDMARK = ['house', 'houses', 'home', 'homes', 'haven', 'shelter', 'center', 'centre', 'inn', 'mission', 'ministry', 'ministries', 'refuge', 'sanctuary', 'residence', 'hospital', 'clinic', 'church', 'school', 'college',
+  'university', 'library', 'station', 'airport', 'mall', 'hotel', 'motel', 'apartments', 'building', 'tower', 'commons', 'street', 'avenue', 'road', 'drive', 'lane', 'boulevard', 'highway', 'blvd', 'ave', 'rd', 'hwy',
+  'casa', 'hogar', 'refugio', 'albergue', 'centro', 'iglesia', 'escuela', 'calle', 'avenida', 'clinica', 'estacion'];
+const isLandmark = (w: string) => LANDMARK.some((k) => k === w || (k.length >= MIN_CORRECTED && !ORDINARY.has(w) && oneSlip(w, k)));
+const AFTER_NEAR = new RegExp(`(?:^| )${NEAR}$`);
+/** Towns that open with a number word: Four Oaks, Seven Springs. */
+const NUMBER_NAME = new Set(['three', 'four', 'five', 'six', 'seven', 'nine', 'ten']);
+const NEAR_PLACE = new RegExp(` ${NEAR} ([a-z]+(?: [a-z]+){0,2})(?= )`);
 
 /** Needs, matched as whole phrases before the negation check (D4 step 2). Value: the search filter. */
 const NEEDS: Record<string, string[]> = {
@@ -254,6 +281,8 @@ class Sentence {
     this.breakBefore = this.words.map((_, i) => aligned && typed[i].breakBefore);
     this.mark = this.words.map(() => '');
   }
+  /** the first match of `re` over the free words, without taking it */
+  peek(re: RegExp): RegExpExecArray | null { return re.exec(this.free()); }
   /** every word, whether used or not: for the gate, which reads the whole sentence */
   all(): string { return ` ${this.words.join(' ')} `; }
   private free(): string { return ` ${this.words.map((w, i) => (this.mark[i] ? '#'.repeat(w.length) : w)).join(' ')} `; }
@@ -306,11 +335,14 @@ function readWords(raw: string, counties: readonly string[]): { text: string; ty
   const known = new Set(QUESTION_KNOWN);
   for (const c of counties) for (const w of prepare(c).split(' ')) known.add(w);
   let unsure = false;
-  const out = base.split(' ').map((tok) => {
+  const toks = base.split(' ');
+  const out = toks.map((tok, i) => {
     if (ALIAS[tok]) return ALIAS[tok];
     const near = slipsOfQuestionWord(tok, known);
     if (near.length === 0) return tok;
     const meanings = new Set(near.map((k) => MEANING.get(k) ?? `county:${k}`));
+    // a name after "near" is a place, not a slip of a detail: the town of Elon is not "felon"
+    if (AFTER_NEAR.test(toks.slice(0, i).join(' ')) && ![...meanings].every((m) => m.startsWith('county:'))) return tok;
     if (meanings.size > 1) {
       // two counties: left as typed and reported as unused; two different details: chat asks
       if (![...meanings].every((m) => m.startsWith('county:'))) unsure = true;
@@ -333,6 +365,44 @@ function countyOf(s: Sentence, counties: readonly string[]): string | undefined 
     if (hit) return county;
   }
   return undefined;
+}
+
+const NEAR_ZIP_RX = NEAR_ZIP;
+const NEAR_ME_RX = phrase(NEAR_ME);
+
+/** The name after "near", up to the first word that is not part of one. Building and street names give nothing. */
+function nameAfterNear(s: Sentence): string[] {
+  const named = s.peek(NEAR_PLACE);
+  if (!named || named[1].split(' ').some(isLandmark) || / st$/.test(named[1])) return [];
+  const kept: string[] = [];
+  const all = named[1].split(' ');
+  for (const [i, w] of all.entries()) {
+    const known = FILLER.has(w) || MEANING.has(w);
+    const numberName = i === 0 && NUMBER_NAME.has(w) && all.length > 1 && !FILLER.has(all[1]) && !MEANING.has(all[1]);
+    if (known && !numberName) break;
+    kept.push(w);
+  }
+  return kept;
+}
+const takeName = (s: Sentence, name: string[]): Near | undefined => (name.length && s.take(new RegExp(` (${NEAR} ${name.join(' ')})(?= )`)) ? { place: name.join(' ') } : undefined);
+
+/** A town whose name opens with a listed county's name and goes on. */
+function townOf(s: Sentence, counties: readonly string[]): Near | undefined {
+  const name = nameAfterNear(s);
+  const text = name.join(' ');
+  const longer = counties.some((c) => { const n = prepare(c); return text.startsWith(`${n} `) && !/^(?:county|co)\b/.test(text.slice(n.length + 1)); });
+  return longer ? takeName(s, name) : undefined;
+}
+
+/** Where the list should start from, taken out of the free words. A county the tenant lists was taken before this. */
+function nearOf(s: Sentence): Near | undefined {
+  const zip = s.take(NEAR_ZIP_RX);
+  if (zip) return { place: /\d{5}/.exec(zip[1])![0] };
+  const place = takeName(s, nameAfterNear(s));
+  if (place) return place;
+  if (s.take(NEAR_ME_RX)) return { me: true };
+  // "cerca" alone says "near here"; before "de <something>" it named a place that could not be read
+  return s.take(/ (cerca)(?= (?!del? ))/) ? { me: true } : undefined;
 }
 
 type AgeBand = 'under18' | 'youth' | 'adult';
@@ -364,7 +434,10 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
   const types: string[] = [];
   for (const [type, re] of TYPE_RX) if (s.takeAll(re) > 0) types.push(type);
 
-  const county = countyOf(s, opts.counties);
+  // "near Wake Forest" is the town, not Wake County
+  const town = townOf(s, opts.counties);
+  const county = town ? undefined : countyOf(s, opts.counties);
+  const near = town ?? nearOf(s);
   const bedCue = RX.bedCue.test(all);
   const needVerb = RX.needVerb.test(all);
 
@@ -448,7 +521,7 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
 
   // ---- 5. Is this a bed question? (D4 step 1, the five rules) ----
   const placeWord = RX.placeWord.test(all);
-  const details = population !== undefined || features.length > 0 || types.length > 0 || county !== undefined;
+  const details = population !== undefined || features.length > 0 || types.length > 0 || county !== undefined || near !== undefined;
   const unused = s.leftovers();
   const pronoun = RX.pronoun.test(all);
   RX.leadingCount.lastIndex = 0;
@@ -458,11 +531,11 @@ export function readQuestion(raw: string, opts: QuestionOptions): Question {
     || ((population !== undefined || features.length > 0 || age !== undefined) && needVerb)
     || (details && unused.length === 0 && !opts.confirmOpen && !pronoun && !leadingCount);
   if (!isQuestion) return null;
-  return { kind: 'search', population, also, county, features, types, unused, howMany: RX.howMany.test(all), genderNote, childAgeNote };
+  return { kind: 'search', population, also, county, features, types, unused, howMany: RX.howMany.test(all), genderNote, childAgeNote, ...(near ? { near } : {}) };
 
   /** A question back, but only when the sentence is about a bed at all: "my son plays football" is not. */
   function ask(about: Ask, options?: string[]): Question {
     if (!bedCue && !needVerb) return null;
-    return { kind: 'ask', about, keep: { county, features, types }, options: options ? [...new Set(options)] : undefined };
+    return { kind: 'ask', about, keep: { county, features, types, ...(near ? { near } : {}) }, options: options ? [...new Set(options)] : undefined };
   }
 }
