@@ -1,11 +1,12 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
 
 /**
  * Mobile Header Overflow — Playwright tests.
  *
  * Tests the kebab overflow menu at mobile viewports (412px, 480px, 320px)
- * and verifies desktop layout is unchanged at 768px+ viewports.
+ * and tablets, where the account controls do not fit on one row, and the inline controls at 1200px+.
  *
  * Run: BASE_URL=http://localhost:8081 npx playwright test tests/mobile-header.spec.ts --trace on
  */
@@ -13,9 +14,25 @@ import AxeBuilder from '@axe-core/playwright';
 const MOBILE_VP = { width: 412, height: 915 };
 const S25_ULTRA_VP = { width: 480, height: 1040 };
 const WCAG_MIN_VP = { width: 320, height: 568 };
-const DESKTOP_VP = { width: 1024, height: 768 };
-const BREAKPOINT_DESKTOP = { width: 768, height: 1024 };
+const DESKTOP_VP = { width: 1280, height: 800 };
+const BREAKPOINT_TABLET = { width: 768, height: 1024 };
 const BREAKPOINT_MOBILE = { width: 767, height: 1024 };
+
+/** Asserts the page has no sideways scroll and nothing in the header overlaps, wraps or leaves the screen. */
+async function expectHeaderFits(page: Page, label: string) {
+  const fit = await page.evaluate(() => {
+    const header = document.querySelector('header')!;
+    const boxes = [header.querySelector('h1')!, ...header.children[1].children]
+      .map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
+    return {
+      sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      overlaps: boxes.filter((r, i) => i > 0 && r.left < boxes[i - 1].right - 1).length,
+      offScreen: boxes.filter(r => r.right > window.innerWidth).length,
+      wrapped: [...header.querySelectorAll('button, span')].filter(e => e.getBoundingClientRect().height > 50).length,
+    };
+  });
+  expect(fit, label).toEqual({ sideways: 0, overlaps: 0, offScreen: 0, wrapped: 0 });
+}
 
 function formatViolations(violations: any[]): string {
   return violations.map(v =>
@@ -290,13 +307,15 @@ test.describe('Mobile Header — Negative Tests (Desktop Unchanged)', () => {
     await expect(adminPage.getByTestId('locale-selector')).toBeVisible();
   });
 
-  test('4.3 — at 768px: desktop layout (no kebab)', async ({ adminPage }) => {
-    await adminPage.setViewportSize(BREAKPOINT_DESKTOP);
+  test('4.3 — at 768px: full name, account controls in the menu', async ({ adminPage }) => {
+    await adminPage.setViewportSize(BREAKPOINT_TABLET);
     await adminPage.goto('/admin');
     await adminPage.waitForTimeout(2000);
 
-    await expect(adminPage.getByTestId('header-kebab-menu')).not.toBeVisible();
-    await expect(adminPage.getByTestId('change-password-button')).toBeVisible();
+    await expect(adminPage.getByTestId('change-password-button')).not.toBeVisible();
+    await expect(adminPage.getByTestId('app-tenant-name')).toBeVisible();
+    await adminPage.getByTestId('header-kebab-menu').click();
+    await expect(adminPage.getByTestId('header-overflow-signout')).toBeInViewport();
 
     const headerText = await adminPage.locator('header').textContent();
     expect(headerText).toContain('Finding A Bed Tonight');
@@ -313,4 +332,17 @@ test.describe('Mobile Header — Negative Tests (Desktop Unchanged)', () => {
     const headerText = await adminPage.locator('header').textContent();
     expect(headerText).toContain('FABT');
   });
+
+  for (const locale of ['en', 'es']) {
+    test(`4.5 — ${locale}: the header fits at every width from phone to desktop`, async ({ outreachPage }) => {
+      await outreachPage.addInitScript(l => localStorage.setItem('fabt_locale', l), locale);
+      await outreachPage.goto('/outreach');
+      await expect(outreachPage.getByTestId('notification-bell-button')).toBeVisible();
+      for (const width of [320, 412, 767, 768, 820, 1024, 1180, 1199, 1200, 1280, 1440]) {
+        await outreachPage.setViewportSize({ width, height: 800 });
+        await expect(outreachPage.getByTestId('header-kebab-menu')).toHaveCount(width < 1200 ? 1 : 0);
+        await expectHeaderFits(outreachPage, `${locale} at ${width}px`);
+      }
+    });
+  }
 });

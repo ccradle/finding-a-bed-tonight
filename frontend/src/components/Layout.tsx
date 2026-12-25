@@ -72,14 +72,22 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/admin', labelId: 'nav.admin', roles: ['COC_ADMIN', 'PLATFORM_ADMIN'] },
 ];
 
+const COMPACT_HEADER_WIDTH = 1200;
+
 export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
   const { user, logout, expiresIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  // Below this width the account controls do not fit on one row (Spanish is the widest) and
+  // pushed the page sideways, so they move into the overflow menu.
+  const [isCompactHeader, setIsCompactHeader] = useState(window.innerWidth < COMPACT_HEADER_WIDTH);
 
   useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+      setIsCompactHeader(window.innerWidth < COMPACT_HEADER_WIDTH);
+    };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
@@ -368,12 +376,18 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
               {user.tenantName}
             </span>
           )}
-          {!isMobile && user && (
-            <span style={{ fontSize: text.base, color: color.headerText }}>
+          {!isCompactHeader && user && (
+            <span
+              title={user.displayName || undefined}
+              style={{
+                fontSize: text.base, color: color.headerText, maxWidth: '180px',
+                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+              }}
+            >
               {user.displayName || user.tenantName || ''}
             </span>
           )}
-          {!isMobile && <LocaleSelector locale={locale} onLocaleChange={onLocaleChange} />}
+          {!isCompactHeader && <LocaleSelector locale={locale} onLocaleChange={onLocaleChange} />}
 
           {/* Always visible: queue indicator + chat trigger + notification bell */}
           <QueueStatusIndicator count={queueSize} />
@@ -389,8 +403,8 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
             loadingMore={loadingMore}
           />
 
-          {/* Desktop-only inline buttons */}
-          {!isMobile && (
+          {/* Wide-screen inline buttons */}
+          {!isCompactHeader && (
             <>
               <button
                 onClick={() => setChangePasswordOpen(true)}
@@ -446,8 +460,8 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
             </>
           )}
 
-          {/* Mobile kebab overflow menu */}
-          {isMobile && (
+          {/* Overflow menu, phones and tablets */}
+          {isCompactHeader && (
             <div ref={kebabRef} style={{ position: 'relative' }}>
               <button
                 ref={kebabButtonRef}
