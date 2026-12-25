@@ -582,6 +582,9 @@ test.describe('Persistent Notifications', () => {
       await bobPage.locator('[data-testid="login-submit"]').click();
       await bobPage.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 10000 });
 
+      // The page shows the toast first and marks the notification read after it. Closing the browser
+      // on the toast could cancel that call, so wait for its answer.
+      const markedRead = bobPage.waitForResponse((r) => /\/api\/v1\/notifications\/[^/]+\/read$/.test(r.url()) && r.request().method() === 'PATCH');
       await bobPage.goto(`/coordinator?referralId=${referralId}`);
 
       // Stale toast appears when useDeepLink transitions to 'stale' (either
@@ -594,6 +597,7 @@ test.describe('Persistent Notifications', () => {
       });
       await expect(staleToast, 'stale toast must appear for Bob\'s already-accepted referral').toBeVisible({ timeout: 10000 });
 
+      expect((await markedRead).ok(), 'marking the notification read must succeed').toBeTruthy();
       await bobContext.close();
 
       // --- 5. Verify Bob's notification state via API ---
