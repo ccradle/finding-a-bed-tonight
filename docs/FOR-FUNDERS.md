@@ -73,7 +73,7 @@ Every dollar builds permanent infrastructure. The Apache 2.0 license means the s
 
 - **Open source means permanent.** Unlike vendor platforms that disappear when contracts end, this software is irrevocably free.
 - **Zero client PII.** The platform never stores names, dates of birth, or identifying information about the people being served. This is a design choice, not a limitation.
-- **DV survivor protection.** Domestic violence shelters are invisible in the system. No address stored, no client information, referral tokens hard-deleted within 24 hours. Designed to support VAWA and FVPSA requirements.
+- **DV survivor protection.** No client information, referral tokens hard-deleted within 24 hours. Designed to support VAWA and FVPSA requirements.
 - **Novel demand data.** The platform captures unmet demand (searches that return zero results by population type, time, and geography). No HMIS system currently produces this data. It is the evidence base for "we need more beds for families on Tuesday nights" -- the kind of data that drives funding and policy decisions.
 
 ---
