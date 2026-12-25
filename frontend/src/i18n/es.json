@@ -946,6 +946,7 @@
   "chat.chip.openForm": "Abrir en formulario",
   "chat.chip.openSearch": "Abrir la página de búsqueda",
   "chat.safety.reply": "Si alguien está en peligro ahora, llame al 911. La Línea Nacional contra la Violencia Doméstica es gratuita y confidencial, a cualquier hora: llame al 1-800-799-7233 o envíe START por mensaje de texto al 88788. Los lugares para personas que salen de una situación de violencia se coordinan mediante el proceso de evaluación de su comunidad, no mediante esta búsqueda. No he buscado nada.",
+  "chat.danger.line": "¿En peligro? Llame al <a>911</a> o a la línea de ayuda: <b>1-800-799-7233</b>.",
   "chat.location.reply": "El chat no da la dirección, las indicaciones ni la distancia de ningún refugio. La página de búsqueda muestra los datos de contacto que comparte cada refugio.",
   "chat.chip.searchAnyway": "Buscar de todos modos",
   "chat.urgent.reply": "Si es una emergencia, llame al 911. Para ayuda local con refugio y otras necesidades, llame al 211. También puedo buscar camas disponibles.",

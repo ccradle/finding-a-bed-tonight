@@ -61,16 +61,16 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('search-results-region')).toBeVisible();
       await page.addStyleTag({ content: '[data-testid="whats-new-strip"] { display: none !important; }' });
       await open(page);
-      await expect(page).toHaveScreenshot(`sheet-open-${vp.name}-${scheme}.png`, { maxDiffPixelRatio: 0.02 });
+      await expect(page).toHaveScreenshot(`sheet-open-${vp.name}-${scheme}.png`, { maxDiffPixels: 40, threshold: 0.02, mask: [page.getByTestId('notification-bell')] });
 
       await say(page, 'hold a bed');
-      await expect(page).toHaveScreenshot(`slot-question-${vp.name}-${scheme}.png`, { maxDiffPixelRatio: 0.02 });
+      await expect(page).toHaveScreenshot(`slot-question-${vp.name}-${scheme}.png`, { maxDiffPixels: 40, threshold: 0.02, mask: [page.getByTestId('notification-bell')] });
       await page.getByTestId('chat-chip-cancel').click();
 
       await say(page, 'beds for a single adult');
       await say(page, 'hold number 1 for a single adult');
       await expect(page.getByTestId('chat-recap')).toBeVisible();
-      await expect(page).toHaveScreenshot(`recap-card-${vp.name}-${scheme}.png`, { maxDiffPixelRatio: 0.02 });
+      await expect(page).toHaveScreenshot(`recap-card-${vp.name}-${scheme}.png`, { maxDiffPixels: 40, threshold: 0.02, mask: [page.getByTestId('notification-bell')] });
       await page.getByTestId('chat-recap-cancel').click();
     });
   }

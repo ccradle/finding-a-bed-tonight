@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Chat recognises more messages from people in danger, in English and Spanish, including ones that name no violence. A word list does not reach every way of saying this.
+
+### Added
+- Chat always shows a line with 911 and the National Domestic Violence Hotline.
+
+### Changed
+- The chat bundle's size limit is 96 KB (was 80 KB).
+
 ## [v0.72.0] — 2026-12-24 — Search by distance; DV address policy on every shelter response
 
 Search from a place or the device's location, with distance on each card. A DV shelter's address and coordinates now follow the tenant's address policy on every response, not only on reads. No migration. One forced re-login.
