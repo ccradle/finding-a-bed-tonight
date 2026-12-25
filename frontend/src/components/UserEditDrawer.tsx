@@ -37,7 +37,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
   const [statusChanging, setStatusChanging] = useState(false);
 
   // Assigned shelters (read-only view)
-  const [assignedShelters, setAssignedShelters] = useState<Array<{ id: string; name: string }>>([]);
+  const [assignedShelters, setAssignedShelters] = useState<Array<{ id: string; name: string }> | 'loading' | 'failed'>('loading');
 
   // Populate form when user changes
   useEffect(() => {
@@ -49,10 +49,13 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
       setError(null);
       setSuccess(null);
       setShowDeactivateConfirm(false);
-      // Fetch assigned shelters
+      // Say "none assigned" only once the answer is in, and never show the previous user's list.
+      let current = true;
+      setAssignedShelters('loading');
       api.get<Array<{ id: string; name: string }>>(`/api/v1/users/${user.id}/shelters`)
-        .then(setAssignedShelters)
-        .catch(() => setAssignedShelters([]));
+        .then((shelters) => { if (current) setAssignedShelters(shelters); })
+        .catch(() => { if (current) setAssignedShelters('failed'); });
+      return () => { current = false; };
     }
   }, [user]);
 
@@ -232,7 +235,11 @@ export function UserEditDrawer({ user, onClose, onSaved }: UserEditDrawerProps) 
             <div style={{ fontSize: text.sm, fontWeight: weight.semibold, color: color.textSecondary, marginBottom: 8 }}>
               <FormattedMessage id="admin.assignedShelters" />
             </div>
-            {assignedShelters.length === 0 ? (
+            {typeof assignedShelters === 'string' ? (
+              <p role="status" style={{ color: color.textMuted, fontSize: text.sm, margin: 0 }} data-testid={`user-shelters-${assignedShelters}`}>
+                <FormattedMessage id={assignedShelters === 'loading' ? 'coord.loading' : 'admin.shelters.loadFailed'} />
+              </p>
+            ) : assignedShelters.length === 0 ? (
               <p style={{ color: color.textMuted, fontSize: text.sm, margin: 0 }} data-testid="user-no-shelters">
                 <FormattedMessage id="admin.noSheltersAssigned" />
               </p>

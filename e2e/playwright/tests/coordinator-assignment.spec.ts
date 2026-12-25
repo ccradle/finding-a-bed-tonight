@@ -215,6 +215,19 @@ test.describe('Coordinator-Shelter Assignment', () => {
     expect(hasChips && hasEmpty).toBe(false);
   });
 
+  test('T-19b: the drawer does not say "none assigned" while loading or after a failure', async ({ adminPage }) => {
+    let answer: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await adminPage.route(/\/api\/v1\/users\/[^/]+\/shelters$/, async (route) => { await held; await route.fulfill({ status: 500, body: '{}' }); });
+    await adminPage.goto('/admin');
+    await adminPage.locator('[data-testid^="edit-user-"]').first().click();
+    await expect(adminPage.getByTestId('user-shelters-loading')).toBeVisible();
+    await expect(adminPage.getByTestId('user-no-shelters')).toHaveCount(0);
+    answer!();
+    await expect(adminPage.getByTestId('user-shelters-failed')).toBeVisible();
+    await expect(adminPage.getByTestId('user-no-shelters')).toHaveCount(0);
+  });
+
   // =========================================================================
   // WCAG Accessibility (T-20)
   // =========================================================================
