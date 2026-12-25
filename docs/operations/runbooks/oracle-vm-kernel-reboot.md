@@ -267,6 +267,9 @@ The reboot itself does **not** touch any of the currently-upgradable packages (2
 - 36 upgradable packages, 0 from the security origin (see §8).
 - 0 active alerts; 8/8 containers up; Flyway HWM 98; disk 43%.
 
+### Library-only reboot — 2026-12-25 21:27Z
+Pending packages were `libc6` and `dbus`; the newest installed kernel was already running, so §1's kernel item, §2's "they differ" item and §2.5 did not apply (operator's decision). SSH back 86 s after issuing, backend UP by 136 s. `node-exporter` had no restart policy and stayed down; v0.73.0 gives it one. Record: `docs/oracle-update-notes-v0.73.0.md`.
+
 ### Run #2 — 2026-11-28 16:48Z (v3.2)
 - Kernel: 6.8.0-1050-oracle → 6.8.0-1068-oracle (activated 9 security kernels + 3 libc6 updates accumulated since run #1)
 - T_issue 16:48:05Z → T_recovery 16:50:08Z = **123 s** total (60 s grace + ~63 s actual); scheduled fire time 16:49:06Z
