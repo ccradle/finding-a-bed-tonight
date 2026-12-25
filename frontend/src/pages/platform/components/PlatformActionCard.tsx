@@ -31,12 +31,14 @@ interface Props {
    * current state before deciding to set a new one.
    */
   currentValueDisplay?: string;
+  /** For a card that opens a panel on this page: whether it is open, and the panel's id. */
+  panel?: { open: boolean; loading: boolean; id: string };
 }
 
 const TOOLTIP_DISABLED =
   'This action is disabled in this deployment. Contact platform engineering to enable.';
 
-export function PlatformActionCard({ action, enabled, onActivate, currentValueDisplay }: Props) {
+export function PlatformActionCard({ action, enabled, onActivate, currentValueDisplay, panel }: Props) {
   const isDisabled = !enabled;
   // Wave 2 / §6.9 axe — `opacity: 0.6` for disabled cards effectively
   // blended `--color-text-secondary` to ~#878d97 over `--color-bg`,
@@ -95,12 +97,14 @@ export function PlatformActionCard({ action, enabled, onActivate, currentValueDi
         // button focusable + screen-reader-discoverable, and the click handler
         // is guarded explicitly below to preserve the no-op behavior.
         aria-disabled={isDisabled}
+        aria-expanded={panel?.open}
+        aria-controls={panel?.open ? panel.id : undefined}
         onClick={() => {
           // Click guard — `aria-disabled` does NOT block the browser-level click
           // event the way the native `disabled` attribute does. Without this
           // guard, a flag-gated lifecycle action would fire its handler and
           // throw the defensive Error in PlatformDashboard.handleActivate.
-          if (isDisabled) return;
+          if (isDisabled || panel?.loading) return;
           onActivate(action);
         }}
         title={isDisabled ? TOOLTIP_DISABLED : undefined}
@@ -120,7 +124,7 @@ export function PlatformActionCard({ action, enabled, onActivate, currentValueDi
           color: color.textInverse,
         }}
       >
-        {action.buttonLabel}
+        {panel?.loading ? 'Loading…' : panel?.open ? 'Hide' : action.buttonLabel}
       </button>
     </div>
   );

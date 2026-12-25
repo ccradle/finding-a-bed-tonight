@@ -11,6 +11,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Updated `es-toolkit` (used by the analytics charts) and `minimatch`; the shipped frontend packages have no open audit alerts.
 
 ### Fixed
+- Platform operator dashboard: View on "List tenants" scrolls to the list and moves focus to it, and the button reads Hide while it is open (#236).
+- Text boxes across the app use the app's background in dark mode instead of the browser's grey.
 - On tablets and small laptop windows (768 to 1199 px) the page no longer scrolls sideways with Sign out off the screen. The language, password, security and sign-out controls are in the header's menu at those widths, as on phones.
 - The Grafana dashboards query only metrics the app records (#357). Eight of nine on the CoC analytics dashboard did not exist, so its panels were empty. Bed capacity, occupied and open beds at non-DV shelters are now recorded; the HMIS circuit breaker panel is removed because there is no such breaker. A test checks every dashboard.
 - A coordinator's dashboard lists only the shelters assigned to them (#356). It listed every shelter in the CoC as assigned and then refused the update.

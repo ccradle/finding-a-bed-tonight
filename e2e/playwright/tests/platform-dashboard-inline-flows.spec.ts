@@ -154,6 +154,28 @@ test.describe('Platform dashboard — tenant-list inline panel (warroom round 7)
     await expect(page.getByTestId('platform-tenant-list-panel')).toHaveCount(0);
   });
 
+  // #236: on a short screen the panel opened out of sight and a second click closed it.
+  test('View brings the panel into sight, moves focus to it, and becomes Hide', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await setupAuthedPage(page);
+    await page.goto('/platform/dashboard');
+    const viewBtn = page.getByTestId('platform-action-tenant-list-button');
+    const panel = page.getByTestId('platform-tenant-list-panel');
+    await expect(viewBtn).toHaveText('View');
+    await expect(viewBtn).toHaveAttribute('aria-expanded', 'false');
+
+    await viewBtn.click();
+    await expect(page.getByTestId('platform-tenant-row-dev-coc-west')).toBeInViewport();
+    await expect(panel.getByRole('heading', { name: 'Tenants (2)' })).toBeFocused();
+    await expect(viewBtn).toHaveText('Hide');
+    await expect(viewBtn).toHaveAttribute('aria-expanded', 'true');
+
+    await page.getByTestId('platform-tenant-list-close').click();
+    await expect(panel).toHaveCount(0);
+    await expect(viewBtn).toBeFocused();
+    await expect(viewBtn).toHaveText('View');
+  });
+
   test('Refresh re-fetches the list without closing the panel', async ({ page }) => {
     let calls = 0;
     await setupAuthedPage(page);

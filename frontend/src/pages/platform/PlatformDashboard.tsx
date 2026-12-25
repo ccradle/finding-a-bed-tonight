@@ -26,7 +26,7 @@
  * operator is acting on) and a real POST handler.
  */
 
-import { useState, useEffect, useCallback, Fragment } from 'react';
+import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import { color } from '../../theme/colors';
 import { usePlatformMetadata } from './usePlatformMetadata';
 import {
@@ -50,6 +50,7 @@ import { platformFetch } from './helpers/platformApi';
  * lands, replace this constant with `operator.lifecycleEnabled`.
  */
 const TENANT_LIFECYCLE_ENABLED = false;
+const TENANT_LIST_PANEL_ID = 'platform-tenant-list';
 
 function actionEnabled(action: PlatformAction): boolean {
   if (action.flagGate === 'fabt.tenant.lifecycle.enabled') {
@@ -198,6 +199,13 @@ export default function PlatformDashboard() {
     }
   }, []);
 
+  /** Closing removes the focused control, so focus goes back to the button that opened the panel. */
+  const closeTenantList = () => {
+    setTenantList(null);
+    setTenantListError(null);
+    document.querySelector<HTMLElement>('[data-testid="platform-action-tenant-list-button"]')?.focus();
+  };
+
   const handleActivate = async (action: PlatformAction) => {
     // Warroom round 6 (2026-05-03): observability actions now use the
     // ObservabilityActionCard inline-edit form — they never reach this
@@ -249,8 +257,7 @@ export default function PlatformDashboard() {
       if (tenantList === null) {
         await fetchTenantList();
       } else {
-        setTenantList(null);
-        setTenantListError(null);
+        closeTenantList();
       }
       return;
     }
@@ -437,6 +444,7 @@ export default function PlatformDashboard() {
             obsConfig={obsConfig}
             obsCurrentValue={obsCurrentValue}
             refreshObsConfig={refreshObsConfig}
+            tenantPanel={{ open: tenantList !== null, loading: tenantListLoading && tenantList === null, id: TENANT_LIST_PANEL_ID }}
           />
           {/* Tenant-list inline panel renders directly under the Lifecycle
               category section so the operator sees the data adjacent to the
@@ -447,7 +455,7 @@ export default function PlatformDashboard() {
               loading={tenantListLoading}
               error={tenantListError}
               onRefresh={fetchTenantList}
-              onClose={() => { setTenantList(null); setTenantListError(null); }}
+              onClose={closeTenantList}
             />
           )}
         </Fragment>
@@ -475,6 +483,7 @@ function CategorySection({
   obsConfig,
   obsCurrentValue,
   refreshObsConfig,
+  tenantPanel,
 }: {
   category: ActionCategory;
   onActivate: (action: PlatformAction) => void;
@@ -486,6 +495,8 @@ function CategorySection({
   obsCurrentValue: (fieldKey: string | undefined) => boolean | number | string | undefined;
   /** Re-fetches obsConfig after the inline-edit form saves. */
   refreshObsConfig: () => void;
+  /** State of the panel the tenant-list card opens. */
+  tenantPanel: { open: boolean; loading: boolean; id: string };
 }) {
   const actions = PLATFORM_ACTIONS.filter((a) => a.category === category);
 
@@ -556,6 +567,7 @@ function CategorySection({
               enabled={actionEnabled(action)}
               onActivate={onActivate}
               currentValueDisplay={formatCurrentValue(action.id, obsConfig)}
+              panel={action.id === 'tenant-list' ? tenantPanel : undefined}
             />
           )
         ))}
@@ -582,8 +594,16 @@ function TenantListPanel({
   onRefresh: () => void;
   onClose: () => void;
 }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The panel opens below the cards, often off the screen: take the reader to it (#236).
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+    headingRef.current?.closest('section')?.scrollIntoView({ block: 'nearest' });
+  }, []);
+
   return (
     <section
+      id={TENANT_LIST_PANEL_ID}
       aria-label="Tenant list"
       data-testid="platform-tenant-list-panel"
       style={{
@@ -605,7 +625,7 @@ function TenantListPanel({
           flexWrap: 'wrap',
         }}
       >
-        <h3 style={{ margin: 0, fontSize: '1rem' }}>
+        <h3 ref={headingRef} tabIndex={-1} style={{ margin: 0, fontSize: '1rem' }}>
           Tenants{tenants.length > 0 ? ` (${tenants.length})` : ''}
         </h3>
         <div style={{ display: 'flex', gap: 8 }}>
