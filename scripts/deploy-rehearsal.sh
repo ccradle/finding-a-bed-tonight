@@ -1593,6 +1593,25 @@ for g in fabt_audit_chain_verify_last_run_epoch_seconds; do   # the anchor gauge
     [[ -n "$SF_V" && "$SF_V" -gt 1700000000 ]] && ok "  $g = $SF_V (seeded, not 0)" || fail "STEP_8.19_GAUGE" "$g missing or born at 0 (got '${SF_V:-absent}')"
 done
 
+# ── Step 8.20: stored batch history, bed totals, node-exporter restart policy (v0.73) ──
+# V105 applied; scheduled jobs write their runs to the database (#299: they were kept in memory);
+# the bed total gauges the dashboards read are published (#357). Both appear within one five-minute
+# schedule, so poll for up to six minutes in total.
+log "=== Step 8.20: stored batch history + bed totals ==="
+BH_IDX="$(rehearsal_psql "select count(*) from pg_indexes where indexname in ('idx_batch_job_execution_instance','idx_batch_job_execution_params_execution','idx_batch_step_execution_execution')")"
+[[ "$BH_IDX" == "3" ]] && ok "  V105: three batch history indexes exist" || fail "STEP_8.20_INDEX" "expected 3 V105 indexes, got '$BH_IDX'"
+BH_RUNS=0; BH_CAP=""
+for _ in $(seq 1 36); do
+    BH_RUNS="$(rehearsal_psql "select count(*) from batch_job_execution where status='COMPLETED'")"
+    BH_M="$(curl -sf "$METRICS" 2>/dev/null || true)"
+    BH_CAP="$(printf '%s\n' "$BH_M" | awk '$1 ~ /^fabt_bed_capacity(\{|$)/ && !d {printf "%d", $NF; d=1}')"
+    [[ "${BH_RUNS:-0}" -ge 1 && "${BH_CAP:-0}" -ge 1 ]] && break; sleep 10
+done
+[[ "${BH_RUNS:-0}" -ge 1 ]] && ok "  $BH_RUNS completed batch run(s) stored in the database" || fail "STEP_8.20_HISTORY" "no completed batch run in batch_job_execution"
+[[ "${BH_CAP:-0}" -ge 1 ]] && ok "  fabt_bed_capacity = $BH_CAP" || fail "STEP_8.20_GAUGE" "fabt_bed_capacity missing or 0 (got '${BH_CAP:-absent}')"
+BH_RP="$(docker inspect fabt-rehearsal-node-exporter --format '{{.HostConfig.RestartPolicy.Name}}' 2>/dev/null || true)"
+[[ "$BH_RP" == "unless-stopped" ]] && ok "  node-exporter restarts after a reboot" || fail "STEP_8.20_RESTART" "node-exporter restart policy is '${BH_RP:-absent}'"
+
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
 # Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI

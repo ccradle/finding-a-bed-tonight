@@ -7,10 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.73.0] — 2026-12-26 — Coordinators see their own shelters; batch history kept; header fits on tablets
+
+A coordinator's dashboard lists only assigned shelters. Batch job history is stored and survives a restart. The header fits at tablet widths, and the Grafana dashboards show what the app records. Migration V105 adds three indexes. One forced re-login.
+
 ### Security
 - Updated `es-toolkit` (used by the analytics charts) and `minimatch`; the shipped frontend packages have no open audit alerts.
 
 ### Fixed
+- The node-exporter container starts again after a host reboot. Without it the backup alerts had no data.
 - Platform operator dashboard: View on "List tenants" scrolls to the list and moves focus to it, and the button reads Hide while it is open (#236).
 - The user drawer no longer says "no shelters assigned" before the list has loaded, or when loading it failed.
 - Text boxes across the app use the app's background in dark mode instead of the browser's grey.

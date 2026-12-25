@@ -113,6 +113,8 @@ services:
   # the prod path and may point at ./logs/metrics on a dev laptop.
   node-exporter:
     image: prom/node-exporter:v1.13.1
+    # Without this it stays down after a host reboot and the backup alerts lose their data.
+    restart: unless-stopped
     command:
       - '--collector.disable-defaults'
       - '--collector.textfile'
