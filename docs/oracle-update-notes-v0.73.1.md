@@ -209,5 +209,5 @@ The libraries that changed carry sign-in, JSON, database and scheduled work, so 
 - **Images:** backend `0e77a47facb9`, frontend `a3afa359424d`. Bundle hash unchanged (`index-C8mH9LRD.js`), as expected.
 - **§6.1:** version 0.73.1; HWM 105; 33 rules; 80 chat series; bed capacity 657; 6 batch runs stored since the deploy; backup metric 1; 0 alerts, 0 errors, 0 responses in the 5xx range.
 - **§6.2:** smoke 23 of 23 on the first attempt.
-- **§6.3:** outreach sign-in, sign-out and sign-in again; search returned 10 shelters; live connection open for outreach and admin; stored batch runs readable as admin. **Not checked:** platform operator sign-in (operator only); the coordinator role beyond the smoke tests.
+- **§6.3:** outreach sign-in, sign-out and sign-in again; search returned 10 shelters; live connection open for outreach and admin; stored batch runs readable as admin. The operator confirmed platform operator sign-in with a code, and List tenants. **Not checked:** the coordinator role beyond the smoke tests.
 - **To watch:** the newest stored run of `dailyAggregation` is from March 2026, because runs were not stored between then and v0.73.0. Its next run should appear after 03:00 server time.
