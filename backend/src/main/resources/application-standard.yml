@@ -1,5 +1,5 @@
+# PLACEHOLDER, do not deploy (#41): the Redis code behind this profile is stubs.
 # Standard deployment profile: PostgreSQL + Redis
-# Target: mid-size CoCs, city IT, $30-75/month
 
 spring:
   data:

@@ -210,13 +210,9 @@ The HMIS bridge module pushes data asynchronously to your HMIS vendor (Clarity, 
 
 Finding A Bed Tonight is free, open-source software (Apache 2.0 license). You pay only for the server it runs on.
 
-| Tier | What You Get | Monthly Cost |
-|---|---|---|
-| **Lite** | PostgreSQL only. Suitable for small CoCs, rural counties, volunteer-run networks. | $15-30 |
-| **Standard** | PostgreSQL + Redis caching. Faster search, better for mid-size CoCs with 10-30 shelters. | $30-75 |
-| **Full** | PostgreSQL + Redis + Kafka event streaming. For metro areas with 30+ shelters, real-time HMIS push. | $100+ |
+It runs on one server, together with its database. We estimate $15-30 a month for a small server; your hosting provider sets the price, and a larger CoC may need a larger server.
 
-Most communities start with Lite and move to Standard when they outgrow it. The same software runs on all three tiers.
+Setups that spread the work over several servers are planned and not built yet. If your CoC is large, ask us before you plan a budget.
 
 For a plain-language explanation of what "free and open-source" means in practice, see [What Does Free Mean?](what-does-free-mean.md).
 
