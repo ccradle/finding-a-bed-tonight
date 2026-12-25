@@ -63,7 +63,7 @@ The Apache 2.0 license explicitly permits commercial support services. This is h
 
 ## Security Posture
 
-- **OWASP:** CI pipeline includes dependency vulnerability scanning (failBuildOnCVSS=7)
+- **Library vulnerability check:** since v0.73.1, CI looks up the shipped backend and frontend libraries in public vulnerability databases, and fails on any rated high or critical
 - **RLS:** PostgreSQL Row Level Security protects DV shelter data at the database layer
 - **Authentication:** JWT + OAuth2/OIDC + API key hybrid authentication
 - **Multi-Factor Authentication:** TOTP-based sign-in verification (Google Authenticator, Authy) designed to support NIST 800-63B AAL2 and CJIS Security Policy MFA requirements (effective Oct 2024 for organizational users). TOTP shared secrets encrypted at rest with AES-256-GCM (key stored outside the database). 8 single-use backup codes per user (bcrypt-hashed). mfaToken is single-use with 5-attempt rate limiting. SMS-based OTP intentionally excluded due to SIM swap risk with DV survivor data. This implementation has not been independently certified as CJIS compliant.

@@ -1735,7 +1735,7 @@ finding-a-bed-tonight/
 │           └── app/main.tf                            # ECS Fargate, ALB (TLS 1.2+), Secrets Manager
 │
 └── .github/workflows/
-    ├── ci.yml                                         # Backend test + OWASP check, frontend build, Docker push
+    ├── ci.yml                                         # Backend test, library advisory check, frontend build, Docker push
     └── e2e-tests.yml                                  # Playwright + Karate against dev stack, HTML reports
 ```
 

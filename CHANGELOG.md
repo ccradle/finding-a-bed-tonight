@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.73.1] — 2026-12-26 — Backend library security update
+
+The backend libraries move to their current patch versions, and CI now checks the libraries we ship. No feature, database or setting changes. One forced sign-in.
+
+### Security
+- Spring Boot 4.0.5 to 4.0.11, with the Spring, Tomcat, Jackson, Micrometer, Logback and PostgreSQL driver versions it manages. Published advisories in the shipped backend libraries go from 107 to 3, none high or critical.
+- CI looks up the shipped backend and frontend libraries in a public advisory database and fails on a high or critical one. The earlier backend scan was switched off in CI while the documents said it was running.
+
 ## [v0.73.0] — 2026-12-26 — Coordinators see their own shelters; batch history kept; header fits on tablets
 
 A coordinator's dashboard lists only assigned shelters. Batch job history is stored and survives a restart. The header fits at tablet widths, and the Grafana dashboards show what the app records. Migration V105 adds three indexes. One forced re-login.

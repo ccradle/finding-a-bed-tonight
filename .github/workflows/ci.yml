@@ -156,11 +156,34 @@ jobs:
       - name: Build and test
         working-directory: backend
         run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" verify --batch-mode --no-transfer-progress
-      # OWASP Dependency Check disabled — requires NVD API key for rate limits.
-      # Scanning is handled by a separate dedicated project.
-      # - name: OWASP Dependency Check
-      #   working-directory: backend
-      #   run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" dependency-check:check -DfailBuildOnCVSS=7 --batch-mode --no-transfer-progress
+
+  dependency-advisories:
+    name: Published advisories in shipped libraries
+    runs-on: ubuntu-latest
+    needs: [maven-deps]
+    # Fails on a high or critical advisory, and when the lookup itself cannot run. A new advisory can
+    # turn this red with no code change: update the library, do not switch the check off.
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+      - name: Restore ~/.m2 (seeded by maven-deps; exact key)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
+      - name: Backend libraries (osv.dev)
+        working-directory: backend
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" dependency:list -DincludeScope=runtime -DoutputFile=/tmp/dependencies.txt --batch-mode --no-transfer-progress -q
+          python3 "$GITHUB_WORKSPACE/scripts/ci/check-dependency-advisories.py" /tmp/dependencies.txt --fail-on HIGH
+      - name: Frontend packages (npm audit)
+        if: always()
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
 
   pgaudit-image-tests:
     name: pgaudit image tests (Debian + PGDG)
