@@ -32,6 +32,7 @@ test.describe('Chat: search from a place', () => {
   test('a ZIP code: only the place is sent, and the nearest shelters come first', async ({ outreachPage: page }) => {
     await openChat(page);
     const sent = watch(page);
+    const answer = page.waitForResponse((r) => r.url().endsWith(SEARCH) && (r.request().postData() ?? '').includes('"location"'));
     await say(page, 'beds for a single adult near 27601, his name is Quillon');
     await expect(page.getByTestId('chat-note-near')).toContainText('Nearest to 27601');
     await expect(page.getByTestId('chat-results-beds')).toBeVisible();
@@ -40,9 +41,16 @@ test.describe('Chat: search from a place', () => {
     const search = JSON.parse(sent.find((r) => r.url.endsWith(SEARCH))!.body);
     expect(Object.keys(search.location).sort()).toEqual(['latitude', 'longitude']);
     expect(JSON.stringify(sent)).not.toContain('Quillon');
-    const d = await miles(page);
-    expect(d.length).toBeGreaterThan(0);
-    expect(d).toEqual([...d].sort((a, b) => a - b));
+    // shelters with an open bed come first, nearest first; those without follow, nearest first (shelter-match-rules D13)
+    type Row = { distanceMiles: number | null; availability: Array<{ populationType: string; bedsAvailable: number; overflowBeds: number }> };
+    const rows = ((await (await answer).json()) as { results: Row[] }).results;
+    const open = rows.filter((r) => r.availability.some((a) => a.populationType === 'SINGLE_ADULT' && a.bedsAvailable > 0));
+    const far = open.flatMap((r) => (r.distanceMiles == null ? [] : [r.distanceMiles]));
+    expect(far.length).toBeGreaterThan(1);
+    expect(far).toEqual([...far].sort((a, b) => a - b));
+    // the cards keep the server's order
+    const shown = await miles(page);
+    expect(shown).toEqual(rows.flatMap((r) => (r.distanceMiles == null ? [] : [r.distanceMiles])).slice(0, shown.length));
 
     const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + location.href);
     expect(kept).not.toMatch(/27601|"latitude"/);
