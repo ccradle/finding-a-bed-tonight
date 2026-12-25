@@ -256,6 +256,18 @@ body {
   color: var(--color-text);
 }
 
+/* In the header only the organisation and user names give way; every control keeps its size. */
+.header-controls > :not(span[title]) {
+  flex-shrink: 0;
+}
+
+/* Text boxes without a colour of their own got the browser's grey in dark mode. */
+input:where(:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], :disabled)),
+select:where(:not(:disabled)),
+textarea:where(:not(:disabled)) {
+  background-color: var(--color-bg);
+}
+
 /* Prevent text-size-adjust on mobile orientation change */
 html {
   -webkit-text-size-adjust: 100%;

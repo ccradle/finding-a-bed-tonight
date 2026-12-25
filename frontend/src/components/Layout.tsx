@@ -72,14 +72,23 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/admin', labelId: 'nav.admin', roles: ['COC_ADMIN', 'PLATFORM_ADMIN'] },
 ];
 
+const COMPACT_HEADER_WIDTH = 1280;
+
 export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
   const { user, logout, expiresIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  // Below this width the account controls do not fit on one row (Spanish is the widest) and
+  // pushed the page sideways, so they move into the overflow menu. How wide they are depends on
+  // the device's font, so the organisation and user names also shrink when the row is tight.
+  const [isCompactHeader, setIsCompactHeader] = useState(window.innerWidth < COMPACT_HEADER_WIDTH);
 
   useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+      setIsCompactHeader(window.innerWidth < COMPACT_HEADER_WIDTH);
+    };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
@@ -330,7 +339,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
           zIndex: 100,
         }}
       >
-        <h1 style={{ margin: 0, fontSize: text.lg, fontWeight: weight.bold, whiteSpace: isMobile ? 'nowrap' : undefined }}>
+        <h1 style={{ margin: 0, fontSize: text.lg, fontWeight: weight.bold, whiteSpace: 'nowrap', flexShrink: 0 }}>
           <a
             href="#"
             onClick={(e) => { e.preventDefault(); navigate(user ? getDefaultRouteForRoles(user.roles) : '/'); }}
@@ -342,7 +351,7 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
             </Wordmark>
           </a>
         </h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '8px' : '12px' }}>
+        <div data-testid="header-controls" className="header-controls" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flex: 1, minWidth: 0, marginLeft: '12px', gap: isMobile ? '8px' : '12px' }}>
           {/* Desktop-only inline controls */}
           {!isMobile && user?.tenantName && (
             <span
@@ -361,6 +370,8 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
                 border: `1px solid ${color.headerText}`,
                 whiteSpace: 'nowrap',
                 maxWidth: '200px',
+                flex: '0 1 auto',
+                minWidth: 0,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
               }}
@@ -368,12 +379,18 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
               {user.tenantName}
             </span>
           )}
-          {!isMobile && user && (
-            <span style={{ fontSize: text.base, color: color.headerText }}>
+          {!isCompactHeader && user && (
+            <span
+              title={user.displayName || undefined}
+              style={{
+                fontSize: text.base, color: color.headerText, maxWidth: '180px', flex: '0 1 auto', minWidth: 0,
+                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+              }}
+            >
               {user.displayName || user.tenantName || ''}
             </span>
           )}
-          {!isMobile && <LocaleSelector locale={locale} onLocaleChange={onLocaleChange} />}
+          {!isCompactHeader && <LocaleSelector locale={locale} onLocaleChange={onLocaleChange} />}
 
           {/* Always visible: queue indicator + chat trigger + notification bell */}
           <QueueStatusIndicator count={queueSize} />
@@ -389,8 +406,8 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
             loadingMore={loadingMore}
           />
 
-          {/* Desktop-only inline buttons */}
-          {!isMobile && (
+          {/* Wide-screen inline buttons */}
+          {!isCompactHeader && (
             <>
               <button
                 onClick={() => setChangePasswordOpen(true)}
@@ -446,8 +463,8 @@ export function Layout({ children, locale, onLocaleChange }: LayoutProps) {
             </>
           )}
 
-          {/* Mobile kebab overflow menu */}
-          {isMobile && (
+          {/* Overflow menu, phones and tablets */}
+          {isCompactHeader && (
             <div ref={kebabRef} style={{ position: 'relative' }}>
               <button
                 ref={kebabButtonRef}

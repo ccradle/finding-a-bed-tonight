@@ -27,6 +27,9 @@ import { test, expect } from '../fixtures/auth.fixture';
 test.skip(process.env.VISUAL !== '1', 'set VISUAL=1 to run the visual baselines');
 
 const RECORD = process.env.VISUAL_RECORD === '1';
+/** Every announcement the app knows, read from its source so a new one cannot leave this list behind. */
+const WHATS_NEW_IDS = [...fs.readFileSync(path.join(__dirname, '../../../frontend/src/whatsNew/entries.ts'), 'utf8')
+  .matchAll(/^\s+id: '([^']+)'/gm)].map((m) => m[1]);
 const FIXTURE_DIR = path.join(__dirname, '..', 'fixtures', 'visual');
 const VIEWPORTS = [{ name: '1280', width: 1280, height: 800 }, { name: '390', width: 390, height: 844 }] as const;
 const SCHEMES = ['light', 'dark'] as const;
@@ -221,15 +224,15 @@ async function capture(page: Page, screen: Screen, vp: typeof VIEWPORTS[number],
   });
   if (!screen.strip) {
     // Steady state: the what's-new strip already dismissed for whoever is signed in.
-    await page.addInitScript(() => {
+    await page.addInitScript((ids) => {
       try {
         const token = localStorage.getItem('fabt_access_token');
         if (!token) return;
         const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
         const id = payload.sub || payload.userId;
-        if (id) localStorage.setItem(`fabt.whatsNew.dismissed.${id}`, JSON.stringify(['bed-maintenance', 'chat-plain-questions', 'chat-capacity', 'chat-surge', 'counts-still-right', 'chat-shelter-rules']));
+        if (id) localStorage.setItem(`fabt.whatsNew.dismissed.${id}`, JSON.stringify(ids));
       } catch { /* not signed in */ }
-    });
+    }, WHATS_NEW_IDS);
   }
   await screen.open(page);
   // The notification stream keeps a request open, so the network may never go idle: bound the wait.
