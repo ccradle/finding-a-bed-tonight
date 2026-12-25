@@ -98,7 +98,7 @@ docker inspect finding-a-bed-tonight-node-exporter-1 --format '{{.HostConfig.Res
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release code**, including Step 8.20.
+- [x] **Rehearsal within 72 h, twice, green, on the release code**, including Step 8.20. Runs 1 and 2 (2026-12-25 20:05Z and 20:22Z, on `2b6a0c7f`): both `REHEARSAL PASS`, 21 smoke tests passed and 2 skipped.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.73.0`, CHANGELOG `[v0.73.0]`, this runbook.
