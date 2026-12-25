@@ -190,7 +190,7 @@ export function CoordinatorDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.get<ShelterListItem[]>('/api/v1/shelters');
+      const data = await api.get<ShelterListItem[]>('/api/v1/shelters?mine=true');
       setShelters(data || []);
     } catch (err: unknown) {
       const apiErr = err as { message?: string };
