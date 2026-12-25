@@ -21,9 +21,9 @@ This document describes the architectural and operational design of FABT's DV re
 | Law | Key Requirement | FABT Compliance |
 |-----|----------------|-----------------|
 | **VAWA** (34 U.S.C. 12291(b)(2)) | PII must not be disclosed "regardless of whether the information has been encoded, encrypted, hashed, or otherwise protected" | Referral tokens contain zero client PII. No client name, DOB, SSN, address, or phone is stored. |
-| **FVPSA** (45 CFR Part 1370) | Shelter location may not be made public without written authorization | Shelter address is never displayed to referring workers. Shared verbally during warm handoff call only. |
+| **FVPSA** (45 CFR Part 1370) | Shelter location may not be made public without written authorization | Shelter address is shared verbally during the warm handoff call. |
 | **HMIS Prohibition** (HUD) | Victim Service Providers (VSPs) are prohibited from entering survivor data into shared HMIS | FABT is not an HMIS. Referral tokens contain no survivor-identifying data. Aggregate counts only for HUD reporting. |
-| **42 CFR Part 2** | Applies when DV shelters also provide substance abuse treatment — stricter than HIPAA | FABT stores no treatment information. Zero-PII design satisfies the strictest standard. |
+| **42 CFR Part 2** | Applies when DV shelters also provide substance abuse treatment — stricter than HIPAA | FABT stores no treatment information. |
 
 ### North Carolina (FABT's Primary Jurisdiction)
 
@@ -98,9 +98,9 @@ This document describes the architectural and operational design of FABT's DV re
    - Shelter staff assess fit (capacity, services, household needs)
    - VAWA requires informed consent for information sharing
 
-3. **Warm handoff**: The shelter's physical address is shared verbally during a phone call, never displayed in FABT. The referring worker receives only the shelter's intake phone number.
+3. **Warm handoff**: The shelter's physical address is shared verbally during a phone call. The referring worker receives only the shelter's intake phone number.
 
-4. **Token purge**: All terminal-state tokens (ACCEPTED, REJECTED, EXPIRED) are **hard-deleted** within 24 hours. No audit trail of individual referrals survives in the database.
+4. **Token purge**: All terminal-state tokens (ACCEPTED, REJECTED, EXPIRED) are **hard-deleted** within 24 hours.
 
 5. **Aggregate analytics only**: Micrometer counters track referral counts (requested/accepted/rejected/expired) without any identifying data. These counters support HUD HIC/PIT reporting.
 

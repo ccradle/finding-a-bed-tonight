@@ -1,5 +1,5 @@
+# PLACEHOLDER, do not deploy (#41): the Redis and Kafka code behind this profile is stubs.
 # Full deployment profile: PostgreSQL + Redis + Kafka
-# Target: metro areas, multi-service, $100+/month
 
 spring:
   data:
