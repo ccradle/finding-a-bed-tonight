@@ -65,26 +65,6 @@
       }
     },
     {
-      "title": "Circuit Breaker State",
-      "type": "stat",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
-      "targets": [
-        {
-          "expr": "fabt_hmis_circuit_breaker_state",
-          "legendFormat": "{{vendor}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "mappings": [
-            { "type": "value", "options": { "0": { "text": "CLOSED", "color": "green" }, "1": { "text": "OPEN", "color": "red" }, "2": { "text": "HALF_OPEN", "color": "yellow" } } }
-          ]
-        },
-        "overrides": []
-      }
-    },
-    {
       "title": "Dead Letter Count",
       "type": "stat",
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },

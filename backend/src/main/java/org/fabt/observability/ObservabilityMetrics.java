@@ -15,6 +15,9 @@ public class ObservabilityMetrics {
 
     private final AtomicInteger surgeActive = new AtomicInteger(0);
     private final AtomicInteger staleShelterCount = new AtomicInteger(0);
+    private final AtomicInteger bedCapacity = new AtomicInteger(0);
+    private final AtomicInteger bedsOccupied = new AtomicInteger(0);
+    private final AtomicInteger bedsOpen = new AtomicInteger(0);
     private final AtomicInteger dvCanaryPass = new AtomicInteger(1);
     private final AtomicInteger temperatureSurgeGap = new AtomicInteger(0);
 
@@ -23,6 +26,11 @@ public class ObservabilityMetrics {
 
         registry.gauge("fabt.surge.active", surgeActive);
         registry.gauge("fabt.shelter.stale.count", staleShelterCount);
+        // Beds at active non-DV shelters, all communities together (#357). Not named "...total":
+        // the Prometheus client strips that suffix from a gauge.
+        registry.gauge("fabt.bed.capacity", bedCapacity);
+        registry.gauge("fabt.bed.occupied", bedsOccupied);
+        registry.gauge("fabt.bed.open", bedsOpen);
         registry.gauge("fabt.dv.canary.pass", dvCanaryPass);
         registry.gauge("fabt.temperature.surge.gap", temperatureSurgeGap);
         // bed-maintenance #101 (design D7): register both label values at startup so
@@ -319,6 +327,12 @@ public class ObservabilityMetrics {
 
     public void setSurgeActive(boolean active) {
         surgeActive.set(active ? 1 : 0);
+    }
+
+    public void setBedTotals(int capacity, int occupied, int open) {
+        bedCapacity.set(capacity);
+        bedsOccupied.set(occupied);
+        bedsOpen.set(open);
     }
 
     public void setStaleShelterCount(int count) {

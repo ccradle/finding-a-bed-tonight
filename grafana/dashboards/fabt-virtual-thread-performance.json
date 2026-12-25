@@ -233,12 +233,12 @@
       },
       "targets": [
         {
-          "expr": "rate(fabt_webhook_delivery_total{outcome=\"success\"}[1m])",
+          "expr": "rate(fabt_webhook_delivery_count_total{status=\"success\"}[1m])",
           "legendFormat": "success/s",
           "refId": "A"
         },
         {
-          "expr": "rate(fabt_webhook_delivery_total{outcome=\"failure\"}[1m])",
+          "expr": "rate(fabt_webhook_delivery_count_total{status=\"failure\"}[1m])",
           "legendFormat": "failure/s",
           "refId": "B"
         }
