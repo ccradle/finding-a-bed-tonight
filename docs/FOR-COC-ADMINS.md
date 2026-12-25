@@ -175,11 +175,11 @@ DV shelters are invisible in public search results. An outreach worker cannot se
 1. The outreach worker requests a referral (no client name entered)
 2. The DV shelter coordinator receives the request and screens it
 3. If accepted, the coordinator calls the outreach worker directly (warm handoff)
-4. The shelter address is shared verbally, never through the platform
+4. The shelter address is shared verbally
 
 ### What happens to referral data
 
-Referral tokens are hard-deleted within 24 hours. Not archived. Not soft-deleted. Permanently destroyed. After 24 hours, there is no record in the system that a referral was ever requested.
+Referral tokens are hard-deleted within 24 hours.
 
 ### Offline behavior for referrals
 
@@ -189,7 +189,7 @@ Bed holds and availability updates DO work offline — they queue locally and se
 
 ### Legal framing
 
-The DV protection architecture is designed to support VAWA and FVPSA requirements. It has not been independently certified as compliant. The DV referral path's zero-PII, zero-address, 24-hour hard-delete design means there is effectively nothing to subpoena from a DV referral — the data does not exist. *(v0.55+ note: the non-DV navigator-hold path optionally collects client name, DOB, and notes for third-party hold workflows like reentry housing navigators; these are encrypted at rest, erased no later than 25 hours after the hold ends, and structurally separated from the DV path by the V91 `shelter_dv_implies_dv_type` CHECK constraint.)*
+The DV protection architecture is designed to support VAWA and FVPSA requirements. It has not been independently certified as compliant. *(v0.55+ note: the non-DV navigator-hold path optionally collects client name, DOB, and notes for third-party hold workflows like reentry housing navigators; these are encrypted at rest, erased no later than 25 hours after the hold ends, and structurally separated from the DV path by the V91 `shelter_dv_implies_dv_type` CHECK constraint.)*
 
 For the full technical and legal basis, see [DV-OPAQUE-REFERRAL.md](DV-OPAQUE-REFERRAL.md).
 
@@ -210,13 +210,9 @@ The HMIS bridge module pushes data asynchronously to your HMIS vendor (Clarity, 
 
 Finding A Bed Tonight is free, open-source software (Apache 2.0 license). You pay only for the server it runs on.
 
-| Tier | What You Get | Monthly Cost |
-|---|---|---|
-| **Lite** | PostgreSQL only. Suitable for small CoCs, rural counties, volunteer-run networks. | $15-30 |
-| **Standard** | PostgreSQL + Redis caching. Faster search, better for mid-size CoCs with 10-30 shelters. | $30-75 |
-| **Full** | PostgreSQL + Redis + Kafka event streaming. For metro areas with 30+ shelters, real-time HMIS push. | $100+ |
+It runs on one server, together with its database. We estimate $15-30 a month for a small server; your hosting provider sets the price, and a larger CoC may need a larger server.
 
-Most communities start with Lite and move to Standard when they outgrow it. The same software runs on all three tiers.
+Setups that spread the work over several servers are planned and not built yet. If your CoC is large, ask us before you plan a budget.
 
 For a plain-language explanation of what "free and open-source" means in practice, see [What Does Free Mean?](what-does-free-mean.md).
 
