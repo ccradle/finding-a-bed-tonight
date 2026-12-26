@@ -248,16 +248,17 @@ cd e2e/playwright && node scripts/build-icons.mjs
 cd frontend && npm run build:brand-tokens
 ```
 
-**Visual baselines.** `e2e/playwright/tests/visual-main.spec.ts` holds pictures of the main screens in light and dark at 1280 and 390 pixels wide. It is opt-in and runs on the operator laptop through nginx (not in CI yet):
+**Visual baselines.** `visual-main.spec.ts` (the main screens, light and dark, 1280 and 390 pixels wide) and `chat-visual.spec.ts` (the chat panel) compare the app with approved pictures. CI runs them on every pull request, and so can you, with the app running through nginx. Both use the Playwright image, so the fonts are the same everywhere:
 
 ```bash
-cd e2e/playwright
-VISUAL=1 NGINX=1 BASE_URL=http://localhost:8081 npx playwright test visual-main --project=nginx
-# after an intended look change, review the diff pictures in test-results/, then:
-VISUAL=1 NGINX=1 BASE_URL=http://localhost:8081 npx playwright test visual-main --project=nginx --update-snapshots
+scripts/ci/visual-compare.sh
+# after an intended look change, review the pictures in e2e/playwright/playwright-report/visual/, then:
+scripts/ci/visual-compare.sh --update-snapshots
 ```
 
-The rows on each screen come from `fixtures/visual/<screen>.json` and the clock is frozen, so a picture does not change when another test adds a shelter. Re-record the rows only when a screen's data shape changes: add `VISUAL_RECORD=1 --workers=1`. Recording drops DV shelters, test leftovers and tokens, and refuses to write a file that still holds any. Commit updated pictures in the same commit as the change that caused them.
+When CI fails here, download its `playwright-report` artifact and open `visual/index.html`. After a Playwright upgrade, expect to retake the pictures: the image version follows `package.json`.
+
+The rows on each screen come from `fixtures/visual/<screen>.json` and the clock is frozen, so a picture does not change when another test adds a shelter. Re-record the rows only when a screen's data shape changes: run `VISUAL_RECORD=1 NGINX=1 BASE_URL=http://localhost:8081 npx playwright test visual-main --project=nginx --workers=1`, then update the pictures. Recording drops DV shelters, test leftovers and tokens, and refuses to write a file that still holds any. Commit updated pictures in the same commit as the change that caused them.
 
 **What's new.** Entries live in `frontend/src/whatsNew/entries.ts`: an id, the version, the roles that see it, message keys, and an optional link. Add the English and Spanish messages, and the strip under the header shows the entry once per user per device (dismissal is in `localStorage`; nothing is sent to the server). The "What's new" link in the footer and the phone menu shows the entries again. Describe only what the feature does today.
 
