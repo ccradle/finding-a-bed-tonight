@@ -1,10 +1,8 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import { OutreachSearchPage } from '../pages/OutreachSearchPage';
-import { cleanupTestData } from '../helpers/test-cleanup';
-import { holdFirstBedAndRelease } from '../helpers/hold';
+import { holdFirstBed } from '../helpers/hold';
 
 test.describe('Outreach Search', () => {
-  test.afterAll(async () => { await cleanupTestData(); });
   test('search page loads with shelter results showing name, address, availability', async ({ outreachPage }) => {
     const searchPage = new OutreachSearchPage(outreachPage);
     await searchPage.goto();
@@ -71,7 +69,7 @@ test.describe('Outreach Search', () => {
     const searchPage = new OutreachSearchPage(outreachPage);
     await searchPage.goto();
     await searchPage.waitForResults();
-    await holdFirstBedAndRelease(outreachPage);
+    await holdFirstBed(outreachPage);
     await expect(outreachPage.locator('main button', { hasText: /my reservations/i })).toBeVisible({ timeout: 5000 });
   });
 

@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 import { createReentryShelter, loginAndGetToken } from './_helpers/reentry-fixtures';
 
 /**
@@ -17,14 +16,6 @@ import { createReentryShelter, loginAndGetToken } from './_helpers/reentry-fixtu
  * bare Vite).
  */
 test.describe('transitional-reentry-support §14 — outreach search filters', () => {
-  // Cleanup BEFORE so accumulated leftover E2E shelters from prior runs
-  // (or earlier specs in the same run) don't push the test shelters
-  // outside the BedSearchService default 20-result window. The dev
-  // test/reset endpoint is dev-profile-only and only deletes
-  // `name LIKE 'E2E Test%'` rows — safe to call.
-  test.beforeAll(async () => { await cleanupTestData(); });
-  test.afterAll(async () => { await cleanupTestData(); });
-
   /**
    * The seed data has ~87 shelters; BedSearchService caps results at 20.
    * Every test in this describe filters to a specific population type

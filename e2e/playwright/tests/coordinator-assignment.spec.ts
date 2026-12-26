@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const TENANT_SLUG = 'dev-coc';
@@ -54,8 +53,6 @@ test.describe('Coordinator-Shelter Assignment', () => {
   // once and counted each other's chips. Run them in order on one worker.
   test.describe.configure({ mode: 'default' });
   let shelterEditUrl: string;
-
-  test.afterAll(async () => { await cleanupTestData(); });
 
   // Shared setup: navigate to first shelter edit page
   async function navigateToShelterEdit(page: import('@playwright/test').Page) {

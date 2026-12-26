@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 import { newIsolatedUserPage } from '../helpers/test-users';
 import type { Page } from '@playwright/test';
 
@@ -35,9 +34,6 @@ async function goOnline(page: Page, waitMs = 2000) {
 }
 
 test.describe('DV Referral Offline Guard', () => {
-  test.beforeAll(async () => { await cleanupTestData(); });
-  test.afterAll(async () => { await cleanupTestData(); });
-
   // =========================================================================
   // Positive tests — new behavior works
   // =========================================================================

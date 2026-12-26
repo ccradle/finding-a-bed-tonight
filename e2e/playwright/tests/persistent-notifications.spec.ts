@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 import { createIsolatedUser } from '../helpers/test-users';
+import { holdFirstBed } from '../helpers/hold';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const TENANT_SLUG = 'dev-coc';
@@ -53,8 +53,6 @@ test.describe('Persistent Notifications', () => {
       );
     }
   });
-
-  test.afterAll(async () => { await cleanupTestData(); });
 
   // =========================================================================
   // READ-ONLY TESTS (run first — do not modify notification state)
@@ -438,35 +436,18 @@ test.describe('Persistent Notifications', () => {
   });
 
   /**
-   * Task 11.6 — My Past Holds renders HELD + terminal holds when outreach
-   * worker has them. Skips gracefully if seed provides no holds.
+   * Task 11.6 — My Holds shows a hold with a phone link, so the worker can reach the shelter.
+   * The test places its own hold and releases it.
    */
-  test('Task 11.6: My Past Holds page renders — heading, rows-or-empty', async ({ dvOutreachPage }) => {
-    await dvOutreachPage.goto('/outreach/my-holds');
-    // Page heading is the primary landmark; confirms routing didn't 404
-    // and the component rendered past loading. Actual testid in source
-    // is {@code my-holds-heading} (verified via trace DOM snapshot +
-    // grep of {@code MyPastHoldsPage.tsx:441}).
-    await expect(dvOutreachPage.locator('[data-testid="my-holds-heading"]')).toBeVisible({ timeout: 10000 });
-
-    // Either the empty-state testid OR some rows must be present —
-    // anything else (blank page, infinite loading) is a real bug.
-    const rowCount = await dvOutreachPage.locator('[data-testid^="my-holds-row-"]').count();
-    if (rowCount === 0) {
-      const empty = dvOutreachPage.locator('[data-testid="my-holds-empty"]');
-      await expect(empty, 'empty state must render when no holds exist').toBeVisible();
-      test.skip(true, 'dv-outreach seed has no holds — empty state asserted, row-level checks skipped');
-    }
-
-    // When rows exist, every one must carry a tel: link so the worker can
-    // reach the shelter directly (Devon's training requirement).
-    // There is NO status-label testid in the source (verified 2026-04-14);
-    // status is rendered via an inline StatusBadge component, which is
-    // visually-present but not test-addressable. If the StatusBadge ever
-    // gains a testid, add a per-row count assertion here.
-    const telLinks = dvOutreachPage.locator('[data-testid^="my-holds-row-"] a[href^="tel:"]');
-    const telCount = await telLinks.count();
-    expect(telCount, 'every rendered hold row should have at least one tel: link').toBeGreaterThan(0);
+  test('Task 11.6: My Past Holds page shows a hold with a phone link', async ({ dvOutreachPage }) => {
+    await dvOutreachPage.goto('/outreach');
+    await holdFirstBed(dvOutreachPage, async (id) => {
+      await dvOutreachPage.goto('/outreach/my-holds');
+      await expect(dvOutreachPage.getByTestId('my-holds-heading')).toBeVisible();
+      const row = dvOutreachPage.getByTestId(`my-holds-row-${id}`);
+      await expect(row).toBeVisible();
+      await expect(row.locator('a[href^="tel:"]').first()).toBeVisible();
+    });
   });
 
   /**

@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 import { createReentryShelter, loginAndGetToken } from './_helpers/reentry-fixtures';
 
 /**
@@ -17,12 +16,6 @@ import { createReentryShelter, loginAndGetToken } from './_helpers/reentry-fixtu
 const TEST_POP_TYPE = 'YOUTH_18_24';
 
 test.describe('transitional-reentry-support §14 — eligibility disclaimer + VAWA addendum', () => {
-  // Cleanup BEFORE so accumulated leftover E2E shelters from earlier
-  // failed runs don't push the test shelters past the 20-result
-  // BedSearchService limit. Dev/test profile only.
-  test.beforeAll(async () => { await cleanupTestData(); });
-  test.afterAll(async () => { await cleanupTestData(); });
-
   /**
    * Open the detail modal for a shelter we just created. The shelter
    * cards on the search results list have testid

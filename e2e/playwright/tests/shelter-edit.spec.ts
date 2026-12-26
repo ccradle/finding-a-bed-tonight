@@ -1,9 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 
 test.describe('Shelter Edit', () => {
-  test.afterAll(async () => { await cleanupTestData(); });
-
   test('admin edits shelter name via Shelters tab', async ({ adminPage }) => {
     await adminPage.goto('/admin');
     // Switch to Shelters tab

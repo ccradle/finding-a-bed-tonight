@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 
 // #225: tests in this file mutate shared seed shelter state (availability /
 // overflow values) and raced each other across workers under fullyParallel.
@@ -95,7 +94,6 @@ test.describe('Overflow Beds — Coordinator Dashboard', () => {
   test.afterAll(async () => {
     await deactivateSurge();
     await setOverflowOnShelter(OAK_CITY_ID, 0);
-    await cleanupTestData();
   });
 
   test('overflow stepper visible during active surge, hidden when no surge', async ({ coordinatorPage }) => {
@@ -146,7 +144,6 @@ test.describe('Overflow Beds — Outreach Search', () => {
   test.afterAll(async () => {
     await deactivateSurge();
     await setOverflowOnShelter(OAK_CITY_ID, 0);
-    await cleanupTestData();
   });
 
   test('outreach search shows combined count during surge', async ({ outreachPage }) => {
@@ -199,7 +196,6 @@ test.describe('Overflow Beds — Regression', () => {
   test.afterAll(async () => {
     await deactivateSurge();
     await setOverflowOnShelter(OAK_CITY_ID, 0);
-    await cleanupTestData();
   });
 
   test('no surge: outreach search shows bedsAvailable only, no temporary text', async ({ outreachPage }) => {

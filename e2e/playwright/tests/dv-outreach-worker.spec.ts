@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 import { newIsolatedUserPage } from '../helpers/test-users';
 
 /**
@@ -31,14 +30,6 @@ async function adminLogin(): Promise<string> {
 }
 
 test.describe('DV Outreach Worker', () => {
-  test.beforeAll(async () => {
-    await cleanupTestData();
-  });
-
-  test.afterAll(async () => {
-    await cleanupTestData();
-  });
-
   // #225: these two tests hunted for the SEED DV shelters by name. Once other
   // specs started creating referrals as isolated users, the seed DV shelters'
   // availability was consumed by parallel workers and they dropped out of the

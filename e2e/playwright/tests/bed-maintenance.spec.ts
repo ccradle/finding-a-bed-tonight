@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { createIsolatedUser, newIsolatedUserPage } from '../helpers/test-users';
+import { animationsSettled } from '../helpers/settle';
 
 /**
  * Bed Maintenance (OpenSpec `bed-maintenance`, #101) — COC_ADMIN view of live
@@ -51,7 +52,7 @@ async function placeHold(token: string, shelterId: string): Promise<string> {
  *  colour transitions; axe samples computed colours, so wait for every running animation to
  *  finish before each scan (a mid-transition blend was reported as a contrast failure). */
 async function expectAxeCleanBothSchemes(page: import('@playwright/test').Page, label: string) {
-  const settle = () => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  const settle = () => animationsSettled(page);
   await settle();
   await expectNoSeriousAxeViolations(page, `${label} (light)`);
   await page.emulateMedia({ colorScheme: 'dark' });

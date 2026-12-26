@@ -5,9 +5,8 @@
  * (§14.11 + memory: feedback_isolated_test_data.md).
  *
  * <p>All shelters created via {@link createReentryShelter} use names
- * starting with {@code "E2E Test"} so the dev/test
- * {@code DELETE /api/v1/test/reset} endpoint cleans them up
- * (TestResetController.java NAME LIKE 'E2E Test%' clause).
+ * starting with {@code "E2E Test"} so global-teardown.ts
+ * retires them after the run.
  *
  * <p>The {@code eligibilityCriteria} field on the wire is
  * {@link org.fabt.shared.config.JsonString} — a serialized JSON STRING,
@@ -86,8 +85,8 @@ export async function loginAndGetToken(user: { email: string; password: string }
 /**
  * Create a shelter via {@code POST /api/v1/shelters} with the slice 4
  * fields populated. Returns the created shelter id + key fields for
- * test assertions. Always uses an "E2E Test" name prefix so the dev
- * test/reset endpoint cleans up.
+ * test assertions. Always uses an "E2E Test" name prefix so
+ * global-teardown.ts retires it after the run.
  */
 export async function createReentryShelter(
   adminToken: string,
