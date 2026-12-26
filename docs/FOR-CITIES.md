@@ -16,7 +16,7 @@ It replaces the current process in most communities: serial phone calls to shelt
 
 ## Who Owns the Data?
 
-**You do.** This is self-hosted software. Your data lives on infrastructure you control -- your servers, your cloud account, your jurisdiction. No data is transmitted to the project maintainers or any third party unless you configure it to do so (e.g., HMIS push to your chosen vendor).
+**You do.** When you host it yourself, the data stays on your servers or in your cloud account. Nothing is sent to the project. If another organization hosts it for you, put ownership and hand-over in a written agreement. A few features contact outside services, such as weather lookups and map links; the [adoption guide](government-adoption-guide.md) lists them.
 
 The Apache 2.0 open-source license means:
 - You can run the software indefinitely, for free
@@ -52,9 +52,9 @@ The platform implements defense-in-depth security practices:
 - **Multi-tenant isolation** -- each CoC's data is isolated by tenant at every layer
 - **Encrypted off-site backups** -- the database is dumped nightly, encrypted on the server to a key held only by the operator, and copied to a separate object-storage bucket under a write-only identity; a restore drill is run against those backups on a recorded schedule (v0.62)
 
-**What this means:** The project follows industry-standard security practices and maintains automated security gates in its build pipeline. It has not undergone a formal third-party penetration test. The security posture is designed to support municipal security requirements, not certified against a specific compliance framework. The MFA implementation is designed to support CJIS AAL2 requirements — it has not been independently certified as CJIS compliant.
+**What this means:** The build pipeline includes automated security checks. No third party has done a penetration test. The security posture is designed to support municipal security requirements, not certified against a specific compliance framework. The MFA implementation is designed to support CJIS AAL2 requirements — it has not been independently certified as CJIS compliant.
 
-For details, see the [security documentation](security/).
+For one page with the controls, checks and open items, see the [security posture summary](security-posture-summary.md).
 
 ---
 
@@ -79,12 +79,11 @@ For a comprehensive procurement and adoption guide, see the [Government Adoption
 
 ## What Happens If You Stop Using It?
 
-Your data remains yours. The platform supports data export in HSDS 3.0 (Human Services Data Specification) format, which is the open standard for human services data. You can export your shelter data, availability history, and analytics at any time.
+Your data remains yours. If you host it, the full database is already in your hands and can be copied with standard PostgreSQL tools. From the application you can also download HIC and PIT data as CSV, and one shelter's details at a time in HSDS 3.0, an open format for human services data.
 
 If you stop using the platform:
-- Your existing data exports are in a standard, portable format
 - Your server continues to run until you shut it down
-- Your nightly encrypted database backups stay in your own storage bucket for their retention window (14 days by default), and the restore procedure is documented, so the data can be brought up elsewhere
+- If you set up nightly encrypted backups, they stay in your own storage for the period you choose (14 days in the project's setup), and the restore procedure is documented, so the data can be brought up elsewhere
 - There is no contract to terminate, no cancellation fee, no data hostage scenario
 
 ---
@@ -103,13 +102,13 @@ See [Support Model](support-model.md) for a detailed description of support tier
 
 | | Finding A Bed Tonight | Commercial Platforms |
 |---|---|---|
-| **Cost** | Free software + hosting ($15-100+/mo) | Per-seat licensing ($5,000-50,000+/yr) |
-| **Data ownership** | You own it, on your infrastructure | Vendor-hosted, vendor-controlled |
-| **Vendor lock-in** | None. Apache 2.0, standard formats. | Proprietary formats, contract terms |
-| **Customization** | Full source code access | Feature requests to vendor |
+| **Cost** | Free software. Hosting is about $15-100+ a month by our estimate, plus staff time | Varies; ask for a quote |
+| **Data ownership** | You own it, on your infrastructure | Depends on the contract |
+| **Vendor lock-in** | None. Apache 2.0, standard formats. | Depends on the contract |
+| **Customization** | Full source code access | Usually through the vendor |
 | **DV privacy** | DV referral path: zero-PII, zero-address, 24-hour hard delete. Non-DV navigator-hold path (v0.55+): optional client identifiers, encrypted at rest, erased ≤25 hours after hold ends. | Varies by vendor |
-| **Transparency** | Open source, auditable | Closed source |
-| **Support** | Community + self-hosted | Vendor support (included in license fee) |
+| **Transparency** | Open source, auditable | Often closed source |
+| **Support** | Community + self-hosted | Usually from the vendor |
 
 The tradeoff is honest: commercial platforms include dedicated vendor support. This project relies on community support and your own IT capacity. For many communities, the cost savings and data sovereignty outweigh that tradeoff. For others, a commercial platform may be the right choice.
 
@@ -126,11 +125,11 @@ A comprehensive guide covering procurement, deployment, security, accessibility,
 | Question | Answer |
 |---|---|
 | Who owns the data? | You do. Self-hosted, your infrastructure. |
-| What does it cost? | $15-100+/month for hosting. Software is free. |
+| What does it cost? | The software is free. We estimate $15-100+/month for hosting, plus staff time. |
 | Is it accessible? | Self-assessed WCAG 2.1 AA. Third-party audit planned. |
-| Is it secure? | OWASP gate, RLS, rate limiting, CSV injection prevention, ZAP baseline. No formal pen test yet. |
-| What if we stop using it? | Export in HSDS 3.0 format. No lock-in. |
-| Who supports it? | Community support. Any IT professional can maintain it. |
+| Is it secure? | It has layered controls and automated checks, but no independent review yet. See the [security posture summary](security-posture-summary.md). |
+| What if we stop using it? | Keep your database, and export HIC/PIT data as CSV. No contract with the project. |
+| Who supports it? | Best effort from a small team. Plan for your own IT staff or a contractor. |
 | What is the license? | Apache 2.0 -- permissive, irrevocable, government-friendly. |
 
 ---
