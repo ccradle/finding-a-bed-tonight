@@ -48,7 +48,15 @@ async function withHolds(
 
 const links = (page: Page) => page.locator('[data-testid^="reservation-shelter-link-"]');
 const linkTo = (page: Page, shelter: CreatedShelter) => page.getByTestId(`reservation-shelter-link-${shelter.id}`);
-const details = (page: Page) => page.locator('div[style*="position: fixed"][style*="inset: 0"]');
+
+/** Opens the shelter from its hold and closes it with Escape, which works once the window has the focus. */
+async function openAndClose(page: Page, shelter: CreatedShelter): Promise<void> {
+  const details = page.getByRole('dialog', { name: shelter.name });
+  await linkTo(page, shelter).click();
+  await expect(details).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+}
 
 test.describe('Reservation shelter link (#64)', () => {
   test('the name is a link that opens the shelter on the same page, and the hold keeps counting down', async ({ browser, baseURL }) => {
@@ -61,12 +69,8 @@ test.describe('Reservation shelter link (#64)', () => {
       const before = await countdown.textContent();
       const url = page.url();
 
-      await link.click();
-      await expect(details(page)).toContainText(shelter.name);
+      await openAndClose(page, shelter);
       expect(page.url()).toBe(url);
-
-      await page.keyboard.press('Escape');
-      await expect(details(page)).toHaveCount(0);
       await expect(countdown).not.toHaveText(before!);
     });
   });
@@ -74,10 +78,7 @@ test.describe('Reservation shelter link (#64)', () => {
   test('with two holds, each link opens its own shelter', async ({ browser, baseURL }) => {
     await withHolds(browser, baseURL, 2, async (page, shelters) => {
       for (const shelter of shelters) {
-        await linkTo(page, shelter).click();
-        await expect(details(page)).toContainText(shelter.name);
-        await page.keyboard.press('Escape');
-        await expect(details(page)).toHaveCount(0);
+        await openAndClose(page, shelter);
       }
     });
   });
