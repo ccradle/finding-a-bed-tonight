@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import { OutreachSearchPage } from '../pages/OutreachSearchPage';
 import { cleanupTestData } from '../helpers/test-cleanup';
+import { holdFirstBedAndRelease } from '../helpers/hold';
 
 test.describe('Outreach Search', () => {
   test.afterAll(async () => { await cleanupTestData(); });
@@ -70,15 +71,8 @@ test.describe('Outreach Search', () => {
     const searchPage = new OutreachSearchPage(outreachPage);
     await searchPage.goto();
     await searchPage.waitForResults();
-    // Find and click a "Hold This Bed" button
-    const holdButton = outreachPage.locator('main button', { hasText: /hold this bed/i }).first();
-    if (await holdButton.isVisible()) {
-      await holdButton.click();
-      await outreachPage.waitForTimeout(2000);
-      // Reservations panel should appear with at least one entry
-      const reservationsPanel = outreachPage.locator('main button', { hasText: /my reservations/i });
-      await expect(reservationsPanel).toBeVisible({ timeout: 5000 });
-    }
+    await holdFirstBedAndRelease(outreachPage);
+    await expect(outreachPage.locator('main button', { hasText: /my reservations/i })).toBeVisible({ timeout: 5000 });
   });
 
   test('cancel a hold releases the bed', async ({ outreachPage }) => {
@@ -91,20 +85,14 @@ test.describe('Outreach Search', () => {
     await searchPage.waitForResults();
 
     const holdButton = outreachPage.locator('[data-testid^="hold-bed-"]').first();
-    if ((await holdButton.count()) === 0) {
-      test.skip(true, 'No shelter with an available bed rendered a hold button');
-      return;
-    }
+    // wait for the results: counting at once found none, and the test skipped itself on every run
+    await expect(holdButton).toBeVisible({ timeout: 10_000 });
     await holdButton.click();
     await expect(outreachPage.getByTestId('hold-dialog')).toBeVisible();
     const [holdResponse] = await Promise.all([
       outreachPage.waitForResponse((r) => r.url().endsWith('/api/v1/reservations') && r.request().method() === 'POST'),
       outreachPage.getByTestId('hold-dialog-confirm-button').click(),
     ]);
-    if (holdResponse.status() === 409) {
-      test.skip(true, 'No beds left to hold (409); cancel path not exercisable right now');
-      return;
-    }
     expect(holdResponse.status(), 'hold POST').toBe(201);
     const { id: reservationId } = (await holdResponse.json()) as { id: string };
 

@@ -52,11 +52,11 @@ test.describe('accepting new guests', () => {
 
     // 320px: the longer label stays inside the card
     await page.setViewportSize({ width: 320, height: 800 });
-    const spill = await page.locator('[data-testid^="shelter-card-"]').last().evaluate((e) => {
+    // the narrow layout arrives a moment after the resize, so poll
+    await expect.poll(() => page.locator('[data-testid^="shelter-card-"]').last().evaluate((e) => {
       const right = e.parentElement!.getBoundingClientRect().right;
       return Math.max(...[e, ...e.querySelectorAll('*')].map((x) => x.getBoundingClientRect().right)) - right;
-    });
-    expect(spill).toBeLessThanOrEqual(0.5);
+    })).toBeLessThanOrEqual(0.5);
   });
 
   test('search: a group the server still counted as open is not offered once it is marked not accepting', async ({ outreachPage: page }) => {
