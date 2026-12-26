@@ -1,4 +1,4 @@
-import { test as base, expect, Page } from '@playwright/test';
+import { test as base, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -77,7 +77,7 @@ const TOKEN_KEYS = new Set(['fabt_access_token', 'fabt_refresh_token']);
  * from one test into all later tests of the same role — the first nginx-mode run of
  * v0.60.0 cascaded Spanish UI text into 12 unrelated specs.
  */
-async function saveStateBack(context: import('@playwright/test').BrowserContext, stateFile: string): Promise<void> {
+async function saveStateBack(context: BrowserContext, stateFile: string): Promise<void> {
   try {
     const live = await context.storageState();
     const cached = JSON.parse(fs.readFileSync(stateFile, 'utf-8'));
@@ -107,8 +107,13 @@ async function saveStateBack(context: import('@playwright/test').BrowserContext,
   }
 }
 
-function isAuthStateValid(stateFile: string): boolean {
-  if (!fs.existsSync(stateFile)) return false;
+type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>;
+
+/**
+ * The saved sign-in, or null when there is none that still works. Returns what it read: another worker can
+ * remove or replace the file at any moment, so checking the file and opening it again later is not safe.
+ */
+function readValidState(stateFile: string): StorageState | null {
   try {
     const state = JSON.parse(fs.readFileSync(stateFile, 'utf-8'));
     const origins = state.origins || [];
@@ -118,7 +123,7 @@ function isAuthStateValid(stateFile: string): boolean {
     const currentBaseURL = process.env.BASE_URL || (process.env.NGINX === '1' ? 'http://localhost:8081' : 'http://localhost:5173');
     const cachedOrigin = origins[0]?.origin;
     if (cachedOrigin && !currentBaseURL.startsWith(cachedOrigin)) {
-      return false;
+      return null;
     }
 
     let accessOk = false;
@@ -128,26 +133,25 @@ function isAuthStateValid(stateFile: string): boolean {
       for (const item of origin.localStorage || []) {
         if (item.name === 'fabt_access_token' && item.value) {
           const decoded = decodeJwtPayload(item.value);
-          if (!decoded) return false;
+          if (!decoded) return null;
           // Valid if more than 60 seconds until expiry
           accessOk = Number(decoded.exp) > nowSec + 60;
         }
         if (item.name === 'fabt_refresh_token' && item.value) {
           const decoded = decodeJwtPayload(item.value);
-          if (!decoded) return false;
+          if (!decoded) return null;
           // A stale cached refresh token may already be rotated out: re-login rather than risk a family revocation.
           refreshOk = Number(decoded.iat) > nowSec - MAX_REFRESH_AGE_MIN * 60;
         }
       }
     }
-    return accessOk && refreshOk;
+    return accessOk && refreshOk ? state : null;
   } catch {
-    return false;
+    return null;
   }
-  return false;
 }
 
-async function loginAndSaveState(page: Page, role: Role): Promise<void> {
+async function loginAndSaveState(page: Page, role: Role): Promise<StorageState> {
   const authDir = path.join(__dirname, '..', 'auth');
   const stateFile = path.join(authDir, `${role}.json`);
 
@@ -169,7 +173,24 @@ async function loginAndSaveState(page: Page, role: Role): Promise<void> {
   await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 10000 });
 
   // Save storage state
-  writeStateFile(stateFile, await page.context().storageState());
+  const state = await page.context().storageState();
+  writeStateFile(stateFile, state);
+  return state;
+}
+
+/** Run a test with a page signed in as the role, reusing the saved sign-in when it still works. */
+async function withSignedInPage(browser: Browser, role: Role, use: (page: Page) => Promise<void>): Promise<void> {
+  const stateFile = path.join(__dirname, '..', 'auth', `${role}.json`);
+  let storageState = readValidState(stateFile);
+  if (!storageState) {
+    const setupContext = await browser.newContext();
+    storageState = await loginAndSaveState(await setupContext.newPage(), role);
+    await setupContext.close();
+  }
+  const context = await browser.newContext({ storageState });
+  await use(await context.newPage());
+  await saveStateBack(context, stateFile);
+  await context.close();
 }
 
 /**
@@ -192,82 +213,17 @@ export const test = base.extend<{
   dvOutreachPage: Page;
   dvCoordinatorPage: Page;
 }>({
-  outreachPage: async ({ browser }, use) => {
-    const stateFile = path.join(__dirname, '..', 'auth', 'outreach.json');
-    if (!isAuthStateValid(stateFile)) {
-      const setupContext = await browser.newContext();
-      const setupPage = await setupContext.newPage();
-      await loginAndSaveState(setupPage, 'outreach');
-      await setupContext.close();
-    }
-    const context = await browser.newContext({ storageState: stateFile });
-    const page = await context.newPage();
-    await use(page);
-    await saveStateBack(context, stateFile);
-    await context.close();
-  },
-  coordinatorPage: async ({ browser }, use) => {
-    const stateFile = path.join(__dirname, '..', 'auth', 'cocadmin.json');
-    if (!isAuthStateValid(stateFile)) {
-      const setupContext = await browser.newContext();
-      const setupPage = await setupContext.newPage();
-      await loginAndSaveState(setupPage, 'cocadmin');
-      await setupContext.close();
-    }
-    const context = await browser.newContext({ storageState: stateFile });
-    const page = await context.newPage();
-    await use(page);
-    await saveStateBack(context, stateFile);
-    await context.close();
-  },
-  adminPage: async ({ browser }, use) => {
-    const stateFile = path.join(__dirname, '..', 'auth', 'admin.json');
-    if (!isAuthStateValid(stateFile)) {
-      const setupContext = await browser.newContext();
-      const setupPage = await setupContext.newPage();
-      await loginAndSaveState(setupPage, 'admin');
-      await setupContext.close();
-    }
-    const context = await browser.newContext({ storageState: stateFile });
-    const page = await context.newPage();
-    await use(page);
-    await saveStateBack(context, stateFile);
-    await context.close();
-  },
-  dvOutreachPage: async ({ browser }, use) => {
-    const stateFile = path.join(__dirname, '..', 'auth', 'dvOutreach.json');
-    if (!isAuthStateValid(stateFile)) {
-      const setupContext = await browser.newContext();
-      const setupPage = await setupContext.newPage();
-      await loginAndSaveState(setupPage, 'dvOutreach');
-      await setupContext.close();
-    }
-    const context = await browser.newContext({ storageState: stateFile });
-    const page = await context.newPage();
-    await use(page);
-    await saveStateBack(context, stateFile);
-    await context.close();
-  },
+  outreachPage: ({ browser }, use) => withSignedInPage(browser, 'outreach', use),
+  coordinatorPage: ({ browser }, use) => withSignedInPage(browser, 'cocadmin', use),
+  adminPage: ({ browser }, use) => withSignedInPage(browser, 'admin', use),
+  dvOutreachPage: ({ browser }, use) => withSignedInPage(browser, 'dvOutreach', use),
   // The REAL coordinator — dv-coordinator@dev.fabt.org, COORDINATOR role,
   // dvAccess=true, assigned to all three seed DV shelters. This is the user
   // who receives referral.requested and surge.activated seed notifications
   // per commit 9384fd1 (2026-04-08). Use this fixture anywhere you need an
   // actual coordinator, not the misnamed `coordinatorPage` which points at
   // cocadmin (COC_ADMIN role). That misnaming is tracked as Session 7+ debt.
-  dvCoordinatorPage: async ({ browser }, use) => {
-    const stateFile = path.join(__dirname, '..', 'auth', 'dvCoordinator.json');
-    if (!isAuthStateValid(stateFile)) {
-      const setupContext = await browser.newContext();
-      const setupPage = await setupContext.newPage();
-      await loginAndSaveState(setupPage, 'dvCoordinator');
-      await setupContext.close();
-    }
-    const context = await browser.newContext({ storageState: stateFile });
-    const page = await context.newPage();
-    await use(page);
-    await saveStateBack(context, stateFile);
-    await context.close();
-  },
+  dvCoordinatorPage: ({ browser }, use) => withSignedInPage(browser, 'dvCoordinator', use),
 });
 
 export { expect };

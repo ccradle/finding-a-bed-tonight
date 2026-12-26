@@ -1,6 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import * as path from 'path';
-import * as fs from 'fs';
 
 /**
  * Issue #65 — Shelter import documentation + extended adapter Playwright tests.
@@ -11,7 +9,7 @@ import * as fs from 'fs';
  * Requires the dev stack running with nginx (BASE_URL=http://localhost:8081).
  */
 
-const TEMPLATES_DIR = path.join(__dirname, '..', '..', '..', 'infra', 'templates');
+const csvFile = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 
 test.describe('Shelter Import (Issue #65)', () => {
 
@@ -46,37 +44,31 @@ test.describe('Shelter Import (Issue #65)', () => {
       `PW Import Test ${uniqueSuffix},100 Test St,Raleigh,NC,27601,919-555-0100,SINGLE_ADULT,30,10`,
     ].join('\n');
 
-    const tmpFile = path.join(TEMPLATES_DIR, `pw-test-${uniqueSuffix}.csv`);
-    fs.writeFileSync(tmpFile, csv);
+    const file = csvFile(`pw-test-${uniqueSuffix}.csv`, csv);
 
-    try {
-      // Upload via the file input
-      const fileInput = adminPage.locator('input[type="file"]');
-      await fileInput.setInputFiles(tmpFile);
+    // Upload via the file input
+    const fileInput = adminPage.locator('input[type="file"]');
+    await fileInput.setInputFiles(file);
 
-      // Click preview
-      const previewBtn = adminPage.locator('button', { hasText: /Preview/i });
-      await expect(previewBtn).toBeEnabled({ timeout: 3000 });
-      await previewBtn.click();
+    // Click preview
+    const previewBtn = adminPage.locator('button', { hasText: /Preview/i });
+    await expect(previewBtn).toBeEnabled({ timeout: 3000 });
+    await previewBtn.click();
 
-      // Wait for preview to load — should show column mapping table
-      await expect(adminPage.locator('table')).toBeVisible({ timeout: 10000 });
+    // Wait for preview to load — should show column mapping table
+    await expect(adminPage.locator('table')).toBeVisible({ timeout: 10000 });
 
-      // Import preview summary should show upsert counts
-      const summary = adminPage.getByTestId('import-preview-summary');
-      await expect(summary).toBeVisible({ timeout: 5000 });
+    // Import preview summary should show upsert counts
+    const summary = adminPage.getByTestId('import-preview-summary');
+    await expect(summary).toBeVisible({ timeout: 5000 });
 
-      // Click confirm
-      const confirmBtn = adminPage.locator('button', { hasText: /Confirm|Import/i });
-      await expect(confirmBtn).toBeVisible();
-      await confirmBtn.click();
+    // Click confirm
+    const confirmBtn = adminPage.locator('button', { hasText: /Confirm|Import/i });
+    await expect(confirmBtn).toBeVisible();
+    await confirmBtn.click();
 
-      // Result should show created count
-      await expect(adminPage.locator('text=1').first()).toBeVisible({ timeout: 10000 });
-    } finally {
-      // Cleanup temp file
-      try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch { /* Windows file lock — cleanup on next run */ }
-    }
+    // Result should show created count
+    await expect(adminPage.locator('text=1').first()).toBeVisible({ timeout: 10000 });
   });
 
   test('7.3: upload CSV with errors → error summary visible + download button', async ({ adminPage }) => {
@@ -89,35 +81,30 @@ test.describe('Shelter Import (Issue #65)', () => {
       `Bad Shelter ${uniqueSuffix},Raleigh,INVALID_TYPE,30,10`,
     ].join('\n');
 
-    const tmpFile = path.join(TEMPLATES_DIR, `pw-error-${uniqueSuffix}.csv`);
-    fs.writeFileSync(tmpFile, csv);
+    const file = csvFile(`pw-error-${uniqueSuffix}.csv`, csv);
 
-    try {
-      const fileInput = adminPage.locator('input[type="file"]');
-      await fileInput.setInputFiles(tmpFile);
+    const fileInput = adminPage.locator('input[type="file"]');
+    await fileInput.setInputFiles(file);
 
-      const previewBtn = adminPage.locator('button', { hasText: /Preview/i });
-      await previewBtn.click();
+    const previewBtn = adminPage.locator('button', { hasText: /Preview/i });
+    await previewBtn.click();
 
-      // Wait for preview
-      await expect(adminPage.locator('table')).toBeVisible({ timeout: 10000 });
+    // Wait for preview
+    await expect(adminPage.locator('table')).toBeVisible({ timeout: 10000 });
 
-      // Import preview should show errors
-      const summary = adminPage.getByTestId('import-preview-summary');
-      await expect(summary).toBeVisible({ timeout: 5000 });
+    // Import preview should show errors
+    const summary = adminPage.getByTestId('import-preview-summary');
+    await expect(summary).toBeVisible({ timeout: 5000 });
 
-      // The preview should contain error information about the invalid type.
-      // Check for either error list items OR the error count indicator.
-      const summaryText = await summary.textContent();
-      console.log('Import preview summary text:', summaryText);
-      await expect(summary).toContainText(/INVALID_TYPE|error|Error/i, { timeout: 5000 });
+    // The preview should contain error information about the invalid type.
+    // Check for either error list items OR the error count indicator.
+    const summaryText = await summary.textContent();
+    console.log('Import preview summary text:', summaryText);
+    await expect(summary).toContainText(/INVALID_TYPE|error|Error/i, { timeout: 5000 });
 
-      // Download errors button should be present
-      const downloadBtn = adminPage.getByTestId('download-errors-btn');
-      await expect(downloadBtn).toBeVisible();
-    } finally {
-      try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch { /* Windows file lock — cleanup on next run */ }
-    }
+    // Download errors button should be present
+    const downloadBtn = adminPage.getByTestId('download-errors-btn');
+    await expect(downloadBtn).toBeVisible();
   });
 
   test('7.4: re-upload same file → preview shows Will update', async ({ adminPage }) => {
@@ -129,47 +116,41 @@ test.describe('Shelter Import (Issue #65)', () => {
       `Upsert PW Test ${uniqueSuffix},Raleigh,919-555-0001`,
     ].join('\n');
 
-    const tmpFile = path.join(TEMPLATES_DIR, `pw-upsert-${uniqueSuffix}.csv`);
-    fs.writeFileSync(tmpFile, csv);
+    const file = csvFile(`pw-upsert-${uniqueSuffix}.csv`, csv);
 
-    try {
-      // First import — creates the shelter
-      const fileInput = adminPage.locator('input[type="file"]');
-      await fileInput.setInputFiles(tmpFile);
+    // First import — creates the shelter
+    const fileInput = adminPage.locator('input[type="file"]');
+    await fileInput.setInputFiles(file);
 
-      const previewBtn = adminPage.locator('button', { hasText: /Preview/i });
-      await previewBtn.click();
-      await expect(adminPage.locator('table')).toBeVisible({ timeout: 10000 });
+    const previewBtn = adminPage.locator('button', { hasText: /Preview/i });
+    await previewBtn.click();
+    await expect(adminPage.locator('table')).toBeVisible({ timeout: 10000 });
 
-      const confirmBtn = adminPage.locator('button', { hasText: /Confirm|Import/i });
-      await confirmBtn.click();
-      await expect(adminPage.locator('text=1').first()).toBeVisible({ timeout: 10000 });
+    const confirmBtn = adminPage.locator('button', { hasText: /Confirm|Import/i });
+    await confirmBtn.click();
+    await expect(adminPage.locator('text=1').first()).toBeVisible({ timeout: 10000 });
 
-      // Reset and re-upload
-      const resetBtn = adminPage.locator('button', { hasText: /Import Another|Start Over|New Import/i });
-      await resetBtn.click();
+    // Reset and re-upload
+    const resetBtn = adminPage.locator('button', { hasText: /Import Another|Start Over|New Import/i });
+    await resetBtn.click();
 
-      // Re-upload same CSV with updated phone
-      const csv2 = [
-        'name,addressCity,phone',
-        `Upsert PW Test ${uniqueSuffix},Raleigh,919-555-9999`,
-      ].join('\n');
-      fs.writeFileSync(tmpFile, csv2);
+    // Re-upload same CSV with updated phone
+    const csv2 = [
+      'name,addressCity,phone',
+      `Upsert PW Test ${uniqueSuffix},Raleigh,919-555-9999`,
+    ].join('\n');
 
-      const fileInput2 = adminPage.locator('input[type="file"]');
-      await fileInput2.setInputFiles(tmpFile);
+    const fileInput2 = adminPage.locator('input[type="file"]');
+    await fileInput2.setInputFiles(csvFile(file.name, csv2));
 
-      const previewBtn2 = adminPage.locator('button', { hasText: /Preview/i });
-      await previewBtn2.click();
-      await expect(adminPage.locator('table')).toBeVisible({ timeout: 10000 });
+    const previewBtn2 = adminPage.locator('button', { hasText: /Preview/i });
+    await previewBtn2.click();
+    await expect(adminPage.locator('table')).toBeVisible({ timeout: 10000 });
 
-      // The import preview should show "will be updated" (not "will be created")
-      const summary = adminPage.getByTestId('import-preview-summary');
-      await expect(summary).toBeVisible({ timeout: 5000 });
-      // The updated count should be > 0
-      await expect(summary).toContainText(/will be updated/i);
-    } finally {
-      try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch { /* Windows file lock — cleanup on next run */ }
-    }
+    // The import preview should show "will be updated" (not "will be created")
+    const summary = adminPage.getByTestId('import-preview-summary');
+    await expect(summary).toBeVisible({ timeout: 5000 });
+    // The updated count should be > 0
+    await expect(summary).toContainText(/will be updated/i);
   });
 });

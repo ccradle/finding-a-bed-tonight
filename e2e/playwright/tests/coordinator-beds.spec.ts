@@ -106,32 +106,26 @@ test.describe('Coordinator Bed Calculations', () => {
     }
   });
 
-  test('save availability persists after page reload', async ({ coordinatorPage }) => {
-    await expandTargetShelter(coordinatorPage);
-    const popType = await getFirstPopType(coordinatorPage);
+  test('save availability persists after page reload', async ({ coordinatorPage: page }) => {
+    await expandTargetShelter(page);
+    const popType = await getFirstPopType(page);
+    // Occupied, not available: another test may hold or release a bed at this shelter meanwhile.
+    const occupied = page.getByTestId(`occupied-value-${popType}`);
+    const before = Number(await occupied.textContent());
+    const save = async () => {
+      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith('/availability'));
+      await page.getByTestId(`save-avail-${popType}`).click();
+      expect((await saved).ok()).toBe(true);
+    };
 
-    const initialAvail = await readAvailable(coordinatorPage, popType);
-
-    // Change occupied +1
-    await coordinatorPage.getByTestId(`occupied-plus-${popType}`).click();
-    await coordinatorPage.waitForTimeout(300);
-    const expectedAvail = initialAvail - 1;
-
-    // Save and wait for confirmation
-    await coordinatorPage.getByTestId(`save-avail-${popType}`).click();
-    await coordinatorPage.waitForTimeout(3000);
-
-    // Full page reload to verify persistence
-    await coordinatorPage.reload({ waitUntil: 'domcontentloaded' });
-    await coordinatorPage.waitForTimeout(1000);
-    await expandTargetShelter(coordinatorPage);
-
-    const afterReload = await readAvailable(coordinatorPage, popType);
-    expect(afterReload).toBe(expectedAvail);
+    await page.getByTestId(`occupied-plus-${popType}`).click();
+    await expect(occupied).toHaveText(String(before + 1));
+    await save();
+    await expandTargetShelter(page); // loads the page again
+    await expect(occupied).toHaveText(String(before + 1));
 
     // Restore
-    await coordinatorPage.getByTestId(`occupied-minus-${popType}`).click();
-    await coordinatorPage.waitForTimeout(300);
-    await coordinatorPage.getByTestId(`save-avail-${popType}`).click();
+    await page.getByTestId(`occupied-minus-${popType}`).click();
+    await save();
   });
 });
