@@ -27,4 +27,20 @@ public record DomainEvent(
     public DomainEvent(String type, UUID tenantId, Map<String, Object> payload) {
         this(UUID.randomUUID(), type, "1.0.0", tenantId, payload, Instant.now());
     }
+
+    /** Payload key: whether the event's shelter is a DV shelter. Publishers set it on every event about a shelter. */
+    public static final String DV_SHELTER = "dv_shelter";
+
+    /**
+     * Whether only people with DV access may receive this event. Anything about a shelter counts
+     * unless its publisher said the shelter is not a DV shelter, so a forgotten key hides an event
+     * instead of revealing one. Referral events always count.
+     */
+    public boolean requiresDvAccess() {
+        if (type.startsWith("dv-referral.") || type.startsWith("referral.")) {
+            return true;
+        }
+        return payload != null && payload.containsKey("shelter_id")
+                && !Boolean.FALSE.equals(payload.get(DV_SHELTER));
+    }
 }

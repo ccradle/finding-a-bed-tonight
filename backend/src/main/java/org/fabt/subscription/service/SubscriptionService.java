@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import org.fabt.shared.event.DomainEvent;
 import org.fabt.shared.config.JsonString;
 import org.fabt.shared.security.KeyPurpose;
 import org.fabt.shared.security.SafeOutboundUrlValidator;
@@ -120,7 +121,7 @@ public class SubscriptionService {
      * <p>Not used by the internal webhook-delivery paths ({@link #markFailing},
      * {@link #deactivate}, {@link #recordDelivery}) — those are system-caller-
      * only and operate on subscription ids that were already tenant-scoped
-     * upstream (by {@code findActiveByEventType} or similar). Phase 2.6
+     * upstream (by {@code findActiveForEvent} or similar). Phase 2.6
      * renames those methods to {@code *Internal} and restricts callers to
      * {@link org.fabt.subscription.service.WebhookDeliveryService} via
      * ArchUnit.
@@ -188,8 +189,8 @@ public class SubscriptionService {
     }
 
     @Transactional(readOnly = true)
-    public List<Subscription> findActiveByEventType(String eventType) {
-        return subscriptionRepository.findActiveByEventType(eventType);
+    public List<Subscription> findActiveForEvent(DomainEvent event) {
+        return subscriptionRepository.findActiveByTenantIdAndEventType(event.tenantId(), event.type());
     }
 
     /**

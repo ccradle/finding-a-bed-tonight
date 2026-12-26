@@ -174,12 +174,19 @@ public class WebhookDeliveryService {
 
     public record TestDeliveryResult(Integer statusCode, int responseTimeMs, String responseBody) {}
 
+    /**
+     * Sends an event to the subscriptions of the CoC it belongs to. Events that require DV access
+     * are never sent: a subscription has no DV access of its own, and any signed-in user can create one.
+     */
     @EventListener
     public void onDomainEvent(DomainEvent event) {
+        if (event.requiresDvAccess()) {
+            return;
+        }
         UUID tenantId = TenantContext.getTenantId();
         boolean dvAccess = TenantContext.getDvAccess();
 
-        List<Subscription> subscriptions = subscriptionService.findActiveByEventType(event.type());
+        List<Subscription> subscriptions = subscriptionService.findActiveForEvent(event);
 
         for (Subscription subscription : subscriptions) {
             if (!matchesFilter(event, subscription)) {

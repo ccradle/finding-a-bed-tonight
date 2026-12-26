@@ -378,7 +378,8 @@ public class NotificationService {
     }
 
     /**
-     * availability.updated → all authenticated users in same tenant.
+     * availability.updated → all authenticated users in same tenant; for a DV shelter,
+     * only those with DV access, live and on replay.
      */
     private void notifyAvailabilityUpdate(DomainEvent event) {
         UUID tenantId = event.tenantId();
@@ -391,10 +392,12 @@ public class NotificationService {
         ssePayload.put("bedsAvailable", payload.get("beds_available"));
         ssePayload.put("bedsAvailablePrevious", payload.get("beds_available_previous"));
 
+        boolean requiresDvAccess = event.requiresDvAccess();
         emitters.forEach((userId, entry) -> {
             if (!entry.tenantId().equals(tenantId)) return;
+            if (requiresDvAccess && !entry.dvAccess()) return;
 
-            sendAndBufferEvent(entry, "availability.updated", ssePayload, tenantId, false);
+            sendAndBufferEvent(entry, "availability.updated", ssePayload, tenantId, requiresDvAccess);
         });
     }
 
