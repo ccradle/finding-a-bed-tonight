@@ -18,6 +18,7 @@ import { SSE_REFERRAL_UPDATE, SSE_AVAILABILITY_UPDATE } from '../hooks/useNotifi
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useAuth } from '../auth/useAuth';
 import { useActiveCounties } from '../hooks/useActiveCounties';
+import { groupedRefresh } from '../utils/groupedRefresh';
 import { EligibilityCriteriaDisplay } from '../components/EligibilityCriteriaDisplay';
 import { parseEligibilityCriteria } from '../types/eligibilityCriteria';
 import { HoldDialog, type HoldAttribution } from '../components/HoldDialog';
@@ -314,9 +315,10 @@ export function OutreachSearch() {
     setReferralModal({ shelterId: asked.shelterId, shelterName: asked.shelterName, popType: asked.populationType });
   }, [asked, isOnline, navigate, location.pathname, location.search, location.hash]);
 
-  const fetchBeds = useCallback(async () => {
+  /** `keepList`: leave the results on screen until the new ones arrive. */
+  const fetchBeds = useCallback(async (keepList = false) => {
     const seq = ++searchSeq.current;
-    setLoading(true);
+    if (!keepList) setLoading(true);
     setError(null);
     try {
       const body: Record<string, unknown> = {};
@@ -506,14 +508,20 @@ export function OutreachSearch() {
   // Auto-refresh on SSE notifications
   useEffect(() => {
     const handleReferralUpdate = () => { fetchReferrals(); };
-    const handleAvailabilityUpdate = () => { fetchBeds(); };
     window.addEventListener(SSE_REFERRAL_UPDATE, handleReferralUpdate);
-    window.addEventListener(SSE_AVAILABILITY_UPDATE, handleAvailabilityUpdate);
+    return () => window.removeEventListener(SSE_REFERRAL_UPDATE, handleReferralUpdate);
+  }, [fetchReferrals]);
+
+  // Every bed update in the CoC arrives here, so a busy evening brings many at once (#380).
+  useEffect(() => {
+    // The list stays up meanwhile: the person may be about to tap a shelter.
+    const beds = groupedRefresh(() => fetchBeds(true));
+    window.addEventListener(SSE_AVAILABILITY_UPDATE, beds.signal);
     return () => {
-      window.removeEventListener(SSE_REFERRAL_UPDATE, handleReferralUpdate);
-      window.removeEventListener(SSE_AVAILABILITY_UPDATE, handleAvailabilityUpdate);
+      window.removeEventListener(SSE_AVAILABILITY_UPDATE, beds.signal);
+      beds.cancel();
     };
-  }, [fetchReferrals, fetchBeds]);
+  }, [fetchBeds]);
 
   // Countdown timer for active reservations
   useEffect(() => {

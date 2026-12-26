@@ -1,57 +1,37 @@
-import { test, expect } from '../fixtures/auth.fixture';
+import { test, expect } from '@playwright/test';
 
-test.describe('SSE Connection Stability', () => {
-  test.slow(); // Triple timeout — this test waits 15 seconds
+/**
+ * A page left open keeps its live connection, and does not keep asking the server for the same data.
+ * (In v0.22.1 it reconnected every 5 seconds and fetched everything again each time.)
+ *
+ * Runs in a CoC of its own: other tests change beds in dev-coc all the time, and each change is a
+ * good reason for this page to search again.
+ */
+const API_URL = process.env.API_URL || 'http://localhost:8080';
 
-  test('SSE notification stream stays connected for 15 seconds without reconnecting', async ({ outreachPage }) => {
-    // Instrument: track SSE connection attempts and requests
-    let sseConnectionCount = 0;
-    let bedSearchCount = 0;
-    let referralCount = 0;
-
-    outreachPage.on('request', (request) => {
-      const url = request.url();
-      if (url.includes('/api/v1/notifications/stream')) sseConnectionCount++;
-      if (url.includes('/api/v1/queries/beds')) bedSearchCount++;
-      if (url.includes('/api/v1/dv-referrals/mine')) referralCount++;
-    });
-
-    // Navigate to outreach search (establishes SSE)
-    await outreachPage.goto('/outreach');
-    await outreachPage.waitForTimeout(2000); // Let initial load settle
-
-    // Record baseline counts after initial load
-    const baselineBedSearch = bedSearchCount;
-    const baselineReferral = referralCount;
-    const baselineSse = sseConnectionCount;
-
-    // Wait 15 seconds — sufficient to detect the v0.22.1 pattern (reconnect every 5s)
-    await outreachPage.waitForTimeout(15000);
-
-    // Assert: no additional SSE connections (no reconnects)
-    expect(sseConnectionCount).toBe(baselineSse);
-
-    // Assert: no additional bed search or referral refetches (no catchUp storm)
-    expect(bedSearchCount).toBeLessThanOrEqual(baselineBedSearch);
-    expect(referralCount).toBeLessThanOrEqual(baselineReferral);
+test('an open search page stays connected and quiet for 30 seconds', async ({ page }) => {
+  test.slow();
+  const login = await fetch(`${API_URL}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tenantSlug: 'dev-coc-west', email: 'outreach@blueridge.fabt.org', password: 'admin123' }),
   });
+  expect(login.ok).toBe(true);
+  const { accessToken } = await login.json();
+  await page.addInitScript((token) => localStorage.setItem('fabt_access_token', token), accessToken);
 
-  test('SSE connection does not cause rapid API refetches over 30 seconds', async ({ outreachPage }) => {
-    let bedSearchCount = 0;
-    let referralCount = 0;
-
-    outreachPage.on('request', (request) => {
-      const url = request.url();
-      if (url.includes('/api/v1/queries/beds')) bedSearchCount++;
-      if (url.includes('/api/v1/dv-referrals/mine')) referralCount++;
-    });
-
-    await outreachPage.goto('/outreach');
-    await outreachPage.waitForTimeout(30000);
-
-    // Over 30 seconds, max 2 bed search requests (initial + possibly 1 real SSE event)
-    // and max 2 referral requests. If we see 5+ of either, it's a refetch storm.
-    expect(bedSearchCount).toBeLessThanOrEqual(3);
-    expect(referralCount).toBeLessThanOrEqual(3);
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/api/')) requests.push(`${request.method()} ${url.pathname}`);
   });
+  const connected = page.waitForResponse((r) => r.url().includes('/api/v1/notifications/stream') && r.ok());
+  await page.goto('/outreach');
+  await connected;
+  await page.waitForTimeout(2_000); // the page's own first requests
+
+  requests.length = 0;
+  await page.waitForTimeout(30_000);
+  const repeated = requests.filter((r) => /notifications\/stream|queries\/beds|dv-referrals\/mine/.test(r));
+  expect(repeated).toEqual([]);
 });
