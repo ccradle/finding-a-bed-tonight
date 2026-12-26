@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.73.2] — 2026-12-26 — Service ports on the server itself only
+
+The database, dashboard and tracing ports listen on 127.0.0.1 instead of every network address. No feature, database schema or setting changes. The database container restarts, and everyone signs in again once.
+
+### Security
+- `docker-compose.yml` publishes every port on 127.0.0.1. Docker does not follow the host's ufw rules, and Compose adds port lists together, so an override file with `ports: []` does not close a port. If your deployment reached one of these ports from another machine, use an SSH tunnel. CI and the deploy rehearsal check it.
+- The API documentation page's scripts are not packaged in the shipped JAR. The page still works in development, with springdoc 3.0.3 and swagger-ui 5.36.0.
+
+### Documentation
+- Government adoption guide: who owns the data when self-hosted or hosted, what the city operates and decides. New one-page security summary. The support model says plainly that nobody is on call (#258).
+- "What does free mean" no longer quotes prices without a source, and says what running the software takes.
+
 ## [v0.73.1] — 2026-12-26 — Backend library security update
 
 The backend libraries move to their current patch versions, and CI now checks the libraries we ship. No feature, database or setting changes. One forced sign-in.
