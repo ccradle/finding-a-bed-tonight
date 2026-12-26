@@ -287,6 +287,8 @@ test.describe('chat: shelter facts in answers', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('chat-sheet')).toHaveCount(0);
     await openChat(page);
+    // The earlier messages are cleared just after the sheet opens; wait for the fresh start before counting.
+    await expect(page.getByTestId('chat-msg-bot')).toHaveCount(1);
     const replies: string[] = [];
     for (const name of ['Protected Shelter', 'Nowhere Shelter']) {
       await say(page, `does ${name} allow pets`);

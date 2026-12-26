@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import type { Page } from '@playwright/test';
+import { holdFirstBedAndRelease } from '../helpers/hold';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -102,13 +103,17 @@ test.describe('Offline Behavior', () => {
 
   test('search results remain visible while offline (stale cache)', async ({ outreachPage }) => {
     await outreachPage.goto('/outreach');
-    await outreachPage.waitForSelector('main div[style*="border"]', { timeout: 10000 });
+    const cards = outreachPage.locator('[data-testid^="shelter-card-"]');
+    await expect(cards.first()).toBeVisible({ timeout: 10000 });
+    const firstCard = await cards.first().getAttribute('data-testid');
 
     await goOffline(outreachPage);
 
-    const mainContent = outreachPage.locator('main');
-    await expect(mainContent).not.toBeEmpty();
-    await expect(outreachPage.locator('main')).not.toContainText(/500|internal server error/i);
+    // The banner shows the app has noticed; the list is still there. Do not look for "500" in the page:
+    // a test shelter named after the clock can contain those digits.
+    await expect(outreachPage.locator('text=/offline/i').first()).toBeVisible({ timeout: 5000 });
+    await expect(outreachPage.getByTestId(firstCard!)).toBeVisible();
+    await expect(outreachPage.locator('main')).not.toContainText(/internal server error/i);
 
     await goOnline(outreachPage);
   });
@@ -618,14 +623,8 @@ test.describe('Offline Behavior', () => {
     const popFilter = page.locator('select[aria-label="Filter by population type"]');
     await expect(popFilter).toBeVisible();
 
-    // Hold a bed should work
-    const holdBtn = page.locator('button', { hasText: /Hold This Bed/i }).first();
-    if (await holdBtn.count() > 0) {
-      await holdBtn.click();
-      await page.waitForTimeout(2000);
-      const hasError = await page.locator('text=/500|internal server error/i').count();
-      expect(hasError).toBe(0);
-    }
+    // Holding a bed works
+    await holdFirstBedAndRelease(page);
 
     await expect(page.locator('main')).not.toBeEmpty();
     await context.close();
