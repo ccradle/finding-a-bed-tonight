@@ -57,8 +57,6 @@ export async function createIsolatedUser(opts: IsolatedUserOptions): Promise<Iso
   // (js/insecure-randomness) flags Math.random in that position. Throwaway
   // test credential either way, but the rule is right and the fix is free.
   const suffix = randomBytes(6).toString('hex');
-  // `e2e-` prefix: TestResetController sweeps app_user rows matching
-  // 'e2e-%' (also 'pwdtest-%', 'test-%'), so these users do not accumulate.
   const email = `e2e-${opts.label ?? 'iso'}-${suffix}@test.fabt.org`;
   const password = `Iso-${randomBytes(12).toString('base64url')}-Pass1!`;
 

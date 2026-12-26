@@ -1,6 +1,9 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { createIsolatedUser } from '../helpers/test-users';
+import { createIsolatedUser, newIsolatedUserPage } from '../helpers/test-users';
+import { loginAsSeedUser, retireTestShelter } from '../helpers/dv-escalation-helpers';
+import { createReentryShelter } from './_helpers/reentry-fixtures';
 import { holdFirstBed } from '../helpers/hold';
+import { quietNotificationStream } from '../helpers/visual';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const TENANT_SLUG = 'dev-coc';
@@ -718,40 +721,37 @@ test.describe('Persistent Notifications', () => {
     expect(parseInt(match![1], 10)).toBeGreaterThan(0);
   });
 
-  test('T-57: mark notification as read decrements badge', async ({ dvCoordinatorPage }) => {
-    // NOTE: Runs LAST among coordinator tests. After mark-all-read (T-58c),
-    // only CRITICAL remains. This test clicks it (marking as read) and
-    // verifies the count decreases.
-    await dvCoordinatorPage.goto('/coordinator');
-    await expect(dvCoordinatorPage.locator('[data-testid="coordinator-heading"]')).toBeVisible();
+  test('T-57: mark notification as read decrements badge', async ({ browser, baseURL }) => {
+    // A new worker whose hold was cancelled because the shelter closed: a notification only they get.
+    const adminToken = await loginAsSeedUser('admin');
+    const shelter = await createReentryShelter(adminToken, { name: `mark-read ${Date.now()}` });
+    const { page, user, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['OUTREACH_WORKER'], label: 'markread' });
+    try {
+      const hold = await fetch(`${process.env.API_URL || 'http://localhost:8080'}/api/v1/reservations`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${user.accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shelterId: shelter.id, populationType: 'SINGLE_ADULT' }),
+      });
+      expect(hold.status).toBe(201);
+      await retireTestShelter(adminToken, shelter.id);
+      // While connected, the bell also counts every bed update in the CoC.
+      await quietNotificationStream(page);
 
-    const bellButton = dvCoordinatorPage.locator('[data-testid="notification-bell-button"]');
-    await expect(bellButton).toHaveAttribute('aria-label', /\d+ unread/, { timeout: 5000 });
+      await page.goto('/outreach');
+      const bell = page.getByTestId('notification-bell-button');
+      await expect(bell).toHaveAttribute('aria-label', /\b1 unread/);
+      await bell.click();
+      const item = page.getByTestId('notification-panel').locator('[role="list"] li');
+      await expect(item).toHaveCount(1);
+      const read = page.waitForResponse((r) => r.request().method() === 'PATCH' && /\/notifications\/[^/]+\/read$/.test(r.url()));
+      await item.click();
+      expect((await read).ok()).toBe(true);
 
-    const initialLabel = await bellButton.getAttribute('aria-label') || '';
-    const initialMatch = initialLabel.match(/(\d+) unread/);
-    expect(initialMatch).not.toBeNull();
-    const initialCount = parseInt(initialMatch![1], 10);
-
-    await bellButton.click();
-    const panel = dvCoordinatorPage.locator('[data-testid="notification-panel"]');
-    await expect(panel).toBeVisible();
-
-    // Click the last notification item (avoids accidentally clicking CRITICAL first)
-    const items = panel.locator('[role="list"] li');
-    await expect(items.first()).toBeVisible();
-    const itemCount = await items.count();
-    await items.nth(itemCount - 1).click();
-
-    // Navigate back and verify count changed
-    await dvCoordinatorPage.goto('/coordinator');
-    await expect(dvCoordinatorPage.locator('[data-testid="coordinator-heading"]')).toBeVisible();
-
-    const newLabel = await bellButton.getAttribute('aria-label') || '';
-    const newMatch = newLabel.match(/(\d+) unread/);
-    if (newMatch) {
-      expect(parseInt(newMatch[1], 10)).toBeLessThanOrEqual(initialCount);
+      await page.goto('/outreach');
+      await expect(page.getByTestId('search-results-region')).toBeVisible();
+      await expect(bell).toHaveAttribute('aria-label', 'Notifications');
+    } finally {
+      await close();
     }
-    // If no match (all read, label is just "Notifications"), that's also valid
   });
 });
