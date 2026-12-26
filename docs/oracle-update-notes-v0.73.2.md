@@ -208,4 +208,19 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## Execution record
 
-(To be completed after the deploy.)
+**Deployed 2026-12-26.** Tag `v0.73.2` on `67541ed5`. The operator waived the re-login notice.
+
+| Time (UTC) | Step |
+|---|---|
+| 13:15:57 | Before-values: 0.73.1, HWM 105, 5 containers publishing ports on every address, 0 alerts, 0 errors in 24 h. Dump taken: 43 tables |
+| 13:16:03 | §5.1 last-good tags, §5.2 checkout |
+| 13:17:19 | Both images built, no swagger-ui in the JAR; app stopped, database restart started |
+| 13:17:26 | Database healthy on the same volume |
+| 13:17:42 | Backend UP, about 23 seconds after it was stopped |
+| 13:17:44 | Monitoring tools restarted |
+
+- **The release branch passed CI, then the browser suite failed on main.** Two tests searched the page for the digits 500, and a test shelter's name contained them. Fixed in #371 (tests only) before tagging, so the tag is on that merge and not on the release merge.
+- **Images:** backend `b5993048ce48`, frontend `74ae337f997e`. Bundle hash unchanged (`index-C8mH9LRD.js`), as expected.
+- **§6.1:** no container publishes a port on every address; 9 containers; version 0.73.2; HWM 105; pgaudit loaded; row counts of four main tables unchanged; Grafana and Jaeger answer 200; 33 rules; no scrape target down; 80 chat series; backup metric 1; 0 alerts, 0 errors, 0 responses in the 5xx range. Grafana logged one "database is locked" line while starting, from its own token cleanup, and nothing since.
+- **§6.2:** smoke 23 of 23 on the first attempt.
+- **§6.3:** outreach sign-in, sign-out and sign-in again; search returned 10 shelters; live connection open for outreach and admin; batch runs dated 13:20 stored after the deploy. The 03:00 run of `dailyAggregation` and the 03:20 backup, both before this deploy, succeeded. **Not checked:** platform operator sign-in, and signing in to Grafana.
