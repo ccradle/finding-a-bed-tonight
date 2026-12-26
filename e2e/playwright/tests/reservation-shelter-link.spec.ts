@@ -91,4 +91,30 @@ test.describe('Reservation shelter link (#64)', () => {
       await expect(linkTo(page, second)).toBeVisible();
     });
   });
+
+  test('the name stays when the results no longer include the shelter (#377)', async ({ browser, baseURL }) => {
+    await withHolds(browser, baseURL, 1, async (page, [shelter]) => {
+      const holdButton = page.getByTestId(`hold-bed-${shelter.id}-SINGLE_ADULT`);
+
+      // A second hold that cannot reach the server waits in the same list.
+      await page.route('**/api/v1/reservations', (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()));
+      await holdButton.click();
+      await page.getByTestId('hold-dialog-confirm-button').click();
+      const waiting = page.getByTestId(`queued-hold-${shelter.id}`);
+      await expect(waiting).toContainText(shelter.name);
+
+      // Wait for a result that only the new search returns; until then the old results are still in memory.
+      const [answer] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/api/v1/queries/beds') && !!r.request().postData()?.includes('VETERAN')),
+        page.getByTestId('population-type-filter').selectOption('VETERAN'),
+      ]);
+      const found = (await answer.json()).results as { shelterId: string }[];
+      expect(found.map((r) => r.shelterId)).not.toContain(shelter.id);
+      await expect(page.locator('[data-testid^="hold-bed-"][data-testid$="-VETERAN"]').first()).toBeVisible();
+
+      await expect(linkTo(page, shelter)).toHaveText(shelter.name);
+      await expect(linkTo(page, shelter)).toHaveAccessibleName(`View details for ${shelter.name}`);
+      await expect(waiting).toContainText(shelter.name);
+    });
+  });
 });

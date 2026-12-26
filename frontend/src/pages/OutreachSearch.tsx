@@ -201,6 +201,7 @@ interface SurgeEventResponse {
 interface ReservationResponse {
   id: string;
   shelterId: string;
+  shelterName: string | null;
   populationType: string;
   status: string;
   expiresAt: string;
@@ -283,6 +284,7 @@ export function OutreachSearch() {
   // Queued holds state (offline)
   interface QueuedHold {
     shelterId: string;
+    shelterName: string;
     populationType: string;
     idempotencyKey: string;
     timestamp: number;
@@ -552,7 +554,7 @@ export function OutreachSearch() {
 
   const submitHold = async (attribution: HoldAttribution): Promise<void> => {
     if (!holdDialog) return;
-    const { shelterId, populationType: popType } = holdDialog;
+    const { shelterId, shelterName, populationType: popType } = holdDialog;
     setHoldingShelterId(shelterId);
     setHoldPopType(popType);
     // Body assembled with attribution mixed in — null/undefined fields
@@ -567,6 +569,7 @@ export function OutreachSearch() {
         const key = await enqueueAction('HOLD_BED', '/api/v1/reservations', 'POST', body);
         setQueuedHolds(prev => [...prev, {
           shelterId,
+          shelterName,
           populationType: popType,
           idempotencyKey: key,
           timestamp: Date.now(),
@@ -597,6 +600,7 @@ export function OutreachSearch() {
         const key = await enqueueAction('HOLD_BED', '/api/v1/reservations', 'POST', body);
         setQueuedHolds(prev => [...prev, {
           shelterId,
+          shelterName,
           populationType: popType,
           idempotencyKey: key,
           timestamp: Date.now(),
@@ -964,7 +968,6 @@ export function OutreachSearch() {
             <div style={{ border: `2px solid ${color.border}`, borderTop: 'none', borderRadius: '0 0 12px 12px', padding: '12px 16px' }}>
               {/* Queued holds (offline) */}
               {queuedHolds.map((qh) => {
-                const shelterResult = results.find(r => r.shelterId === qh.shelterId);
                 const minutesAgo = Math.floor((Date.now() - qh.timestamp) / 60000);
                 return (
                   <div key={qh.idempotencyKey} data-testid={`queued-hold-${qh.shelterId}`} style={{
@@ -973,7 +976,7 @@ export function OutreachSearch() {
                   }}>
                     <div>
                       <div style={{ fontWeight: weight.bold, fontSize: text.base, color: color.text }}>
-                        {shelterResult?.shelterName || qh.shelterId.substring(0, 8)}
+                        {qh.shelterName}
                       </div>
                       <div style={{ fontSize: text.xs, color: color.textTertiary }}>
                         {getPopulationTypeLabel(qh.populationType, intl)}
@@ -1027,7 +1030,7 @@ export function OutreachSearch() {
                 const mins = Math.floor(res.remainingSeconds / 60);
                 const secs = res.remainingSeconds % 60;
                 const isExpiring = res.remainingSeconds < 300;
-                const shelterResult = results.find(r => r.shelterId === res.shelterId);
+                const shelterName = res.shelterName ?? intl.formatMessage({ id: 'myHolds.shelterNameMissing' });
                 return (
                   <div key={res.id} style={{
                     padding: '12px 0', borderBottom: `1px solid ${color.borderLight}`,
@@ -1044,10 +1047,10 @@ export function OutreachSearch() {
                         }}
                         aria-label={intl.formatMessage(
                           { id: 'reservations.viewShelter', defaultMessage: 'View details for {shelter}' },
-                          { shelter: shelterResult?.shelterName || res.shelterId.substring(0, 8) }
+                          { shelter: shelterName }
                         )}
                       >
-                        {shelterResult?.shelterName || res.shelterId.substring(0, 8)}
+                        {shelterName}
                       </button>
                       <div style={{ fontSize: text.xs, color: color.textTertiary }}>
                         {getPopulationTypeLabel(res.populationType, intl)}
