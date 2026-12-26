@@ -84,11 +84,11 @@ Grafana keeps its data inside its container, so a recreate resets it. Checked 20
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, twice, green, on the release code.**
+- [x] **Rehearsal within 72 h, twice, green, on the release code.** Runs 1 and 2 (2026-12-26 00:49Z and after, on `b7f1d1cb` and `aa6998d9`, the same files): both `REHEARSAL PASS`, 21 smoke tests passed and 2 skipped. The rehearsal does not start Grafana, Jaeger or the collector: check them in §6.1.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.73.2`, CHANGELOG `[v0.73.2]`, this runbook.
-- [ ] **Re-login notice, or the operator's waiver.**
+- [x] **Re-login notice, or the operator's waiver.** Waived by the operator, 2026-12-25.
 - [ ] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
 - [ ] **Git tag + GitHub release** — notes lead with "Service ports on the server itself only; the database restarts; one forced re-login".
 - [ ] **SSH access confirmed.**
