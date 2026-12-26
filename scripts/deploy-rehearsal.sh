@@ -1595,7 +1595,7 @@ done
 
 # ── Step 8.20: stored batch history, bed totals, node-exporter restart policy (v0.73) ──
 # V105 applied; scheduled jobs write their runs to the database (#299: they were kept in memory);
-# the bed total gauges the dashboards read are published (#357). Both appear within one five-minute
+# the bed total gauges the dashboards read are published (#356). Both appear within one five-minute
 # schedule, so poll for up to six minutes in total.
 log "=== Step 8.20: stored batch history + bed totals ==="
 BH_IDX="$(rehearsal_psql "select count(*) from pg_indexes where indexname in ('idx_batch_job_execution_instance','idx_batch_job_execution_params_execution','idx_batch_step_execution_execution')")"
@@ -1611,6 +1611,18 @@ done
 [[ "${BH_CAP:-0}" -ge 1 ]] && ok "  fabt_bed_capacity = $BH_CAP" || fail "STEP_8.20_GAUGE" "fabt_bed_capacity missing or 0 (got '${BH_CAP:-absent}')"
 BH_RP="$(docker inspect fabt-rehearsal-node-exporter --format '{{.HostConfig.RestartPolicy.Name}}' 2>/dev/null || true)"
 [[ "$BH_RP" == "unless-stopped" ]] && ok "  node-exporter restarts after a reboot" || fail "STEP_8.20_RESTART" "node-exporter restart policy is '${BH_RP:-absent}'"
+
+# ── Step 8.21: ports on 127.0.0.1 only; no API documentation page scripts in the JAR ──
+log "=== Step 8.21: published ports + shipped JAR contents ==="
+for c in $(docker ps --filter name=fabt-rehearsal --format '{{.Names}}'); do
+    # The base file's ports only: the rehearsal's own extra ports (1xxxx) are laptop-side by design.
+    PB="$(docker port "$c" 2>/dev/null | grep -E '(0\.0\.0\.0|\[::\]):(3000|4317|4318|4319|5432|9090|9093|16686)$' || true)"
+    [[ -z "$PB" ]] || fail "STEP_8.21_PORTS" "$c publishes on every address: $(tr '\n' ' ' <<<"$PB")"
+done
+ok "  no base compose port is published on every address"
+JAR_LIST="$(unzip -l "$REPO_ROOT"/backend/target/finding-a-bed-tonight-*.jar 2>/dev/null || true)"
+grep -q 'BOOT-INF/lib/spring-core-' <<<"$JAR_LIST" || fail "STEP_8.21_JAR" "could not list the backend JAR"
+grep -q 'BOOT-INF/lib/swagger-ui-' <<<"$JAR_LIST" && fail "STEP_8.21_JAR" "swagger-ui is in the shipped JAR" || ok "  swagger-ui is not in the shipped JAR"
 
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).

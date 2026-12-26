@@ -44,6 +44,8 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
         run: bash scripts/ci/check-flyway-migration-versions.sh
+      - name: Compose publishes ports on 127.0.0.1 only
+        run: bash scripts/ci/check-compose-loopback-ports.sh
 
   prometheus-rules:
     name: Prometheus rules (promtool check + unit tests)
