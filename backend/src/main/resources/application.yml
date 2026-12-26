@@ -110,6 +110,8 @@ springdoc:
     path: /api/v1/api-docs
   swagger-ui:
     path: /api/v1/docs
+    # Must match swagger-ui.version in pom.xml: springdoc finds the page's files by this number.
+    version: 5.36.0
 
 resilience4j:
   circuitbreaker:

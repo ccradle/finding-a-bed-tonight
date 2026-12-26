@@ -19,7 +19,9 @@
 
     <properties>
         <java.version>25</java.version>
-        <springdoc.version>3.0.2</springdoc.version>
+        <springdoc.version>3.0.3</springdoc.version>
+        <!-- Newer than springdoc's own choice, for the DOMPurify it bundles. Development only: see the repackage step. -->
+        <swagger-ui.version>5.36.0</swagger-ui.version>
         <logstash-logback.version>9.0</logstash-logback.version>
         <testcontainers.version>2.0.4</testcontainers.version>
         <resilience4j.version>2.4.0</resilience4j.version>
@@ -265,6 +267,11 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
+                <groupId>org.webjars</groupId>
+                <artifactId>swagger-ui</artifactId>
+                <version>${swagger-ui.version}</version>
+            </dependency>
+            <dependency>
                 <groupId>org.testcontainers</groupId>
                 <artifactId>testcontainers-bom</artifactId>
                 <version>${testcontainers.version}</version>
@@ -352,6 +359,19 @@
                         <goals>
                             <goal>build-info</goal>
                         </goals>
+                    </execution>
+                    <!-- The API documentation page is for development (mvn spring-boot:run). Its scripts
+                         stay out of the shipped JAR: advisory lookups cannot see inside them. -->
+                    <execution>
+                        <id>repackage</id>
+                        <configuration>
+                            <excludes>
+                                <exclude>
+                                    <groupId>org.webjars</groupId>
+                                    <artifactId>swagger-ui</artifactId>
+                                </exclude>
+                            </excludes>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>
