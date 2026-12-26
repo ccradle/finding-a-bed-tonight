@@ -197,4 +197,17 @@ The libraries that changed carry sign-in, JSON, database and scheduled work, so 
 
 ## Execution record
 
-(To be completed after the deploy.)
+**Deployed 2026-12-25.** Tag `v0.73.1` on `b45010af`. The operator waived the re-login notice.
+
+| Time (UTC) | Step |
+|---|---|
+| 23:39:47 | Before-values: 0.73.0, HWM 105, 33 rules, 0 alerts. Dump taken: 43 tables |
+| 23:39:54 | §5.1 last-good tags, §5.2 checkout |
+| 23:41:19 | Both images built; the JAR held Spring Boot 4.0.11 and Tomcat 11.0.30; recreate started |
+| 23:41:36 | Backend UP |
+
+- **Images:** backend `0e77a47facb9`, frontend `a3afa359424d`. Bundle hash unchanged (`index-C8mH9LRD.js`), as expected.
+- **§6.1:** version 0.73.1; HWM 105; 33 rules; 80 chat series; bed capacity 657; 6 batch runs stored since the deploy; backup metric 1; 0 alerts, 0 errors, 0 responses in the 5xx range.
+- **§6.2:** smoke 23 of 23 on the first attempt.
+- **§6.3:** outreach sign-in, sign-out and sign-in again; search returned 10 shelters; live connection open for outreach and admin; stored batch runs readable as admin. The operator confirmed platform operator sign-in with a code, and List tenants. **Not checked:** the coordinator role beyond the smoke tests.
+- **To watch:** the newest stored run of `dailyAggregation` is from March 2026, because runs were not stored between then and v0.73.0. Its next run should appear after 03:00 server time.

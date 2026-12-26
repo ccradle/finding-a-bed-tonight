@@ -10,27 +10,57 @@ City attorneys, CoC board members, and government procurement officers evaluatin
 
 Finding A Bed Tonight (FABT) is an open-source emergency shelter bed availability platform licensed under **Apache License 2.0**. It matches individuals and families experiencing homelessness to available shelter beds in real time. It is designed to be self-hosted by the adopting organization.
 
-## Data Ownership
+## Who Owns the Data
 
-**You own your data. Completely.**
+The project claims no ownership of any data entered into the software. Who controls it day to day depends on who runs the server.
 
-In a self-hosted deployment, all data resides on infrastructure you control. There is no SaaS provider, no cloud vendor, and no third party with access to your data. Specifically:
+| | You run it (self-hosted) | Someone else runs it for you (hosted) |
+|---|---|---|
+| Where the data is | Your servers or your cloud account | The host's servers or cloud account |
+| Who can reach the database | Your staff, and any contractor or cloud provider you use | The host's staff. You use the application only |
+| What sets the rules | Your own policies | A written agreement between you and the host |
+| Leaving | You already have the database | The host must hand it over, so put that in the agreement |
 
-- The PostgreSQL database runs on your server
-- All shelter, user, availability, and analytics data is stored locally
-- No data is transmitted to the FABT project, its maintainers, or any external service
-- HMIS push is configured by you and pushes only to vendors you authorize
-- There is no telemetry, analytics, or usage tracking sent externally
+**The project does not offer hosting to cities today.** It runs one demonstration site with sample data, at findabed.org. If another organization hosts for you, the agreement should state who owns the data, who may see it, how quickly you are told about a breach, what you receive when you leave and in what format, and when the host's copies are deleted.
 
-**This is identical to how governments host PostgreSQL, CKAN, or any other self-hosted open-source software.** Your IT department or hosting provider is the sole custodian of the data.
+### What leaves the server
+
+The software sends no usage tracking to the project. These connections do reach outside services:
+
+| Connection | When | What is sent |
+|---|---|---|
+| National Weather Service | On by default | The location of the weather station being checked |
+| Google Maps | When a user opens a map or directions link | The shelter's address, from the user's own browser |
+| Google, Microsoft or Keycloak sign-in | Only if you set it up | What that sign-in service needs |
+| HMIS vendor | Only if you set it up | Bed inventory data. Not yet tested with a real vendor ([#350](https://github.com/ccradle/finding-a-bed-tonight/issues/350)) |
+| Webhooks, email, off-site backups and audit copies | Only if you set them up | What each one is configured to send |
+
+## What the City Operates and Decides
+
+**If you host it, your staff or contractor will need to:**
+
+- Run a Linux server, PostgreSQL and the application, and keep all three updated
+- Set up nightly backups, and test restoring one
+- Watch for alerts and decide who responds after hours
+- Create the first administrators, and remove people who leave
+- Keep the encryption keys safe. Without them, encrypted fields in a backup cannot be read
+
+**Decisions to make before launch:**
+
+1. Who hosts: the city, the CoC, or a contractor?
+2. Who is responsible when it stops working at night, and what is the fallback? Shelters should keep their phone process.
+3. Which agency owns the data, and what agreements do the participating shelters sign?
+4. Will optional client details on holds be used? They are off by default.
+5. How long are records and backups kept, and how does that fit your public records law?
+6. Will domestic violence shelters take part? If so, involve your legal counsel and a local DV organization first.
 
 ## Software License — Apache 2.0
 
-Apache License 2.0 is one of the most widely adopted open-source licenses in government. It is used by the Android operating system, Apache HTTP Server (which powers a significant percentage of federal websites), and thousands of government-deployed tools.
+Apache License 2.0 is a widely used open-source license. Android, Apache HTTP Server and Kubernetes use it.
 
 **What Apache 2.0 permits:**
 - Free use for any purpose, including commercial and government use
-- Modification and redistribution without restriction
+- Modification and redistribution, as long as the license and notices are kept
 - No per-seat licensing, no annual renewal fees, no usage limits
 - Patent grant from contributors (protection against patent claims)
 
@@ -39,80 +69,73 @@ Apache License 2.0 is one of the most widely adopted open-source licenses in gov
 - Indemnification from the project or its contributors
 - Guaranteed support or maintenance obligations
 
-**Precedent:** CKAN (data.gov), Open311 (40+ cities), Linux (Department of Defense), PostgreSQL (IRS, NOAA, State Department) all use permissive open-source licenses in government deployments.
-
 ## Procurement Path
 
 ### Is open-source software procurable?
 
-Yes. The 18F (GSA) Open Source Policy explicitly encourages federal agencies to use and contribute to open-source software. The Department of Defense requires an "Adopt, Buy, Create" approach that preferentially adopts existing open-source solutions before purchasing proprietary alternatives.
+Governments do use it, and some have written policies for it:
+
+- **California** has an [open source and code reuse policy](https://www.dgs.ca.gov/Resources/SAM/TOC/4900/4984/12-16-2024) in its State Administrative Manual.
+- **Federal agencies** must share custom-developed code with each other under the [SHARE IT Act](https://www.congress.gov/118/plaws/publ187/PLAW-118publ187.htm) (Public Law 118-187, December 2024).
+
+Neither one sets the rules for your city. Check your own procurement code, including whether adopting free software needs an approval.
 
 ### How to procure FABT
 
-FABT is free to download and deploy. No procurement of the software itself is required. What may be procured:
+FABT is free to download and deploy. There is no license to buy. What you may need to buy:
 
-1. **Hosting infrastructure** — A cloud VM or on-premises server running PostgreSQL and the FABT application ($15-30/month for Lite tier)
+1. **Hosting infrastructure** — A cloud VM or on-premises server running PostgreSQL and the FABT application. Our estimate for a small deployment is $15-30 a month for the server alone. It does not include staff time
 2. **Deployment services** — An IT services firm to perform initial setup, configuration, and integration
 3. **Support contract** — A systems integrator to provide ongoing monitoring, updates, and on-call support (if SLA required)
 
-The Apache 2.0 license explicitly permits commercial support services. This is how PostgreSQL, Linux, and CKAN are supported in government deployments.
+The Apache 2.0 license allows anyone to sell support. We do not know of a firm offering it for FABT today.
 
-### What RFP language to use
+### Sample RFP language
 
-> "The City seeks a shelter bed availability platform. Open-source solutions licensed under OSI-approved licenses (Apache 2.0, MIT, GPL) are acceptable. The selected solution must be self-hostable, provide WCAG 2.1 AA conformance, and support HUD HIC/PIT data export."
+A starting point for your procurement staff and counsel to adapt:
+
+> "The City seeks a shelter bed availability platform. Open-source solutions licensed under OSI-approved licenses (Apache 2.0, MIT, GPL) are acceptable. The selected solution must be self-hostable, document its conformance with WCAG 2.1 AA, and support HUD HIC/PIT data export."
 
 ## Security Posture
 
-- **Library vulnerability check:** since v0.73.1, CI looks up the shipped backend and frontend libraries in public vulnerability databases, and fails on any rated high or critical
-- **RLS:** PostgreSQL Row Level Security protects DV shelter data at the database layer
-- **Authentication:** JWT + OAuth2/OIDC + API key hybrid authentication
-- **Multi-Factor Authentication:** TOTP-based sign-in verification (Google Authenticator, Authy) designed to support NIST 800-63B AAL2 and CJIS Security Policy MFA requirements (effective Oct 2024 for organizational users). TOTP shared secrets encrypted at rest with AES-256-GCM (key stored outside the database). 8 single-use backup codes per user (bcrypt-hashed). mfaToken is single-use with 5-attempt rate limiting. SMS-based OTP intentionally excluded due to SIM swap risk with DV survivor data. This implementation has not been independently certified as CJIS compliant.
-- **SSO Resilience:** If an identity provider (Google, Microsoft, Keycloak) experiences an outage, password-authenticated users continue working without interruption. The two authentication paths are architecturally independent. See docs/runbook.md for full degradation behavior.
-- **Credential Management:** Self-service password change, admin-initiated password reset, and admin-generated one-time access codes for field worker recovery (15-minute expiry, single-use, bcrypt-hashed). Minimum 12-character passwords per NIST 800-63B (length over complexity). All existing sessions are invalidated on password change. SSO-only users are handled gracefully. DV safeguard: access code generation for DV-authorized users requires DV-authorized admin.
-- **Rate Limiting:** Authentication and password management endpoints are protected against brute force attacks (login: 10/15min, password change: 5/15min, admin reset: 10/15min, TOTP verification: 20/15min + 5 per token, forgot-password: 3/60min per IP)
-- **DV Protection:** Defense-in-depth — database RLS + service-layer access checks + DV referral path stores zero client PII (opaque-token model). Non-DV navigator holds may optionally collect client name, DOB, and notes; these are encrypted at rest with a per-tenant DEK and erased no later than 25 hours after the hold reaches a terminal status. The DV referral path is unchanged and remains zero-PII.
-- **Audit:** HMIS push audit log with SHA-256 payload hashing
-- **WCAG:** Self-assessed ACR covering all 50 WCAG 2.1 Level A/AA criteria (see docs/WCAG-ACR.md). Typography system uses CSS custom properties as centralized design tokens — consistent font rendering across all platforms, automated Playwright tests verify WCAG 1.4.12 text spacing compliance.
-- **Security Scanning:** OWASP ZAP API scan run against a local development environment (HTTP, no TLS) using the OpenAPI spec — zero HIGH/CRITICAL findings across 116 checks. This covers application-level vulnerabilities (injection, XSS, access control). TLS configuration, reverse proxy hardening, and production infrastructure scanning have not yet been performed and should be completed before any public-facing deployment. See docs/security/ for the baseline report.
+The [security posture summary](security-posture-summary.md) lists the controls, what has been checked and by whom, and the open items. **No third party has reviewed the software yet.**
 
-For a detailed security posture summary, see the code repository's README and the operational runbook (docs/runbook.md).
+On domestic violence data specifically:
+
+- **RLS:** PostgreSQL Row Level Security protects DV shelter data at the database layer
+- **DV Protection:** Defense-in-depth — database RLS + service-layer access checks + DV referral path stores zero client PII (opaque-token model). Non-DV navigator holds may optionally collect client name, DOB, and notes; these are encrypted at rest with a per-tenant DEK and erased no later than 25 hours after the hold reaches a terminal status. The DV referral path is unchanged and remains zero-PII.
+
+## Accessibility
+
+The project assessed itself against WCAG 2.1 Level AA and lists known gaps in its [accessibility report](WCAG-ACR.md). It has not been tested with real screen readers or reviewed by a third party.
+
+The federal ADA Title II web rule applies to state and local governments. After a 2026 change, its dates are April 26, 2027 for populations of 50,000 or more, and April 26, 2028 for smaller ones. Confirm the dates and how the rule applies with your counsel.
 
 ## Support Model
 
-**Current reality (honest):**
+Support is best effort, from a very small project team. There is no guaranteed response time and no after-hours contact. The [support model](support-model.md) says what to expect and what to arrange yourself. If you need guaranteed response times, plan for city IT staff or a contractor to provide them.
 
-FABT is maintained by the project team on a best-effort basis. Support is provided through:
-- **GitHub Issues** for bug reports and feature requests
-- **Documentation** including a comprehensive operational runbook (docs/runbook.md)
-- **Source code** — fully available for review, modification, and debugging
+## What Happens If the City Leaves
 
-This is the standard community support model used by PostgreSQL, Metabase, Signal, and thousands of production-grade open-source projects.
+**Self-hosted:** you already have everything. A standard PostgreSQL copy (`pg_dump`) contains the full database, and its structure is documented in [schema.dbml](schema.dbml). Keep the encryption keys too, or encrypted fields cannot be read.
 
-**For organizations requiring an SLA:**
+**Hosted by someone else:** you depend on the host for the full copy, so the agreement should require it.
 
-Cities or CoCs that require guaranteed response times can contract with a systems integrator or IT services firm to provide deployment, monitoring, and on-call support. The Apache 2.0 license explicitly permits this. This is how PostgreSQL, Linux, and CKAN are supported in government deployments where formal SLAs are required.
+**From the application itself**, an administrator can download:
 
-## What Happens If the City Exits the Platform?
+- Housing Inventory Count (HIC) and Point-in-Time (PIT) data as CSV
+- One shelter's details at a time in HSDS 3.0, an open format for human services data
 
-**Your data stays with you.**
-
-1. Export all data via standard PostgreSQL tools (`pg_dump`)
-2. Export shelter inventory in HIC CSV format from the Admin UI
-3. Export PIT count data in HUD format from the Admin UI
-4. Decommission the application and database server
-
-There is no vendor lock-in, no proprietary data format, and no exit penalty. The database schema is fully documented in DBML format (docs/schema.dbml).
+There is no button that exports the full history. That needs the database copy. There is no contract with the project to end and no exit fee.
 
 ## What Happens If the Project Is Abandoned?
 
 The source code is permanently available under Apache 2.0 on GitHub. Even if the project team stops maintaining it:
 
-- Your deployment continues to run unchanged
+- Your deployment keeps running, but it stops receiving security updates unless someone maintains it
 - You retain full rights to modify the code
-- Any IT team can maintain, patch, and extend the software
-- The Apache 2.0 license is irrevocable — it cannot be withdrawn
-
-This is the same assurance that applies to PostgreSQL, Linux, or any Apache-licensed software.
+- An IT team with Java, React and PostgreSQL skills can maintain it
+- The copyright license is irrevocable under its terms: code already released stays available under Apache 2.0
 
 ## DV Shelter Liability — VAWA Protection
 
@@ -134,16 +157,16 @@ See docs/DV-OPAQUE-REFERRAL.md for the complete legal basis, architecture, and V
 ## Frequently Asked Questions
 
 **Q: Can multiple CoCs share one deployment?**
-A: Yes. FABT is multi-tenant — each CoC operates as an isolated tenant with its own shelters, users, and configuration. Data is separated by tenant_id at the database level with Row Level Security enforcement.
+A: The software supports it: each CoC has its own shelters, users and settings, kept apart by the application and by row-level security in the database. More isolation work is still open ([#126](https://github.com/ccradle/finding-a-bed-tonight/issues/126)), so we suggest one deployment per organization until it is finished.
 
 **Q: Is there a staging/test environment?**
 A: The dev-start.sh script creates a complete local environment with seed data for training and testing. Production and staging environments are standard DevOps — deploy to separate infrastructure with separate databases.
 
 **Q: How do software updates get deployed?**
-A: Updates are released as tagged versions on GitHub. Deployment is a standard JAR replacement + Flyway migration (automated). The operational runbook documents the process.
+A: Updates are published as numbered versions on GitHub. Your staff or contractor installs them. Database changes are applied automatically at startup, and users may need to sign in again. The [runbook](runbook.md) has the steps.
 
-**Q: How is this different from San Diego's Shelter Ready?**
-A: FABT is open-source (Apache 2.0), self-hosted, and designed for any CoC to adopt independently. Shelter Ready is a city-funded application specific to San Diego. FABT's multi-tenant architecture, DV privacy protections, and HUD export tools are designed for broader CoC adoption.
+**Q: Is any city using it today?**
+A: No. The public site is a demonstration with sample data.
 
 ---
 

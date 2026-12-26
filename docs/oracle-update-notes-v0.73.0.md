@@ -53,9 +53,9 @@ not-applicable:
 
 **In scope** (from `git diff --name-status v0.72.0..HEAD`)
 - Backend `0.73.0`:
-  - `GET /api/v1/shelters?mine=true` returns the caller's assigned shelters (#356).
+  - `GET /api/v1/shelters?mine=true` returns the caller's assigned shelters (#357).
   - Batch runs are stored in PostgreSQL (#299); runs older than 30 days are deleted at 03:40 server time, except each job's latest.
-  - Gauges `fabt_bed_capacity`, `fabt_bed_occupied`, `fabt_bed_open` for non-DV shelters (#357).
+  - Gauges `fabt_bed_capacity`, `fabt_bed_occupied`, `fabt_bed_open` for non-DV shelters (#356).
   - A user status change without a status returns 400 (#358).
 - Migration **V105**: three indexes on batch tables. Production has 33 old runs, so it is immediate.
 - Frontend: coordinator dashboard, header, platform tenant list, user drawer, dark text boxes, sign-in code box; `es-toolkit` and `minimatch` updated.
