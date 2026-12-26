@@ -6,7 +6,7 @@
 
 ### The Short Answer
 
-**The software is free. Hosting it costs about $15-30 per month.**
+**The software is free. Running it is not: you need a server, about $15-30 a month by our estimate for a small community, and someone's time to look after it.**
 
 Think of it like a free building plan. The plan is free — anyone can use it. But you still need land and materials. For FABT, the "land and materials" is a small cloud server.
 
@@ -22,34 +22,34 @@ Think of it like a free building plan. The plan is free — anyone can use it. B
 FABT is released under the Apache License 2.0, which means:
 - You can use it for free, forever
 - There are no hidden fees, no upsells, no "free tier that expires"
-- No company can take it away or raise the price
-- Your data belongs to you, not to a software vendor
+- Versions already released stay available under this license
+- The project claims no ownership of your data
 
 ### What You Do Pay For
 
 | What You Pay For | Typical Cost | What It Is |
 |---|---|---|
-| Cloud server hosting | $15-30/month | A small computer in the cloud that runs the app and database |
-| Domain name (optional) | $12/year | A web address like "beds.yourorg.org" |
+| Cloud server hosting | $15-30/month (our estimate) | A small computer in the cloud that runs the app and database |
+| Domain name (optional) | Often $10-20/year | A web address like "beds.yourorg.org" |
 | SSL certificate | $0 | Encrypted connection — included free with Let's Encrypt |
 
-**That's it.** For a rural CoC or a network of faith community shelters, the total cost is comparable to a Netflix or Spotify subscription.
+These are the bills. The larger cost is usually people's time, described next.
 
 ### What "Free" Does NOT Include
 
-These are real costs, but they're the same costs you'd have with any software:
+These are real costs, and for a small organization they matter more than the server bill:
 
-- **Someone to set it up** — Initial deployment takes a few hours of technical work. This can be done by a volunteer with IT skills, a local Code for America brigade, or a paid IT consultant.
-- **Someone to keep it running** — Software occasionally needs updates. For a small deployment, this is a few hours per quarter.
-- **Someone to call when it breaks** — The project has documentation and a GitHub community, but there is no 24/7 phone line. See the Support Model document for more detail.
+- **Someone to set it up** — This is technical work: a Linux server, a database, backups and secure web access. Plan on an experienced IT person, whether staff, volunteer or paid.
+- **Someone to keep it running** — Security updates come out often and need installing promptly. Someone also has to check that backups work.
+- **Someone to call when it breaks** — The project gives best-effort help through GitHub. Nobody is on call. See the [Support Model](support-model.md).
 
 ### How This Compares to Other Options
 
-| Option | Monthly Cost | Lock-in? | Your Data? |
+| Option | What you pay | Who looks after it | Your data |
 |---|---|---|---|
-| **FABT (self-hosted)** | $15-30/month | No | You own it completely |
-| Commercial shelter software | $200-2,000/month | Yes — annual contract | Vendor controls it |
-| Spreadsheets + phone calls | $0 | No | Scattered across phones |
+| **FABT (self-hosted)** | A server, plus staff or volunteer time | You | On your server |
+| Commercial shelter software | Varies; ask for a quote | Usually the vendor | Depends on the contract |
+| Spreadsheets and phone calls | Staff time | You | Spread across phones and files |
 
 ### Can We Participate With Just Bed Counts?
 
@@ -57,24 +57,24 @@ These are real costs, but they're the same costs you'd have with any software:
 
 ### What Happens If We Stop Using It?
 
-Nothing bad. Your data stays on your server. You can export shelter inventory as CSV. There is no contract to cancel, no early termination fee, and no vendor to notify. If your shelter is seasonal (like White Flag nights), the system sits idle during off-season at no cost beyond the hosting fee.
+Your data stays on your server, and you can copy the whole database. You can also download shelter inventory as CSV. There is no contract to cancel, no early termination fee, and no vendor to notify. If your shelter is seasonal (like White Flag nights), the system sits idle during off-season at no cost beyond the hosting fee.
 
 ### What Happens If the Project Disappears?
 
-The software is permanently available on GitHub under an irrevocable open-source license. Even if the project team stops working on it, your deployment continues to run, and any IT professional can maintain it. This is the same assurance you have with WordPress, Firefox, or any open-source software.
+The software is permanently available on GitHub under an irrevocable open-source license. If the project team stops working on it, your copy keeps running, but security updates stop unless someone with the right skills takes over.
 
 ### Who Pays for the $15-30/Month?
 
-Options that other organizations have used:
+Some ways to cover it:
 - The CoC includes it in their operating budget
 - A participating city or county covers hosting as part of IT infrastructure
 - A foundation grant covers the first year
-- Multiple organizations split the cost (at $15-30/month, splitting among 5 organizations is $3-6 each)
+- Multiple organizations split the cost evenly
 
 ### Questions to Ask Your Board
 
-1. "Are we currently spending staff time making phone calls to find beds?" (If yes, FABT replaces that time)
-2. "Can a volunteer with IT skills set this up?" (Usually yes — the deployment guide is step-by-step)
+1. "Are we currently spending staff time making phone calls to find beds?" (If yes, FABT may reduce it)
+2. "Who will set this up, install updates and check the backups?" (Name a person before you start)
 3. "Can we try it without committing?" (Yes — set up a test environment for $0 using the free development tools)
 
 ---
