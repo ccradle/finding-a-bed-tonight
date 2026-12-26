@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { requireReachable } from './_helpers/probe-target';
 
 /**
  * T-55a — API-level Playwright coverage for POST /api/v1/shelters/{id}/manual-hold.
@@ -156,47 +155,20 @@ async function postManualHold(token: string, shelterId: string, body: {
 }
 
 /**
- * Scrape the Prometheus text-format endpoint and sum all samples of
- * fabt_http_access_denied_count_total across all tag combinations. The
- * counter is tagged by {role, path_prefix} in GlobalExceptionHandler, so
- * there can be multiple lines in the scrape output. We sum them for a
- * before/after diff.
- *
- * Returns 0 if the metric is absent (cold counter — hasn't fired yet in
- * this JVM lifetime). Throws on network failure so a misconfigured
- * PROMETHEUS_URL surfaces loudly.
+ * Read fabt_http_access_denied_count_total for coordinators. With --observability the
+ * metrics are on their own port; otherwise (CI, plain dev-start.sh) they are on the API port and need an
+ * admin sign-in. 0 when the counter has not fired yet.
  */
 async function getAccessDeniedCounter(): Promise<number> {
-  let res: Response;
-  try {
-    res = await fetch(PROMETHEUS_URL);
-  } catch (err) {
-    throw new Error(
-        `Could not reach Prometheus endpoint at ${PROMETHEUS_URL}. `
-        + `Run dev-start.sh --observability to expose actuator on 9091, `
-        + `or set PROMETHEUS_URL env var. Underlying error: ${err}`);
+  let res = await fetch(PROMETHEUS_URL).catch(() => null);
+  if (!res?.ok) {
+    const token = await loginAndGetToken(SEED_USERS.admin);
+    res = await fetch(`${API_URL}/actuator/prometheus`, { headers: { Authorization: `Bearer ${token}` } });
   }
-  if (!res.ok) {
-    throw new Error(
-        `Prometheus endpoint returned ${res.status} at ${PROMETHEUS_URL}. `
-        + `If running without --observability, the actuator is on 8080 and `
-        + `needs a JWT — set PROMETHEUS_URL or run with the observability profile.`);
-  }
-  const text = await res.text();
-
-  // Prometheus text format: lines like
-  //   fabt_http_access_denied_count_total{role="ROLE_COORDINATOR",path_prefix="/api/v1/shelters/..."} 3.0
-  // Sum the numeric trailing token across all matching lines.
-  let total = 0;
-  for (const line of text.split('\n')) {
-    if (!line.startsWith('fabt_http_access_denied_count_total')) continue;
-    if (line.startsWith('#')) continue; // HELP/TYPE comment
-    // Last whitespace-separated token is the value
-    const parts = line.trim().split(/\s+/);
-    const value = parseFloat(parts[parts.length - 1]);
-    if (!Number.isNaN(value)) total += value;
-  }
-  return total;
+  if (!res.ok) throw new Error(`No metrics at ${PROMETHEUS_URL} or ${API_URL}/actuator/prometheus (${res.status})`);
+  return (await res.text()).split('\n')
+    .filter((l) => l.startsWith('fabt_http_access_denied_count_total') && l.includes('role="ROLE_COORDINATOR"'))
+    .reduce((sum, l) => sum + Number(l.trim().split(/\s+/).pop()), 0);
 }
 
 test.describe('T-55a: Manual hold endpoint (API-level regression guards)', () => {
@@ -238,16 +210,6 @@ test.describe('T-55a: Manual hold endpoint (API-level regression guards)', () =>
   });
 
   test('(b) unassigned coordinator is rejected 403 — counter proves controller-level denial', async () => {
-    // The counter check requires the management actuator on PROMETHEUS_URL
-    // (default :9091, exposed only by dev-start.sh --observability). When
-    // unreachable — e.g. CI's e2e-tests.yml job — skip rather than fail.
-    // The exact same regression guard (counter-before/after delta == 1,
-    // distinguishing controller-body 403 from filter-chain 403) runs at
-    // integration-test level in OfflineHoldEndpointTest
-    // .coordinator_not_assigned_to_shelter_403 (Issue #102 RCA, Riley Cho
-    // war room 2026-04-11), so coverage is preserved.
-    await requireReachable(PROMETHEUS_URL, 'observability actuator (dev-start.sh --observability or PROMETHEUS_URL=)');
-
     const token = await loginAndGetToken(SEED_USERS.dvCoordinator);
     const shelters = await listShelters(token);
 
@@ -283,13 +245,9 @@ test.describe('T-55a: Manual hold endpoint (API-level regression guards)', () =>
     await new Promise(r => setTimeout(r, 300));
 
     const counterAfter = await getAccessDeniedCounter();
+    // At least one: another test may be refused at the same time.
     expect(counterAfter - counterBefore,
-        'fabt_http_access_denied_count_total must increment by exactly 1. '
-        + 'If this delta is 0, the rejection came from the SecurityConfig filter '
-        + 'chain instead of the controller body (GlobalExceptionHandler) — '
-        + 'which is the Issue #102 RCA regression. '
-        + 'If the delta is > 1, another concurrent test denied access during '
-        + 'this call; re-run in serial mode.').toBe(1);
+        'the refusal must come from the controller; 0 means the filter chain refused it first (issue #102)').toBeGreaterThanOrEqual(1);
   });
 
   test('(c) cocadmin bypasses the assignment check — 201 on any shelter', async () => {

@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 
@@ -49,8 +48,6 @@ async function getAdminToken(): Promise<string> {
 }
 
 test.describe('Shelter Activate/Deactivate (Issue #108)', () => {
-  test.afterAll(async () => { await cleanupTestData(); });
-
   // 10.1 — Admin deactivates shelter → badge changes, disappears from outreach search
   test('admin deactivates shelter — badge changes and shelter hidden from outreach search', async ({ adminPage, outreachPage }) => {
     const token = await getAdminToken();

@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 import {
   createReentryShelter,
   createTestCoordinator,
@@ -26,12 +25,6 @@ import {
  * flow for real.
  */
 test.describe('transitional-reentry-support §14.12 — integrated navigator end-to-end', () => {
-  // Cleanup BEFORE so accumulated leftover E2E shelters from prior
-  // failed runs don't push our just-created shelter outside the
-  // BedSearchService default 20-result window.
-  test.beforeAll(async () => { await cleanupTestData(); });
-  test.afterAll(async () => { await cleanupTestData(); });
-
   test('Demetrius scenario: outreach filters by Johnston + REENTRY_TRANSITIONAL + acceptsFelonies, places hold with attribution, coordinator sees client name', async ({ outreachPage, browser }) => {
     const adminToken = await loginAndGetToken();
     const ts = Date.now();

@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const TENANT_SLUG = 'dev-coc';
@@ -41,8 +40,6 @@ test.describe('API Key Management (Platform Hardening)', () => {
     const key = await createApiKey(adminToken, `e2e-revoke-${Date.now()}`);
     testKeyId = key.id;
   });
-
-  test.afterAll(async () => { await cleanupTestData(); });
 
   test('T-38: revoke API key — confirm dialog, status changes to Revoked', async ({ adminPage }) => {
     await adminPage.goto('/admin');
@@ -114,8 +111,6 @@ test.describe('Subscription Management (Platform Hardening)', () => {
     const sub = await createSubscription(adminToken, `e2e.test.${Date.now()}`);
     testSubId = sub.id;
   });
-
-  test.afterAll(async () => { await cleanupTestData(); });
 
   test('T-40: delete subscription — confirm dialog, row removed', async ({ adminPage }) => {
     // Create a dedicated subscription for deletion

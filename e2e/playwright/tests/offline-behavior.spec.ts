@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import type { Page } from '@playwright/test';
-import { holdFirstBedAndRelease } from '../helpers/hold';
+import { holdFirstBed } from '../helpers/hold';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -624,7 +624,7 @@ test.describe('Offline Behavior', () => {
     await expect(popFilter).toBeVisible();
 
     // Holding a bed works
-    await holdFirstBedAndRelease(page);
+    await holdFirstBed(page);
 
     await expect(page.locator('main')).not.toBeEmpty();
     await context.close();

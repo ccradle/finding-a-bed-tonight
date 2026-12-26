@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 import {
   createReentryShelter,
   createTestCoordinator,
@@ -31,14 +30,6 @@ import {
 const TOAST_DISMISS_MS = 4000;
 
 test.describe('transitional-reentry-support §14 — hold dialog + admin hold-duration + role gating', () => {
-  // Run cleanup BEFORE each test (in addition to afterAll) so accumulated
-  // E2E shelters from prior runs don't push our just-created shelter past
-  // the BedSearchService default limit (20). The test reset endpoint
-  // matches `name LIKE 'E2E Test%'` and is dev/test-profile-only; safe to
-  // call repeatedly.
-  test.beforeAll(async () => { await cleanupTestData(); });
-  test.afterAll(async () => { await cleanupTestData(); });
-
   test('§14.5 hold dialog with attribution: outreach worker submits, coordinator sees client name on dashboard', async ({ outreachPage, browser }) => {
     const adminToken = await loginAndGetToken();
     const ts = Date.now();

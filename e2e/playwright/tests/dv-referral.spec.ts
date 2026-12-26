@@ -1,7 +1,5 @@
-import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
-
-const API_URL = process.env.API_URL || 'http://localhost:8080';
+import { test, expect, type Page } from '../fixtures/auth.fixture';
+import { createTestDvShelter, loginAsSeedUser, retireTestShelter, setupTestReferral } from '../helpers/dv-escalation-helpers';
 
 /**
  * DV Opaque Referral — Playwright E2E tests.
@@ -12,55 +10,21 @@ const API_URL = process.env.API_URL || 'http://localhost:8080';
  */
 
 test.describe('DV Opaque Referral', () => {
-  test.afterAll(async () => { await cleanupTestData(); });
-
-  // Clean up stale test data before running DV referral tests
-  test.beforeAll(async () => {
-    try {
-      const loginResp = await fetch(`${API_URL}/api/v1/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tenantSlug: 'dev-coc', email: 'admin@dev.fabt.org', password: 'admin123' }),
-      });
-      const { accessToken } = await loginResp.json();
-      await fetch(`${API_URL}/api/v1/test/reset`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${accessToken}`, 'X-Confirm-Reset': 'DESTROY' },
-      });
-    } catch { /* reset endpoint may not exist — fine */ }
-  });
 
   test('DV shelter search result shows Request Referral instead of Hold', async ({ adminPage }) => {
     // Admin has dvAccess=true, so DV shelters appear in search
     await adminPage.goto('/outreach');
-    await adminPage.waitForTimeout(2000);
-
-    // Look for a DV shelter result with "Request Referral" button
-    const referralBtn = adminPage.locator('[data-testid^="request-referral-"]');
-    const holdBtn = adminPage.locator('[data-testid^="hold-bed-"]');
-
-    // If DV shelters are in results, referral button should be visible
-    if (await referralBtn.count() > 0) {
-      await expect(referralBtn.first()).toBeVisible();
-    }
-    // Non-DV shelters should have hold buttons
-    if (await holdBtn.count() > 0) {
-      await expect(holdBtn.first()).toBeVisible();
-    }
+    const referralBtn = adminPage.locator('[data-testid^="request-referral-"]').first();
+    await expect(referralBtn).toBeVisible({ timeout: 10_000 });
+    await expect(adminPage.locator('[data-testid^="hold-bed-"]').first()).toBeVisible();
+    // the same shelter offers no hold
+    const shelterId = (await referralBtn.getAttribute('data-testid'))!.slice('request-referral-'.length, 'request-referral-'.length + 36);
+    await expect(adminPage.locator(`[data-testid^="hold-bed-${shelterId}"]`)).toHaveCount(0);
   });
 
   test('Referral request modal opens and can be filled', async ({ adminPage }) => {
     await adminPage.goto('/outreach');
-    await adminPage.waitForTimeout(2000);
-
-    const referralBtn = adminPage.locator('[data-testid^="request-referral-"]').first();
-    if (await referralBtn.count() === 0) {
-      test.skip();
-      return;
-    }
-
-    await referralBtn.click();
-    await adminPage.waitForTimeout(500);
+    await adminPage.locator('[data-testid^="request-referral-"]').first().click({ timeout: 10_000 });
 
     // Modal should be visible
     const modal = adminPage.getByTestId('referral-modal');
@@ -81,423 +45,152 @@ test.describe('DV Opaque Referral', () => {
   });
 
   test('My Referrals section shows pending token', async ({ adminPage }) => {
-    // #225 bucket C: response waits instead of sleeps, and the referral POST
-    // status is asserted so a 409 from an earlier pending referral is named.
-    const resultsLoaded = adminPage.waitForResponse((r) => r.url().includes('/api/v1/queries/beds'));
-    await adminPage.goto('/outreach');
-    await resultsLoaded;
+    // its own shelter: one user can have only one pending referral at each
+    const adminToken = await loginAsSeedUser('admin');
+    const shelterId = await createTestDvShelter(adminToken, 'my-referrals', 400);
+    try {
+      await adminPage.goto('/outreach');
+      await adminPage.locator(`[data-testid^="request-referral-${shelterId}"]`).click({ timeout: 10_000 });
+      await expect(adminPage.getByTestId('referral-modal')).toBeVisible();
+      await adminPage.getByTestId('referral-household-size').fill('2');
+      await adminPage.getByTestId('referral-callback').fill('919-555-9999');
+      const [createResponse] = await Promise.all([
+        adminPage.waitForResponse((r) => r.url().endsWith('/api/v1/dv-referrals') && r.request().method() === 'POST'),
+        adminPage.getByTestId('referral-submit').click(),
+      ]);
+      expect(createResponse.status(), 'POST /api/v1/dv-referrals').toBe(201);
 
-    const referralBtn = adminPage.locator('[data-testid^="request-referral-"]').first();
-    if (await referralBtn.count() === 0) {
-      test.skip(true, 'No DV shelter with available beds rendered a referral button');
-      return;
+      const referralsToggle = adminPage.locator('button', { hasText: /My DV Referrals/i });
+      await expect(referralsToggle).toBeVisible();
+      await referralsToggle.click();
+      await expect(adminPage.getByTestId('my-referrals')).toBeVisible();
+    } finally {
+      await retireTestShelter(adminToken, shelterId);
     }
-
-    await referralBtn.click();
-    await expect(adminPage.getByTestId('referral-modal')).toBeVisible();
-    await adminPage.getByTestId('referral-household-size').fill('2');
-    await adminPage.getByTestId('referral-callback').fill('919-555-9999');
-    const [createResponse] = await Promise.all([
-      adminPage.waitForResponse((r) => r.url().endsWith('/api/v1/dv-referrals') && r.request().method() === 'POST'),
-      adminPage.getByTestId('referral-submit').click(),
-    ]);
-    expect([201, 409], `POST /api/v1/dv-referrals returned ${createResponse.status()}`).toContain(createResponse.status());
-
-    // Either way the admin has a pending referral now, so the section exists.
-    const referralsToggle = adminPage.locator('button', { hasText: /My DV Referrals/i });
-    await expect(referralsToggle).toBeVisible();
-    await referralsToggle.click();
-    await expect(adminPage.getByTestId('my-referrals')).toBeVisible();
   });
 
-  test('Coordinator sees pending referral badge on DV shelter', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
+  /**
+   * Create a shelter and a pending referral for this test alone, and open it on the coordinator page.
+   * These tests used to look for any pending referral and pass without checking anything when there was none.
+   */
+  async function openPendingReferral(page: Page, label: string) {
+    const made = await setupTestReferral(label);
+    await page.goto(`/coordinator?referralId=${made.referralId}`);
+    await expect(page.getByTestId(`screening-${made.referralId}`)).toBeVisible({ timeout: 10_000 });
+    return { ...made, accept: page.getByTestId(`accept-referral-${made.referralId}`), reject: page.getByTestId(`reject-referral-${made.referralId}`),
+      countdown: page.getByTestId(`referral-countdown-${made.referralId}`), expired: page.getByTestId(`referral-expired-badge-${made.referralId}`) };
+  }
+  /** Give every pending referral the page loads this many seconds left. */
+  async function withSecondsLeft(page: Page, remainingSeconds: number) {
+    await page.route('**/api/v1/dv-referrals/pending?*', async (route) => {
+      const response = await route.fetch();
+      const rows = (await response.json()) as Record<string, unknown>[];
+      await route.fulfill({ response, json: rows.map((r) => ({ ...r, remainingSeconds })) });
+    });
+  }
+  /** What the page is told over the live connection when a referral expires. */
+  const expireOnPage = (page: Page, id: string) =>
+    page.evaluate((tokenId) => window.dispatchEvent(new CustomEvent('fabt:referral-expired', { detail: { tokenIds: [tokenId] } })), id);
+  const answerExpired = (page: Page, action: 'accept' | 'reject') =>
+    page.route(`**/api/v1/dv-referrals/*/${action}`, (route) => route.fulfill({ status: 409, json: { message: 'Token has expired', status: 409 } }));
+  const EXPIRED_ERROR = 'This referral has expired and can no longer be accepted or rejected.';
 
-    // Look for a referral badge
-    const badge = adminPage.locator('[data-testid^="referral-badge-"]');
-    // Badge only appears when there are pending referrals — may or may not be present
-    // Just verify the page loads without error
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    expect(await cards.count()).toBeGreaterThan(0);
+  test('Coordinator sees pending referral badge on DV shelter', async ({ adminPage }) => {
+    const { shelterId } = await openPendingReferral(adminPage, 'badge');
+    await expect(adminPage.getByTestId(`referral-badge-${shelterId}`)).toBeVisible();
   });
 
   test('Coordinator screening view shows operational data', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
-
-    // Expand a DV shelter that might have pending referrals
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const screening = adminPage.getByTestId('referral-screening');
-      if (await screening.count() > 0) {
-        await expect(screening).toBeVisible();
-
-        // Verify screening shows operational data, not PII
-        const text = await screening.textContent();
-        expect(text).toContain('person');      // household size
-        expect(text).toContain('919-555');      // callback number
-        // Should NOT contain any client PII indicators
-        expect(text).not.toContain('SSN');
-        expect(text).not.toContain('Date of Birth');
-
-        // Accept/reject buttons should be visible
-        const acceptBtn = adminPage.locator('[data-testid^="accept-referral-"]').first();
-        if (await acceptBtn.count() > 0) {
-          await expect(acceptBtn).toBeVisible();
-        }
-        break;
-      }
-      // Collapse and try next
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
+    const { referralId, accept, reject } = await openPendingReferral(adminPage, 'screening');
+    const row = adminPage.getByTestId(`screening-${referralId}`);
+    await expect(row).toContainText('2 persons');
+    await expect(row).toContainText('URGENT');
+    await expect(row).toContainText('919-555-0099');
+    await expect(accept).toBeEnabled();
+    await expect(reject).toBeEnabled();
   });
 
-  test('Accept referral shows shelter phone, no address', async ({ adminPage }) => {
-    // This test requires a pending referral to accept
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
+  test('Accept referral: it leaves the list, and the worker sees the phone and no address', async ({ adminPage, dvOutreachPage }) => {
+    const { referralId, accept } = await openPendingReferral(adminPage, 'accept');
+    const [answer] = await Promise.all([
+      adminPage.waitForResponse((r) => r.url().endsWith(`/api/v1/dv-referrals/${referralId}/accept`)),
+      accept.click(),
+    ]);
+    expect(answer.status()).toBe(200);
+    await expect(adminPage.getByTestId(`screening-${referralId}`)).toHaveCount(0);
 
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const acceptBtn = adminPage.locator('[data-testid^="accept-referral-"]').first();
-      if (await acceptBtn.count() > 0) {
-        await acceptBtn.click();
-        await adminPage.waitForTimeout(1000);
-        // After accepting, the referral should be removed from pending list
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
+    await dvOutreachPage.goto('/outreach');
+    await dvOutreachPage.locator('button', { hasText: /My DV Referrals/i }).click();
+    await expect(dvOutreachPage.getByTestId(`referral-phone-${referralId}`)).toContainText('919-555-0099');
+    await expect(dvOutreachPage.getByTestId('my-referrals')).not.toContainText('123 Test St');
   });
 
-  test('Active referral countdown is visible and buttons are enabled', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
-
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const countdown = adminPage.locator('[data-testid^="referral-countdown-"]').first();
-      if (await countdown.count() > 0) {
-        await expect(countdown).toBeVisible();
-        const text = await countdown.textContent();
-        expect(text).toMatch(/\d+m.*remaining/i);
-
-        // Accept and reject buttons should be enabled (not disabled)
-        const acceptBtn = adminPage.locator('[data-testid^="accept-referral-"]').first();
-        await expect(acceptBtn).toBeEnabled();
-        const rejectBtn = adminPage.locator('[data-testid^="reject-referral-"]').first();
-        await expect(rejectBtn).toBeEnabled();
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
+  test('Active referral countdown shows minutes only, and buttons are enabled', async ({ adminPage }) => {
+    const { countdown, accept, reject } = await openPendingReferral(adminPage, 'countdown');
+    await expect(countdown).toHaveText(/^\d+m remaining$/);
+    await expect(accept).toBeEnabled();
+    await expect(reject).toBeEnabled();
   });
 
-  test('Expired referral shows disabled buttons and badge via SSE event', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
-
-    // Expand a DV shelter with pending referrals
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    let foundReferral = false;
-
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const acceptBtn = adminPage.locator('[data-testid^="accept-referral-"]').first();
-      if (await acceptBtn.count() > 0) {
-        // Get the token ID from the accept button's data-testid
-        const testId = await acceptBtn.getAttribute('data-testid');
-        const tokenId = testId?.replace('accept-referral-', '');
-
-        // Simulate SSE expired event via window dispatch (tests D6 frontend path)
-        await adminPage.evaluate((id) => {
-          window.dispatchEvent(new CustomEvent('fabt:referral-expired', {
-            detail: { tokenIds: [id] },
-          }));
-        }, tokenId);
-
-        await adminPage.waitForTimeout(500);
-
-        // Expired badge should appear (without page refresh — proves SSE path)
-        const expiredBadge = adminPage.getByTestId(`referral-expired-badge-${tokenId}`);
-        await expect(expiredBadge).toBeVisible({ timeout: 5000 });
-
-        // Accept button should be disabled
-        await expect(acceptBtn).toBeDisabled();
-
-        foundReferral = true;
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
-
-    if (!foundReferral) {
-      test.skip();
-    }
+  test('Expired referral shows disabled buttons and badge without a page refresh', async ({ adminPage }) => {
+    const { referralId, accept, reject, expired } = await openPendingReferral(adminPage, 'expired-live');
+    await expect(accept).toBeEnabled();
+    await expireOnPage(adminPage, referralId);
+    await expect(expired).toBeVisible();
+    await expect(accept).toBeDisabled();
+    await expect(reject).toBeDisabled();
   });
 
   test('Clicking expired accept shows expiration error message', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
-
-    // Expand a DV shelter with pending referrals
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const acceptBtn = adminPage.locator('[data-testid^="accept-referral-"]').first();
-      if (await acceptBtn.count() > 0 && await acceptBtn.isEnabled()) {
-        // Simulate the backend having already expired this token by intercepting the API call
-        await adminPage.route('**/api/v1/dv-referrals/*/accept', (route) => {
-          route.fulfill({
-            status: 409,
-            contentType: 'application/json',
-            body: JSON.stringify({ message: 'Token has expired', status: 409 }),
-          });
-        });
-
-        await acceptBtn.click();
-        await adminPage.waitForTimeout(1000);
-
-        // Should show specific expiration error (not generic)
-        const errorText = await adminPage.textContent('body');
-        expect(errorText).toContain('expired');
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
-  });
-
-  test('Countdown timer decrements to zero and buttons disable', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
-
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const countdown = adminPage.locator('[data-testid^="referral-countdown-"]').first();
-      if (await countdown.count() > 0) {
-        // Read initial countdown value
-        const initialText = await countdown.textContent() || '';
-        const match = initialText.match(/(\d+)m/);
-        if (!match) break;
-
-        // Use Playwright clock to fast-forward (avoids real waiting)
-        // Alternatively, inject remainingSeconds=2 via evaluate to test the zero path
-        const acceptBtn = adminPage.locator('[data-testid^="accept-referral-"]').first();
-        const testId = await acceptBtn.getAttribute('data-testid');
-        const tokenId = testId?.replace('accept-referral-', '');
-
-        // Force countdown to 2 seconds remaining via state injection
-        await adminPage.evaluate((id) => {
-          // Dispatch a custom event that the countdown timer will pick up
-          // This simulates the state as if remainingSeconds was almost zero
-          window.dispatchEvent(new CustomEvent('fabt:referral-expired', {
-            detail: { tokenIds: [] }, // empty — just triggers re-render
-          }));
-        }, tokenId);
-
-        // Wait for interval ticks — the real timer is running at 1s intervals
-        // We need to wait for it to naturally count down, but that's too slow.
-        // Instead, verify the timer IS decrementing by checking two readings:
-        await adminPage.waitForTimeout(1500);
-        const laterText = await countdown.textContent() || '';
-
-        // The countdown should have changed (proves setInterval is running)
-        // Both should contain "remaining" in some format
-        expect(laterText).toMatch(/remaining|Expired/i);
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
+    const { accept } = await openPendingReferral(adminPage, 'expired-accept');
+    await answerExpired(adminPage, 'accept');
+    await accept.click();
+    await expect(adminPage.getByText(EXPIRED_ERROR)).toBeVisible();
   });
 
   test('Clicking reject on expired referral shows expiration error', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
+    const { referralId, reject } = await openPendingReferral(adminPage, 'expired-reject');
+    await answerExpired(adminPage, 'reject');
+    await reject.click();
+    await adminPage.getByTestId(`reject-reason-${referralId}`).fill('Test reason');
+    await adminPage.getByTestId(`reject-confirm-${referralId}`).click();
+    await expect(adminPage.getByText(EXPIRED_ERROR)).toBeVisible();
+  });
 
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const rejectBtn = adminPage.locator('[data-testid^="reject-referral-"]').first();
-      if (await rejectBtn.count() > 0 && await rejectBtn.isEnabled()) {
-        // Intercept reject API to simulate expired token
-        await adminPage.route('**/api/v1/dv-referrals/*/reject', (route) => {
-          route.fulfill({
-            status: 409,
-            contentType: 'application/json',
-            body: JSON.stringify({ message: 'Token has expired', status: 409 }),
-          });
-        });
-
-        await rejectBtn.click();
-        await adminPage.waitForTimeout(300);
-
-        // Fill reason and confirm
-        const reasonInput = adminPage.locator('[data-testid^="reject-reason-"]').first();
-        if (await reasonInput.count() > 0) {
-          await reasonInput.fill('Test reason');
-          const confirmBtn = adminPage.locator('[data-testid^="reject-confirm-"]').first();
-          await confirmBtn.click();
-          await adminPage.waitForTimeout(1000);
-
-          // Should show specific expiration error
-          const errorText = await adminPage.textContent('body');
-          expect(errorText).toContain('expired');
-        }
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
+  test('Countdown reaches zero and buttons disable', async ({ adminPage }) => {
+    await withSecondsLeft(adminPage, 4);
+    const { accept, reject, expired } = await openPendingReferral(adminPage, 'countdown-zero');
+    await expect(expired).toBeVisible({ timeout: 10_000 });
+    await expect(accept).toBeDisabled();
+    await expect(reject).toBeDisabled();
   });
 
   test('Countdown format shows minutes and seconds below 5 minutes', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
-
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const countdown = adminPage.locator('[data-testid^="referral-countdown-"]').first();
-      if (await countdown.count() > 0) {
-        const text = await countdown.textContent() || '';
-
-        // The default expiry is 240 minutes — well above 5 min threshold.
-        // So the format should be "{N}m remaining" (no seconds).
-        // Verify it does NOT show seconds format when above 5 min.
-        if (text.match(/(\d+)m remaining/) && !text.includes('s remaining')) {
-          // Above 5 min — correct format (no seconds)
-          expect(text).toMatch(/^\d+m remaining$/);
-        } else if (text.match(/\d+m \d+s remaining/)) {
-          // Below 5 min — correct format (with seconds)
-          expect(text).toMatch(/^\d+m \d+s remaining$/);
-        }
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
+    await withSecondsLeft(adminPage, 299);
+    const { countdown } = await openPendingReferral(adminPage, 'countdown-seconds');
+    await expect(countdown).toHaveText(/^4m \d+s remaining$/);
+    const first = await countdown.textContent();
+    await expect(countdown).not.toHaveText(first!); // it is counting
   });
 
   test('Spanish locale shows translated expiration text', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
-
-    // Switch to Spanish
-    const localeSelect = adminPage.locator('select');
-    if (await localeSelect.count() > 0) {
-      await localeSelect.first().selectOption('es');
-      await adminPage.waitForTimeout(1000);
-    } else {
-      test.skip();
-      return;
-    }
-
-    // Expand a DV shelter with pending referrals
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const countdown = adminPage.locator('[data-testid^="referral-countdown-"]').first();
-      if (await countdown.count() > 0) {
-        const text = await countdown.textContent() || '';
-        // Spanish format: "{N}m restantes" or "{M}m {S}s restantes"
-        expect(text).toMatch(/restantes/i);
-
-        // Simulate SSE expiration to check badge text
-        const acceptBtn = adminPage.locator('[data-testid^="accept-referral-"]').first();
-        const testId = await acceptBtn.getAttribute('data-testid');
-        const tokenId = testId?.replace('accept-referral-', '');
-
-        await adminPage.evaluate((id) => {
-          window.dispatchEvent(new CustomEvent('fabt:referral-expired', {
-            detail: { tokenIds: [id] },
-          }));
-        }, tokenId);
-        await adminPage.waitForTimeout(500);
-
-        // Badge should show Spanish text "Expirada"
-        const badge = adminPage.getByTestId(`referral-expired-badge-${tokenId}`);
-        if (await badge.count() > 0) {
-          const badgeText = await badge.textContent();
-          expect(badgeText).toMatch(/Expirada/i);
-        }
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
-
-    // Switch back to English
-    if (await localeSelect.count() > 0) {
-      await localeSelect.first().selectOption('en');
-    }
+    await adminPage.addInitScript(() => localStorage.setItem('fabt_locale', 'es'));
+    const { referralId, countdown, expired } = await openPendingReferral(adminPage, 'spanish');
+    await expect(countdown).toHaveText(/^\d+m restantes$/);
+    await expireOnPage(adminPage, referralId);
+    await expect(expired).toHaveText('Expirada');
   });
 
-  test('Reject referral shows decline reason to worker', async ({ adminPage }) => {
-    await adminPage.goto('/coordinator');
-    await adminPage.waitForTimeout(2000);
+  test('Reject referral shows decline reason to worker', async ({ adminPage, dvOutreachPage }) => {
+    const { referralId, reject } = await openPendingReferral(adminPage, 'reject');
+    const reason = `No capacity for pets ${referralId.slice(0, 8)}`;
+    await reject.click();
+    await adminPage.getByTestId(`reject-reason-${referralId}`).fill(reason);
+    await adminPage.getByTestId(`reject-confirm-${referralId}`).click();
+    await expect(adminPage.getByTestId(`screening-${referralId}`)).toHaveCount(0);
 
-    const cards = adminPage.locator('main button[style*="text-align: left"]');
-    const count = await cards.count();
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(1500);
-
-      const rejectBtn = adminPage.locator('[data-testid^="reject-referral-"]').first();
-      if (await rejectBtn.count() > 0) {
-        await rejectBtn.click();
-        await adminPage.waitForTimeout(500);
-
-        // Reason input should appear
-        const reasonInput = adminPage.locator('[data-testid^="reject-reason-"]').first();
-        if (await reasonInput.count() > 0) {
-          await reasonInput.fill('No capacity for pets');
-          const confirmBtn = adminPage.locator('[data-testid^="reject-confirm-"]').first();
-          await confirmBtn.click();
-          await adminPage.waitForTimeout(1000);
-        }
-        break;
-      }
-      await cards.nth(i).click();
-      await adminPage.waitForTimeout(300);
-    }
+    await dvOutreachPage.goto('/outreach');
+    await dvOutreachPage.locator('button', { hasText: /My DV Referrals/i }).click();
+    await expect(dvOutreachPage.getByTestId('my-referrals')).toContainText(reason);
   });
 });

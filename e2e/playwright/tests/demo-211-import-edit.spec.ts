@@ -1,5 +1,4 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import { cleanupTestData } from '../helpers/test-cleanup';
 import * as path from 'path';
 
 /**
@@ -31,8 +30,6 @@ const SUNRISE_FAMILY = 'Sunrise Family Center';
 const SAFE_PASSAGE = 'Safe Passage House';
 
 test.describe.serial('Demo: 211 Import → Edit Lifecycle', () => {
-  test.afterAll(async () => { await cleanupTestData(); });
-
   test('admin imports 211 CSV, preview shows mapping, shelters appear', async ({ adminPage }) => {
     // Step 1: Navigate directly to Import 211 page
     await adminPage.goto('/coordinator/import/211');
@@ -152,8 +149,6 @@ test.describe.serial('Demo: 211 Import → Edit Lifecycle', () => {
 });
 
 test.describe('211 Import — negative cases', () => {
-  test.afterAll(async () => { await cleanupTestData(); });
-
   test('empty file shows error message', async ({ adminPage }) => {
     await adminPage.goto('/coordinator/import/211');
 

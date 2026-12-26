@@ -36,10 +36,12 @@ export default defineConfig({
   reporter: [
     ['html', { open: isCI ? 'never' : 'on-failure' }],
     ['list'],
+    ...(isCI ? [['./reporters/attention-reporter.ts'] as [string]] : []),
   ],
   use: {
     baseURL: process.env.BASE_URL || 'http://localhost:5173',
-    trace: isCI ? 'on-first-retry' : 'off',
+    // The first attempt, kept when it fails: a retry that passes does not show what went wrong.
+    trace: isCI ? 'retain-on-first-failure' : 'off',
     screenshot: 'only-on-failure',
     // Block service workers — prevents stale cached JS from prior builds.
     // The PWA service worker (Workbox NetworkFirst) can serve old JavaScript

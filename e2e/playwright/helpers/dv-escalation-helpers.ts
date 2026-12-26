@@ -42,13 +42,13 @@ export async function loginAsSeedUser(role: SeedUser): Promise<string> {
  * Create a fresh DV shelter via the admin REST API. Returns the shelter id.
  * Each test gets its own shelter so the "one PENDING per user per shelter"
  * guard doesn't fight parallel test execution.
+ *
+ * Search lists only the 20 shelters with the most free beds. A test that looks for its shelter there passes a
+ * large `bedsTotal` and retires the shelter when it is done.
  */
-export async function createTestDvShelter(adminToken: string, label: string): Promise<string> {
+export async function createTestDvShelter(adminToken: string, label: string, bedsTotal = 10): Promise<string> {
   const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  // Prefix is 'E2E Test DV ' so TestResetController's DELETE pattern
-  // (WHERE name LIKE 'E2E Test%') picks these up via cleanupTestData().
-  // Without the prefix, accumulated test shelters crowd dv-outreach-worker's
-  // bed-search results and break the seed-shelter assertions downstream.
+  // The 'E2E ' prefix lets global-teardown.ts retire these after the run, so they do not crowd search results.
   const shelterBody = {
     name: `E2E Test DV ${label} ${uniqueSuffix}`,
     addressStreet: '123 Test St',
@@ -58,7 +58,7 @@ export async function createTestDvShelter(adminToken: string, label: string): Pr
     phone: '919-555-0099',
     dvShelter: true,
     constraints: { populationTypesServed: ['DV_SURVIVOR'] },
-    capacities: [{ populationType: 'DV_SURVIVOR', bedsTotal: 10 }],
+    capacities: [{ populationType: 'DV_SURVIVOR', bedsTotal }],
   };
 
   const createResp = await fetch(`${API_URL}/api/v1/shelters`, {
@@ -77,7 +77,7 @@ export async function createTestDvShelter(adminToken: string, label: string): Pr
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
     body: JSON.stringify({
       populationType: 'DV_SURVIVOR',
-      bedsTotal: 10,
+      bedsTotal,
       bedsOccupied: 3,
       bedsOnHold: 0,
       acceptingNewGuests: true,
@@ -88,6 +88,16 @@ export async function createTestDvShelter(adminToken: string, label: string): Pr
   }
 
   return shelter.id;
+}
+
+/** Take a test shelter out of search again. */
+export async function retireTestShelter(adminToken: string, shelterId: string): Promise<void> {
+  const resp = await fetch(`${API_URL}/api/v1/shelters/${shelterId}/deactivate`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ reason: 'TEMPORARY_CLOSURE', confirmDv: true }),
+  });
+  if (!resp.ok) throw new Error(`retireTestShelter: ${resp.status} ${await resp.text()}`);
 }
 
 /**

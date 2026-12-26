@@ -10,8 +10,7 @@
  * Playwright tests create their own data.
  *
  * Users are created through the admin API as `cocadmin` (COC_ADMIN manages
- * tenant users) and are swept by `cleanupTestData()` / the test reset
- * endpoint like every other test-created row.
+ * tenant users). Nothing removes them afterwards; each has a unique email.
  */
 
 import type { Browser, Page } from '@playwright/test';

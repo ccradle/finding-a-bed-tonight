@@ -1,6 +1,7 @@
 import type { Request } from '@playwright/test';
 import { test, expect, type Page } from '../fixtures/auth.fixture';
 import AxeBuilder from '@axe-core/playwright';
+import { animationsSettled } from '../helpers/settle';
 
 /**
  * chat-task-coverage 4.4: a DV screening request answered in chat. The search answer and the request
@@ -76,7 +77,7 @@ test.describe('a screening request answered in chat', () => {
     expect(sent).toHaveLength(0);
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => undefined)))); // colours fade on a theme change
+      await animationsSettled(page); // colours fade on a theme change
       const scan = await new AxeBuilder({ page }).include('[data-testid="chat-sheet"]').withTags(AXE_TAGS).analyze();
       expect(scan.violations.map((v) => `${scheme}: ${v.id}`)).toEqual([]);
     }
