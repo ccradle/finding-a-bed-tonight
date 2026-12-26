@@ -1,3 +1,4 @@
+import { createTestDvShelter, loginAsSeedUser } from '../helpers/dv-escalation-helpers';
 import { test, expect } from '@playwright/test';
 
 /**
@@ -175,14 +176,20 @@ test.describe('T-55a: Manual hold endpoint (API-level regression guards)', () =>
 
   test('(a) assigned coordinator creates a manual hold on a DV shelter — 201 with countdown', async () => {
     const token = await loginAndGetToken(SEED_USERS.dvCoordinator);
-    const shelters = await listShelters(token);
-    const dvShelter = shelters.find(s => s.dvShelter);
-    expect(dvShelter, 'Seed data must include at least one DV shelter').toBeDefined();
-    const populationType = await getFirstPopulationType(token, dvShelter!.id);
+    // Its own shelter: earlier holds can fill the beds of a shared one.
+    const adminToken = await loginAsSeedUser('admin');
+    const shelterId = await createTestDvShelter(adminToken, 'assigned-hold');
+    const { sub: userId } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    const assigned = await fetch(`${API_URL}/api/v1/shelters/${shelterId}/coordinators`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    });
+    expect(assigned.ok).toBe(true);
 
     const start = Date.now();
-    const res = await postManualHold(token, dvShelter!.id, {
-      populationType,
+    const res = await postManualHold(token, shelterId, {
+      populationType: 'DV_SURVIVOR',
       reason: 'T-55a scenario (a) — assigned coordinator regression guard',
     });
 
@@ -252,23 +259,11 @@ test.describe('T-55a: Manual hold endpoint (API-level regression guards)', () =>
 
   test('(c) cocadmin bypasses the assignment check — 201 on any shelter', async () => {
     const adminToken = await loginAndGetToken(SEED_USERS.cocadmin);
-    const shelters = await listShelters(adminToken);
+    // Its own shelter, created by another admin: cocadmin is not assigned to it, and it has beds free.
+    const shelterId = await createTestDvShelter(await loginAsSeedUser('admin'), 'manual-hold');
 
-    // cocadmin can create manual holds on ANY shelter in the tenant — the
-    // controller body explicitly excepts admin roles from the assignment
-    // check. Pick the FIRST non-DV shelter (cocadmin is not assigned to any
-    // shelter by default; if they happened to be assigned the test would still
-    // pass because the admin bypass triggers before the assignment check).
-    // Prefer one with a bed free right now: on a reused local database earlier runs' holds can fill the
-    // first shelter in every group, and the hold then answers 409 "No beds available", which is correct
-    // behaviour and not what this test guards (same reason as in getFirstPopulationType).
-    const nonDv = shelters.filter(s => !s.dvShelter && s.totalBedsAvailable != null);
-    const anyShelter = nonDv.find(s => (s.totalBedsAvailable ?? 0) > 0) ?? nonDv[0];
-    expect(anyShelter, 'Seed data must include at least one non-DV shelter with capacity data').toBeDefined();
-    const populationType = await getFirstPopulationType(adminToken, anyShelter!.id);
-
-    const res = await postManualHold(adminToken, anyShelter!.id, {
-      populationType,
+    const res = await postManualHold(adminToken, shelterId, {
+      populationType: 'DV_SURVIVOR',
       reason: 'T-55a scenario (c) — cocadmin admin bypass',
     });
 

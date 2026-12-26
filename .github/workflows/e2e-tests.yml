@@ -444,6 +444,12 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/platform
         run: npx playwright test --project=platform --workers=1
 
+      # Runs in the Playwright image so the fonts match the committed pictures (#308). On a failure the
+      # playwright-report artifact holds the expected, actual and difference pictures (visual/index.html).
+      - name: Compare the main screens and the chat panel with their approved pictures
+        if: success() || failure()
+        run: bash scripts/ci/visual-compare.sh --workers=3
+
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v4

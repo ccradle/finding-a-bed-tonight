@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { Page, Response, Route } from '@playwright/test';
 import { test, expect } from '../fixtures/auth.fixture';
+import { expectPicture, onlyInTheVisualRun, quietNotificationStream } from '../helpers/visual';
 
 /**
  * Visual baselines for the main screens (OpenSpec brand-refresh, design D1 and D9):
@@ -17,16 +18,14 @@ import { test, expect } from '../fixtures/auth.fixture';
  * clock is frozen at the time the fixture was recorded. Without that, a picture changes
  * whenever another test adds a shelter or a hold to the shared local database.
  *
- * Opt-in, like the chat baselines: pictures depend on the OS font stack, so they are
- * captured and compared on the operator laptop through nginx, not in CI.
- *   compare:  VISUAL=1 NGINX=1 BASE_URL=http://localhost:8081 npx playwright test visual-main --project=nginx
- *   update:   add --update-snapshots after a look change the operator has approved
+ * Run in the Playwright image, here and in CI, so the fonts are the same everywhere (#308):
+ *   compare:  scripts/ci/visual-compare.sh
+ *   update:   scripts/ci/visual-compare.sh --update-snapshots, after a look change has been approved
  *   re-record the fixed rows (rarely; only when a screen needs data it does not have):
- *             VISUAL=1 VISUAL_RECORD=1 ... npx playwright test visual-main --project=nginx --workers=1
+ *             VISUAL_RECORD=1 NGINX=1 BASE_URL=http://localhost:8081 npx playwright test visual-main --project=nginx --workers=1
  */
-test.skip(process.env.VISUAL !== '1', 'set VISUAL=1 to run the visual baselines');
-
 const RECORD = process.env.VISUAL_RECORD === '1';
+if (!RECORD) onlyInTheVisualRun();
 /** Every announcement the app knows, read from its source so a new one cannot leave this list behind. */
 const WHATS_NEW_IDS = [...fs.readFileSync(path.join(__dirname, '../../../frontend/src/whatsNew/entries.ts'), 'utf8')
   .matchAll(/^\s+id: '([^']+)'/gm)].map((m) => m[1]);
@@ -131,21 +130,7 @@ async function fixedData(page: Page, screen: string, record: boolean, baseURL: s
   if (!fs.existsSync(file)) throw new Error(`missing ${file}: record it first with VISUAL_RECORD=1`);
   const fixture = JSON.parse(fs.readFileSync(file, 'utf8')) as Fixture;
   await page.clock.setFixedTime(new Date(fixture.fixedTime));
-  // The notification stream is live data too: on connect it replays up to 50 unread
-  // notifications, which changed the banner in 20 pictures when the database moved on. Give the
-  // page a stream that connects, delivers nothing and stays open. (A routed response cannot stay
-  // open: it ends, the app reconnects, and the "reconnecting" strip flickers into the pictures.)
-  await page.addInitScript(() => {
-    const realFetch = window.fetch.bind(window);
-    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (!url.includes('/api/v1/notifications/stream')) return realFetch(input, init);
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) { controller.enqueue(new TextEncoder().encode('event: connected\ndata: {}\n\n')); },
-      });
-      return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
-    };
-  });
+  await quietNotificationStream(page);
   await page.route('**/api/v1/**', async (route: Route) => {
     const hit = fixture.responses[keyOf(route.request().method(), route.request().url())];
     if (!hit) return route.fallback();
@@ -239,16 +224,7 @@ async function capture(page: Page, screen: Screen, vp: typeof VIEWPORTS[number],
   await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => undefined);
   save();
   if (record) return; // a recording run shows untidied rows; pictures come from the replay run
-  await expect(page).toHaveScreenshot(`${screen.name}-${vp.name}-${scheme}.png`, {
-    // A count, not a ratio: 0.2% of a desktop picture is 2,000 pixels, and adding the mark to the
-    // header changed fewer than that, so the search screen still "matched".
-    maxDiffPixels: 40,
-    // Per-pixel tolerance well under the default 0.2, which let a 10% darker overlay and every
-    // shadow change through unnoticed. Same machine, same fonts: the pictures are deterministic.
-    threshold: 0.02,
-    animations: 'disabled',
-    mask: [page.getByTestId('app-version'), page.getByTestId('bed-maintenance-generated-at')],
-  });
+  await expectPicture(page, `${screen.name}-${vp.name}-${scheme}.png`);
 }
 
 for (const screen of SCREENS) {

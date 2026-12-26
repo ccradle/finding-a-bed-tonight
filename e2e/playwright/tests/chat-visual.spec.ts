@@ -1,16 +1,13 @@
 import { test, expect, type Page } from '../fixtures/auth.fixture';
+import { expectPicture, onlyInTheVisualRun, quietNotificationStream } from '../helpers/visual';
 
 /**
  * Visual baselines for the chat sheet (chat-command-interface task 6.12, D13):
  * sheet open, slot question, recap card — light and dark — at 320 px and 768 px.
  *
- * Opt-in: CHAT_VISUAL=1. Pixel baselines depend on the OS font stack, so they are
- * generated and compared on the operator laptop against the nginx stack, not in
- * CI (CI runs the behavioural spec in chat-command.spec.ts and the axe scans).
- * Regenerate after an intentional visual change:
- *   CHAT_VISUAL=1 BASE_URL=http://localhost:8081 npx playwright test chat-visual --update-snapshots
+ * Run with scripts/ci/visual-compare.sh, here and in CI; see visual-main.spec.ts.
  */
-test.skip(process.env.CHAT_VISUAL !== '1', 'set CHAT_VISUAL=1 to run the visual baselines');
+onlyInTheVisualRun();
 
 const VIEWPORTS = [{ name: '320', width: 320, height: 640 }, { name: '768', width: 768, height: 900 }] as const;
 const SCHEMES = ['light', 'dark'] as const;
@@ -31,6 +28,25 @@ const VISUAL_ROWS = [
   visualRow(1, 'Oak Commons', 20 * 60, { ...NO_RULES, curfewTime: '21:00', maxStayDays: 90 }),
   visualRow(2, 'Pine Ridge Mission', 20 * HOUR, NO_RULES),
 ];
+
+/** Answer everything the page reads, so nothing behind the sheet comes from the shared database. */
+async function fixedData(page: Page) {
+  const answers: Record<string, unknown> = {
+    'POST /api/v1/queries/beds': { results: VISUAL_ROWS, totalCount: VISUAL_ROWS.length },
+    'GET /api/v1/notifications': { items: [], page: 0, size: 20, hasMore: false },
+    'GET /api/v1/notifications/count': { unread: 0, critical: 0, criticalEscalations: 0 },
+    'GET /api/v1/reservations': [],
+    'GET /api/v1/surge-events': [],
+    'GET /api/v1/dv-referrals/mine': [],
+    'GET /api/v1/active-counties': { activeCounties: ['Durham', 'Wake'] },
+    'GET /api/v1/public/contact-info': { platform: { email: 'contact@example.test' }, tenant: { slug: 'dev-coc', dvPolicyEnabled: true } },
+  };
+  await quietNotificationStream(page);
+  await page.route('**/api/v1/**', (route) => {
+    const answer = answers[`${route.request().method()} ${new URL(route.request().url()).pathname}`];
+    return answer === undefined ? route.fallback() : route.fulfill({ json: answer });
+  });
+}
 
 async function open(page: Page) {
   // zero the motion token BEFORE the sheet mounts; set afterwards, the first
@@ -55,22 +71,22 @@ for (const vp of VIEWPORTS) {
       test.setTimeout(90_000); // three screenshots plus four dialogue turns through nginx
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-      await page.route('**/api/v1/queries/beds', (route) => route.fulfill({ json: { results: VISUAL_ROWS, totalCount: VISUAL_ROWS.length } }));
+      await fixedData(page);
       await page.goto('/outreach');
       // the What's new strip changes with every release and is not what these pictures are about
       await expect(page.getByTestId('search-results-region')).toBeVisible();
       await page.addStyleTag({ content: '[data-testid="whats-new-strip"] { display: none !important; }' });
       await open(page);
-      await expect(page).toHaveScreenshot(`sheet-open-${vp.name}-${scheme}.png`, { maxDiffPixelRatio: 0.02 });
+      await expectPicture(page, `sheet-open-${vp.name}-${scheme}.png`);
 
       await say(page, 'hold a bed');
-      await expect(page).toHaveScreenshot(`slot-question-${vp.name}-${scheme}.png`, { maxDiffPixelRatio: 0.02 });
+      await expectPicture(page, `slot-question-${vp.name}-${scheme}.png`);
       await page.getByTestId('chat-chip-cancel').click();
 
       await say(page, 'beds for a single adult');
       await say(page, 'hold number 1 for a single adult');
       await expect(page.getByTestId('chat-recap')).toBeVisible();
-      await expect(page).toHaveScreenshot(`recap-card-${vp.name}-${scheme}.png`, { maxDiffPixelRatio: 0.02 });
+      await expectPicture(page, `recap-card-${vp.name}-${scheme}.png`);
       await page.getByTestId('chat-recap-cancel').click();
     });
   }
