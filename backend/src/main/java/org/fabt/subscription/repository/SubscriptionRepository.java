@@ -14,8 +14,10 @@ public interface SubscriptionRepository extends CrudRepository<Subscription, UUI
     @Query("SELECT * FROM subscription WHERE tenant_id = :tenantId ORDER BY created_at DESC")
     List<Subscription> findByTenantId(@Param("tenantId") UUID tenantId);
 
-    @Query("SELECT * FROM subscription WHERE event_type = :eventType AND status = 'ACTIVE'")
-    List<Subscription> findActiveByEventType(@Param("eventType") String eventType);
+    @Query("SELECT * FROM subscription WHERE tenant_id = :tenantId AND event_type = :eventType AND status = 'ACTIVE' "
+            + "AND (expires_at IS NULL OR expires_at > NOW())")
+    List<Subscription> findActiveByTenantIdAndEventType(@Param("tenantId") UUID tenantId,
+                                                        @Param("eventType") String eventType);
 
     /**
      * Tenant-scoped single-subscription lookup for state-mutating paths

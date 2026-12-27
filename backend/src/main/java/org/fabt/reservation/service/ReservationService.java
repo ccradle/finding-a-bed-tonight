@@ -480,6 +480,7 @@ public class ReservationService implements HeldReservationCleaner {
         Map<String, Object> payload = new HashMap<>();
         payload.put("reservation_id", reservationId.toString());
         payload.put("shelter_id", reservation.getShelterId().toString());
+        payload.put(DomainEvent.DV_SHELTER, isOrMayBeDvShelter(reservation.getShelterId()));
         payload.put("tenant_id", tenantId.toString());
         payload.put("population_type", reservation.getPopulationType());
         payload.put("user_id", reservation.getUserId().toString());
@@ -502,6 +503,7 @@ public class ReservationService implements HeldReservationCleaner {
         UUID tenantId = TenantContext.getTenantId();
         Map<String, Object> payload = new HashMap<>();
         payload.put("shelter_id", shelterId.toString());
+        payload.put(DomainEvent.DV_SHELTER, isOrMayBeDvShelter(shelterId));
         payload.put("tenant_id", tenantId.toString());
         payload.put("population_type", populationType);
         payload.put("actor_user_id", actorUserId.toString());
@@ -885,10 +887,16 @@ public class ReservationService implements HeldReservationCleaner {
         }
     }
 
+    /** True as well when the shelter cannot be seen from here, because that can be the reason. */
+    private boolean isOrMayBeDvShelter(UUID shelterId) {
+        return shelterService.findById(shelterId).map(s -> s.isDvShelter()).orElse(true);
+    }
+
     private void publishEvent(String eventType, UUID tenantId, Reservation reservation) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("reservation_id", reservation.getId() != null ? reservation.getId().toString() : null);
         payload.put("shelter_id", reservation.getShelterId().toString());
+        payload.put(DomainEvent.DV_SHELTER, isOrMayBeDvShelter(reservation.getShelterId()));
         payload.put("tenant_id", tenantId.toString());
         payload.put("population_type", reservation.getPopulationType());
         payload.put("user_id", reservation.getUserId().toString());

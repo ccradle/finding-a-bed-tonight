@@ -1385,9 +1385,9 @@ follow-up).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/api/v1/subscriptions` | Any authenticated | Subscribe to events (HMAC-SHA256 webhook delivery) |
-| `GET` | `/api/v1/subscriptions` | Any authenticated | List subscriptions (status, consecutiveFailures, lastError) |
-| `DELETE` | `/api/v1/subscriptions/{id}` | Any authenticated | Cancel subscription (sets CANCELLED, not deleted) |
+| `POST` | `/api/v1/subscriptions` | COC_ADMIN | Subscribe to events (HMAC-SHA256 webhook delivery) |
+| `GET` | `/api/v1/subscriptions` | COC_ADMIN | List subscriptions (status, consecutiveFailures, lastError) |
+| `DELETE` | `/api/v1/subscriptions/{id}` | COC_ADMIN | Cancel subscription (sets CANCELLED, not deleted) |
 | `PATCH` | `/api/v1/subscriptions/{id}/status` | COC_ADMIN+ | Pause/resume (ACTIVE↔PAUSED only, resets failures on re-enable) |
 | `POST` | `/api/v1/subscriptions/{id}/test` | COC_ADMIN+ | Send test event, returns delivery result (status, time, body) |
 | `GET` | `/api/v1/subscriptions/{id}/deliveries` | COC_ADMIN+ | Last 20 delivery attempts (redacted, 1KB truncated) |

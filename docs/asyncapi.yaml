@@ -905,6 +905,7 @@ components:
         this is the first snapshot for the shelter/population combination.
       required:
         - shelter_id
+        - dv_shelter
         - tenant_id
         - shelter_name
         - population_type
@@ -929,6 +930,12 @@ components:
         shelter_name:
           type: string
           description: Human-readable shelter name (denormalized for consumers).
+        dv_shelter:
+          type: boolean
+          description: |
+            Whether the shelter is a DV shelter. Consumers MUST treat a missing
+            value as true, and MUST pass the event only to people with DV access
+            unless it is false. Webhooks receive only events where it is false.
         population_type:
           type: string
           description: |
@@ -1126,6 +1133,7 @@ components:
       required:
         - reservation_id
         - shelter_id
+        - dv_shelter
         - tenant_id
         - population_type
         - user_id
@@ -1143,6 +1151,12 @@ components:
           type: string
           format: uuid
           description: Tenant (Continuum of Care) that owns the shelter.
+        dv_shelter:
+          type: boolean
+          description: |
+            Whether the shelter is a DV shelter. Consumers MUST treat a missing
+            value as true, and MUST pass the event only to people with DV access
+            unless it is false. Webhooks receive only events where it is false.
         population_type:
           type: string
           description: |
