@@ -14,14 +14,14 @@
 ## Pre-Deploy Checklist
 
 - [ ] Confirm v0.30.1 is running: `curl -s https://findabed.org/api/v1/version`
-- [ ] SSH tunnel open: `ssh -i ~/.ssh/fabt-oracle -L 8081:localhost:8081 ubuntu@150.136.221.232`
+- [ ] SSH tunnel open: `ssh -i ~/.ssh/fabt-oracle -L 8081:localhost:8081 ubuntu@<VM_HOST>`
 - [ ] Docker is running on VM: `docker ps`
 
 ## Deploy Steps
 
 ```bash
 # 1. SSH to VM
-ssh -i ~/.ssh/fabt-oracle ubuntu@150.136.221.232
+ssh -i ~/.ssh/fabt-oracle ubuntu@<VM_HOST>
 
 # 2. Pull latest code
 cd ~/finding-a-bed-tonight
@@ -68,7 +68,7 @@ Run from your LOCAL machine (not the VM):
 # Copy updated demo/index.html to the VM's static content directory
 scp -i ~/.ssh/fabt-oracle \
   /c/Development/findABed/demo/index.html \
-  ubuntu@150.136.221.232:/var/www/findabed-docs/demo/index.html
+  ubuntu@<VM_HOST>:/var/www/findabed-docs/demo/index.html
 ```
 
 No nginx restart needed — static files are served directly.
