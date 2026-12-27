@@ -21,6 +21,7 @@ Shelter import files up to 10 MB are accepted. The bed search page no longer rep
 - An HMIS push to WellSky is recorded as failed, with the reason (#350). Delivery to WellSky is not implemented, and the history said it had succeeded. The documents no longer list it as working, and say that no push to a real vendor has been tested.
 - The HMIS export page's Push Now button works (#383). It asks for confirmation, says what happened, and is off when no vendor is set up. It failed without a message.
 - A bed search no longer waits for the database's disk to save its statistics row (#144). A disk pause made the search pause too. If the database crashes, the last moment of search statistics can be lost.
+- A bed search reads all shelters' rules in one query instead of one query per shelter (#391).
 - The five-minute check of bed hold counts reads each shelter's latest count instead of the whole bed history, which only grows.
 
 ### Operations
