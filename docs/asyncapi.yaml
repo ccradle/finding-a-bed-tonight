@@ -182,6 +182,10 @@ channels:
       referral to a DV shelter. The payload contains ZERO client PII —
       only the token ID, shelter ID, tenant ID, and urgency level.
       Designed to support VAWA 34 U.S.C. 12291(b)(2).
+      `responder_user_ids` lists the users who are told about the referral:
+      the shelter's assigned coordinators who have DV access, or the CoC
+      admins when the shelter has none. The list is used inside the
+      application and is not part of what a browser receives.
     x-security:
       dv-access-control: |
         This event ALWAYS relates to DV shelters. ALL consumers MUST hold

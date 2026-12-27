@@ -366,6 +366,26 @@ public class TestAuthHelper {
     public static final String PLATFORM_TEST_PASSWORD = "PlatformTestPwd!@#$1234";
 
     @Autowired(required = false) private JdbcTemplate platformJdbc;
+
+    /**
+     * Assigns a coordinator to a shelter, as the owner role: the shelter may be a DV shelter that
+     * the caller's database session cannot see. Safe to call twice.
+     */
+    public void assignCoordinator(UUID userId, UUID shelterId) {
+        try (var conn = platformJdbc.getDataSource().getConnection()) {
+            conn.createStatement().execute("RESET ROLE");
+            try (var ps = conn.prepareStatement(
+                    "INSERT INTO coordinator_assignment (user_id, shelter_id) VALUES (?, ?) ON CONFLICT DO NOTHING")) {
+                ps.setObject(1, userId);
+                ps.setObject(2, shelterId);
+                ps.executeUpdate();
+            } finally {
+                conn.createStatement().execute("SET ROLE fabt_app");
+            }
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException("could not assign the coordinator", e);
+        }
+    }
     @Autowired(required = false) private PlatformUserRepository platformUserRepository;
     @Autowired(required = false) private PlatformJwtService platformJwtService;
     @Autowired(required = false) private TotpService totpService;

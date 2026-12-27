@@ -179,6 +179,7 @@ public class ReferralTokenService {
         payload.put("tenant_id", tenantId.toString());
         payload.put("referring_user_id", userId.toString());
         payload.put("urgency", urgency);
+        payload.put(RESPONDER_USER_IDS, respondersFor(tenantId, shelterId).stream().map(UUID::toString).toList());
         eventBus.publish(new DomainEvent("dv-referral.requested", tenantId, payload));
 
         dvReferralCounter("requested").increment();
@@ -194,7 +195,7 @@ public class ReferralTokenService {
      */
     @Transactional
     public ReferralToken acceptToken(UUID tokenId, UUID respondedBy) {
-        ReferralToken token = findByIdOrThrow(tokenId);
+        ReferralToken token = findForResponder(tokenId, respondedBy);
 
         if (!token.isPending()) {
             throw new IllegalStateException("Token is not pending: " + token.getStatus());
@@ -247,7 +248,7 @@ public class ReferralTokenService {
             throw new IllegalArgumentException("Rejection reason is required");
         }
 
-        ReferralToken token = findByIdOrThrow(tokenId);
+        ReferralToken token = findForResponder(tokenId, respondedBy);
 
         if (!token.isPending()) {
             throw new IllegalStateException("Token is not pending: " + token.getStatus());
@@ -359,15 +360,52 @@ public class ReferralTokenService {
      * {@code tc_getById_crossTenant_returns404_notForbidden} pins the fix.</p>
      */
     @Transactional(readOnly = true)
-    public ReferralToken findById(UUID tokenId) {
-        return findByIdOrThrow(tokenId);
+    public ReferralToken findById(UUID tokenId, UUID userId) {
+        return findForResponder(tokenId, userId);
+    }
+
+    /** Payload key of {@code dv-referral.requested}: the users who are told about the referral. */
+    public static final String RESPONDER_USER_IDS = "responder_user_ids";
+
+    /**
+     * The people who answer referrals for a shelter: its assigned coordinators who have DV access.
+     * When there are none, the CoC admins, so a referral is not left unseen until escalation.
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> respondersFor(UUID tenantId, UUID shelterId) {
+        List<UUID> assigned = coordinatorAssignmentRepository.findUserIdsByShelterId(shelterId);
+        List<UUID> responders = userService.findDvCoordinatorIds(tenantId).stream()
+                .filter(assigned::contains).toList();
+        if (!responders.isEmpty()) {
+            return responders;
+        }
+        log.warn("DV shelter {} has no assigned coordinator with DV access; its referrals go to the CoC admins",
+                shelterId);
+        return userService.findActiveUserIdsByRole(tenantId, "COC_ADMIN");
+    }
+
+    /** A CoC admin, or a coordinator assigned to the shelter. */
+    private boolean mayRespond(UUID userId, UUID shelterId) {
+        return isAdminActor(userId) || coordinatorAssignmentRepository.isAssigned(userId, shelterId);
+    }
+
+    /**
+     * The referral, for someone who may answer it. Anyone else gets the same "not found" as for an
+     * unknown id, so the answer does not say whether the referral exists.
+     */
+    private ReferralToken findForResponder(UUID tokenId, UUID userId) {
+        ReferralToken token = findByIdOrThrow(tokenId);
+        if (!mayRespond(userId, token.getShelterId())) {
+            throw new NoSuchElementException("Referral token not found: " + tokenId);
+        }
+        return token;
     }
 
     /**
      * Tenant-scoped single-token lookup used by every state-mutating path
      * in this service ({@code acceptToken}, {@code rejectToken},
      * {@code claimToken}, {@code releaseClaim}, {@code reassignToken},
-     * plus the public {@link #findById(UUID)}). Pulls the caller's
+     * plus the public {@link #findById(UUID, UUID)}). Pulls the caller's
      * {@code tenant_id} from {@link TenantContext} and delegates to
      * {@link ReferralTokenRepository#findByIdAndTenantId(UUID, UUID)}.
      * Throws {@link NoSuchElementException} on empty — mapped to 404 by
@@ -687,6 +725,11 @@ public class ReferralTokenService {
                 // tenant. The referral module never imports User.
                 if (!userService.existsByIdInCurrentTenant(request.targetUserId())) {
                     throw new NoSuchElementException("Target user not found in tenant: " + request.targetUserId());
+                }
+                // The named person must be able to open and answer the referral.
+                if (!mayRespond(request.targetUserId(), token.getShelterId())) {
+                    throw new IllegalArgumentException(
+                            "That person is not assigned to this shelter. Assign them to it first, or choose a CoC admin.");
                 }
                 recipientIds = List.of(request.targetUserId());
                 severity = "ACTION_REQUIRED";
