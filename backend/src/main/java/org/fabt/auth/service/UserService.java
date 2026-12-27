@@ -245,6 +245,8 @@ public class UserService {
         if (tokenInvalidated) {
             log.info("Token version incremented to {} for user {} — existing JWTs invalidated",
                     saved.getTokenVersion(), id);
+            // An open live update stream keeps the roles and DV access it was opened with.
+            notificationService.completeEmitterAfterCommit(id);
         }
 
         return saved;
@@ -264,8 +266,8 @@ public class UserService {
 
         User saved = userRepository.save(user);
 
-        // Disconnect SSE stream if connected
-        notificationService.completeEmitter(id);
+        // Disconnect the user's live update streams
+        notificationService.completeEmitterAfterCommit(id);
 
         publishAuditEvent(actorUserId, id, AuditEventType.USER_DEACTIVATED, null, ipAddress);
         log.info("User {} deactivated by {}", id, actorUserId);
