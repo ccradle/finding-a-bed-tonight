@@ -2,6 +2,7 @@
 
 **Version:** v3.2 (2026-11-28 — kernel versions parameterized as `$OLD_K`/`$NEW_K` so the file no longer needs editing per run; three run-#1 bugs fixed in body; READY TO EXECUTE)
 **Scope:** Activate an already-installed kernel by rebooting the FABT prod VM. First authored against live state captured 2026-05-30 (`6.8.0-1049` → `1050`); re-validated 2026-11-28 against live state (`1050` running, `1068` installed by unattended-upgrades, nine security kernels + three libc6 updates pending activation).
+**Template:** [`_template.md`](_template.md)
 **Out of scope:** Applying the non-security upgradable packages (Docker stack, netplan, JDK, etc. — 36 as of 2026-11-28). Those need their own window and their own runbook. See §8.
 
 **How to use this runbook:**
@@ -237,7 +238,7 @@ The reboot itself does **not** touch any of the currently-upgradable packages (2
 2. **Netplan upgrade** (`netplan.io`, `netplan-generator`, `libnetplan0`, `python3-netplan`, `iproute2`) — Oracle Cloud has had netplan regressions before; do not bundle with Docker.
 3. **JDK 25 upgrade** (`temurin-25-jdk`) — build-host only; containers ship their own JRE. Low blast radius but verify the Maven build still passes on the upgraded JDK.
 4. **System utils** (`snapd`, `distro-info-data`, `ubuntu-advantage-tools`, `ubuntu-pro-client*`, `adoptium-ca-certificates`) — bundle into a "minor packages" window.
-5. Consider extracting the §1-§5 shape of this file into `docs/operations/runbooks/_template.md` once we have a second runbook to compare against (avoids premature templating; see secret-rotation-plan §7 item 0).
+5. ~~Extract the shape of this file into a template~~ — done: [`_template.md`](_template.md) (#205). The windows above start from it.
 
 ### Runbook bugs surfaced during first live run (2026-05-30) — all FIXED in v3.2
 

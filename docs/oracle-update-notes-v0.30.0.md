@@ -26,7 +26,7 @@
 ## Step 1 — SSH to Oracle VM
 
 ```bash
-ssh -i ~/.ssh/fabt-oracle ubuntu@150.136.221.232
+ssh -i ~/.ssh/fabt-oracle ubuntu@<VM_HOST>
 ```
 
 ## Step 2 — Pull & Build

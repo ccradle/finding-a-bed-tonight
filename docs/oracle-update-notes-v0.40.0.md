@@ -201,7 +201,7 @@ curl -s https://findabed.org/actuator/prometheus | grep fabt_security_cross_tena
 This proves the CI Karate `subscription-crud` 409 (resolved in PR #125) is NOT a real production race. Run from inside the VM:
 
 ```bash
-ssh -i ~/.ssh/fabt-oracle ubuntu@150.136.221.232
+ssh -i ~/.ssh/fabt-oracle ubuntu@<VM_HOST>
 
 # === ON VM (internal traffic — bypasses demoguard) ===
 
