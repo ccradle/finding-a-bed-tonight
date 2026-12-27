@@ -24,7 +24,8 @@ procedures).
   `scripts/ops/restore-drill.sh`. Quarterly cadence plus one drill
   after every master-KEK rotation.
 - [`runbooks/`](./runbooks) — secret-rotation runbooks
-  (`rotate-*.md`) and the kernel-reboot runbook. Start a new one
+  (`rotate-*.md`), package-upgrade runbooks (`upgrade-*.md`) and the
+  kernel-reboot runbook. Start a new one
   from [`runbooks/_template.md`](./runbooks/_template.md).
 - [`screenshots/`](./screenshots) — annotated screenshots used by
   the user guide. Captured via
