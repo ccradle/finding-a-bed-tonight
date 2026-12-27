@@ -163,7 +163,7 @@ fi
 
 if [[ "$BACKEND_ONLY" == false ]]; then
     if ! command -v node &>/dev/null; then
-        err "Node.js not found. Install Node.js 20+ and try again."
+        err "Node.js not found. Install Node.js 22+ and try again."
         exit 1
     fi
 fi

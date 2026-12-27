@@ -37,7 +37,7 @@ An open-source platform that shows real-time shelter bed availability across an 
 ## Quick Start (Developers)
 
 ```bash
-# Prerequisites: Java 25, Maven 3.9+, Docker, Node.js 20+
+# Prerequisites: Java 25, Maven 3.9+, Docker, Node.js 22+
 git clone https://github.com/ccradle/finding-a-bed-tonight.git
 cd finding-a-bed-tonight
 ./dev-start.sh                    # PostgreSQL + backend + frontend
