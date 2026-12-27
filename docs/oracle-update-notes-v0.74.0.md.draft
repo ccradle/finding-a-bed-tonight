@@ -171,12 +171,12 @@ mv /var/www/findabed-docs/infra ~/fabt-backups/website-infra-pre-v0.74.0
 ```
 
 ### 5.7. Make slow queries readable
-No restart. Run it once the backend is UP. The script turns off logging of typed values before it turns on the 500 ms limit, and keeps the statistics from the application's role.
+No restart. Run it once the backend is UP. The script turns off logging of typed values before it turns on the 500 ms limit, and keeps the statistics from the application's role. A statement typed by hand with a value in its text is still logged if it runs over 500 ms: in a manual session that touches personal data, run `SET log_min_duration_statement = -1;` first.
 ```bash
 P=finding-a-bed-tonight-postgres-1
 docker exec $P psql -U fabt -d fabt -tAc "SHOW shared_preload_libraries"          # contains pg_stat_statements; if not, skip §5.7
 docker exec -i $P psql -U fabt -d fabt < scripts/ops/postgres-query-visibility.sql
-docker exec $P psql -U fabt -d fabt -tAc "SELECT name||'='||setting FROM pg_settings WHERE name IN ('log_min_duration_statement','log_parameter_max_length','log_parameter_max_length_on_error')"   # 500, 0, 0
+docker exec $P psql -U fabt -d fabt -tAc "SELECT name||'='||setting FROM pg_settings WHERE name IN ('log_min_duration_statement','log_parameter_max_length','log_parameter_max_length_on_error','pg_stat_statements.track_utility') ORDER BY name"   # 500, 0, 0, off
 docker exec $P psql -U fabt -d fabt -tAc "SELECT has_table_privilege('fabt_app','pg_stat_statements','select')"   # f
 ```
 

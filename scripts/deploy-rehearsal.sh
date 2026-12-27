@@ -1650,6 +1650,9 @@ grep -qE 'duration: .*pg_sleep' "$ARTIFACT_DIR/step-8.23.pglog" && ok "  a query
 grep -q 'TYPEDVALUE823' "$ARTIFACT_DIR/step-8.23.pglog" && fail "STEP_8.23_VALUES" "a typed value reached the Postgres log" || ok "  its value is not"
 VIS_OWNER="$(rehearsal_psql "select count(*) > 0 from pg_stat_statements" 2>/dev/null | tr -d '[:space:]' || true)"
 [[ "$VIS_OWNER" == "t" ]] && ok "  the owner can read query statistics" || fail "STEP_8.23_OWNER" "the owner cannot read pg_stat_statements"
+rehearsal_psql "DO \$\$ BEGIN PERFORM 'UTILVALUE823'; END \$\$" >/dev/null 2>&1 || true
+VIS_UTIL="$(rehearsal_psql "select count(*) from pg_stat_statements where query like '%UTILVALUE823%' and query not like '%pg_stat_statements%'" | tr -d '[:space:]')"
+[[ "$VIS_UTIL" == "0" ]] && ok "  a command typed with a value in it is not recorded" || fail "STEP_8.23_UTILITY" "a DO block's text is in pg_stat_statements"
 VIS_APP="$(rehearsal_psql "select has_table_privilege('fabt_app', 'pg_stat_statements', 'select')" | tr -d '[:space:]')"
 [[ "$VIS_APP" == "f" ]] && ok "  the application's role cannot" || fail "STEP_8.23_APP" "fabt_app can read pg_stat_statements"
 
