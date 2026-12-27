@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when a tracked file holds a login with a numeric address (user@1.2.3.4).
+# Fails when a tracked file holds a login with a numeric address (user@ followed by an IPv4 address).
 # Server addresses are kept out of the repository: write <VM_HOST> instead.
 # Loopback and private addresses are allowed.
 set -euo pipefail
