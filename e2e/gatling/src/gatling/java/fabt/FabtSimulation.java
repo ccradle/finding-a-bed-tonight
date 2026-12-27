@@ -3,12 +3,16 @@ package fabt;
 import io.gatling.javaapi.core.Simulation;
 import io.gatling.javaapi.http.HttpProtocolBuilder;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 import static io.gatling.javaapi.http.HttpDsl.http;
 
@@ -23,6 +27,7 @@ public abstract class FabtSimulation extends Simulation {
 
     protected static final String BASE_URL = System.getProperty("baseUrl", "http://localhost:8080");
     protected static final String TENANT_SLUG = "dev-coc";
+    private static final HttpClient SETUP_CLIENT = HttpClient.newHttpClient();
 
     protected static String acquireToken(String email, String password) {
         try {
@@ -49,6 +54,35 @@ public abstract class FabtSimulation extends Simulation {
 
     protected static final String OUTREACH_TOKEN = acquireToken("outreach@dev.fabt.org", "admin123");
     protected static final String COCADMIN_TOKEN = acquireToken("cocadmin@dev.fabt.org", "admin123");
+
+    /**
+     * Signs in separate outreach workers, creating the ones that are missing. Live update tests need
+     * them because the server keeps one stream per user: a second stream closes the first.
+     */
+    protected static List<String> outreachWorkerTokens(int count) {
+        return IntStream.rangeClosed(1, count).parallel().mapToObj(i -> {
+            String email = "load-outreach-" + i + "@dev.fabt.org";
+            HttpRequest create = HttpRequest.newBuilder(URI.create(BASE_URL + "/api/v1/users"))
+                    .header("Authorization", "Bearer " + COCADMIN_TOKEN)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(String.format(
+                            "{\"email\":\"%s\",\"displayName\":\"Load test %d\",\"password\":\"LoadTest-2026!\",\"roles\":[\"OUTREACH_WORKER\"]}",
+                            email, i)))
+                    .build();
+            try {
+                int status = SETUP_CLIENT.send(create, HttpResponse.BodyHandlers.discarding()).statusCode();
+                if (status != 201 && status != 409) {
+                    throw new IllegalStateException("Creating a load test user answered " + status);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+            return acquireToken(email, "LoadTest-2026!");
+        }).toList();
+    }
 
     protected HttpProtocolBuilder httpProtocol = http
             .baseUrl(BASE_URL)
