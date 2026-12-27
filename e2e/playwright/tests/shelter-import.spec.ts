@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures/auth.fixture';
 
 /**
@@ -33,6 +34,44 @@ test.describe('Shelter Import (Issue #65)', () => {
     const refLink = quickStart.locator('a[target="_blank"]');
     await expect(refLink).toBeVisible();
   });
+
+  test('the template links download CSV files with the same columns', async ({ adminPage }) => {
+    await adminPage.goto('/coordinator/import/211');
+    const links = adminPage.getByTestId('import-quick-start').locator('a[download]');
+    const headers: string[] = [];
+    for (const i of [0, 1]) {
+      const download = adminPage.waitForEvent('download');
+      await links.nth(i).click();
+      const text = await readFile(await (await download).path(), 'utf8');
+      headers.push(text.split(/\r?\n/)[0]);
+    }
+    // The app's own page would come back instead if the files were missing.
+    expect(headers[0]).toMatch(/^name,addressStreet,addressCity/);
+    expect(headers[1]).toBe(headers[0]);
+  });
+
+  test('a 9 MB file gets through to the app', async ({ adminPage, request }) => {
+    test.skip(!process.env.NGINX, 'the limit is in nginx');
+    await adminPage.goto('/coordinator/import/211');
+    const token = await adminPage.evaluate(() => localStorage.getItem('fabt_access_token'));
+    const row = `Large File Test,100 Test St,Raleigh,NC,27601,${'x'.repeat(900)}\n`;
+    const csv = 'name,addressStreet,addressCity,addressState,addressZip,notes\n' + row.repeat(Math.floor((9 * 1024 * 1024) / row.length));
+    const response = await request.post('/api/v1/import/211/preview', {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: { file: csvFile('large.csv', csv) },
+    });
+    expect(response.status()).toBe(200);
+    expect((await response.json()).totalRows).toBeGreaterThan(9_000);
+  });
+
+  for (const path of ['/coordinator/import/211', '/coordinator/import/hsds']) {
+    test(`a file over 10 MB is refused with the reason: ${path}`, async ({ adminPage }) => {
+      await adminPage.goto(path);
+      await adminPage.locator('input[type="file"]').setInputFiles({ name: 'huge.csv', mimeType: 'text/csv', buffer: Buffer.alloc(10 * 1024 * 1024 + 1, 'x') });
+      await expect(adminPage.getByTestId('import-error')).toContainText('larger than 10 MB');
+      await expect(adminPage.getByText('huge.csv')).toHaveCount(0);
+    });
+  }
 
   test('7.2: upload valid CSV → preview → commit → shelters created', async ({ adminPage }) => {
     await adminPage.goto('/coordinator/import/211');

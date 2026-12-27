@@ -1,5 +1,6 @@
 import { useState, useRef, type DragEvent } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
+import { MAX_IMPORT_BYTES } from '../utils/importFile';
 import { api, ApiError } from '../services/api';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
@@ -34,6 +35,15 @@ export function TwoOneOneImportPage() {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [step, setStep] = useState<'upload' | 'preview' | 'done'>('upload');
 
+  const chooseFile = (chosen: File) => {
+    const tooLarge = chosen.size > MAX_IMPORT_BYTES;
+    setFile(tooLarge ? null : chosen);
+    setPreview(null);
+    setResult(null);
+    setError(tooLarge ? intl.formatMessage({ id: 'import.fileTooLarge' }) : null);
+    setStep('upload');
+  };
+
   const handleDragOver = (e: DragEvent) => {
     e.preventDefault();
     setDragOver(true);
@@ -48,24 +58,12 @@ export function TwoOneOneImportPage() {
     e.preventDefault();
     setDragOver(false);
     const droppedFile = e.dataTransfer.files[0];
-    if (droppedFile) {
-      setFile(droppedFile);
-      setPreview(null);
-      setResult(null);
-      setError(null);
-      setStep('upload');
-    }
+    if (droppedFile) chooseFile(droppedFile);
   };
 
   const handleFileSelect = () => {
     const selected = fileInputRef.current?.files?.[0];
-    if (selected) {
-      setFile(selected);
-      setPreview(null);
-      setResult(null);
-      setError(null);
-      setStep('upload');
-    }
+    if (selected) chooseFile(selected);
   };
 
   const handlePreview = async () => {
@@ -154,7 +152,7 @@ export function TwoOneOneImportPage() {
       </h2>
 
       {error && (
-        <div
+        <div data-testid="import-error"
           style={{
             backgroundColor: color.errorBg,
             color: color.error,
