@@ -18,7 +18,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 
 import org.fabt.hmis.adapter.HmisVendorAdapter;
-import org.fabt.hmis.adapter.NoOpAdapter;
 import org.fabt.hmis.domain.HmisAuditEntry;
 import org.fabt.hmis.domain.HmisInventoryRecord;
 import org.fabt.hmis.domain.HmisOutboxEntry;
@@ -52,7 +51,6 @@ public class HmisPushService {
     private final MeterRegistry meterRegistry;
     private final JdbcTemplate jdbcTemplate;
     private final Map<String, HmisVendorAdapter> adaptersByType;
-    private final NoOpAdapter noOpAdapter;
 
     public HmisPushService(HmisTransformer transformer,
                            HmisConfigService configService,
@@ -62,8 +60,7 @@ public class HmisPushService {
                            ObjectMapper objectMapper,
                            MeterRegistry meterRegistry,
                            JdbcTemplate jdbcTemplate,
-                           List<HmisVendorAdapter> adapters,
-                           NoOpAdapter noOpAdapter) {
+                           List<HmisVendorAdapter> adapters) {
         this.transformer = transformer;
         this.configService = configService;
         this.outboxRepository = outboxRepository;
@@ -72,10 +69,8 @@ public class HmisPushService {
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
         this.jdbcTemplate = jdbcTemplate;
-        this.noOpAdapter = noOpAdapter;
 
         this.adaptersByType = adapters.stream()
-                .filter(a -> !(a instanceof NoOpAdapter))
                 .collect(Collectors.toMap(HmisVendorAdapter::vendorType, Function.identity()));
 
         // Dead letter gauge
@@ -178,8 +173,6 @@ public class HmisPushService {
     }
 
     private void processEntry(HmisOutboxEntry entry) {
-        HmisVendorAdapter adapter = adaptersByType.getOrDefault(entry.getVendorType(), noOpAdapter);
-
         // Find vendor config for this entry
         List<HmisVendorConfig> vendors = configService.getEnabledVendors(entry.getTenantId());
         HmisVendorConfig config = vendors.stream()
@@ -200,6 +193,10 @@ public class HmisPushService {
                     entry.getPayload(),
                     objectMapper.getTypeFactory().constructCollectionType(List.class, HmisInventoryRecord.class));
 
+            HmisVendorAdapter adapter = adaptersByType.get(entry.getVendorType());
+            if (adapter == null) {
+                throw new UnsupportedOperationException("Nothing was sent: no adapter for " + entry.getVendorType());
+            }
             adapter.push(records, config);
 
             // Success
@@ -220,7 +217,7 @@ public class HmisPushService {
 
             pushFailureCounter(entry.getVendorType()).increment();
 
-            if (entry.getRetryCount() + 1 >= MAX_RETRIES) {
+            if (e instanceof UnsupportedOperationException || entry.getRetryCount() + 1 >= MAX_RETRIES) {
                 outboxRepository.updateStatus(entry.getId(), "DEAD_LETTER", e.getMessage());
                 auditRepository.insert(new HmisAuditEntry(
                         entry.getTenantId(), entry.getVendorType(), 0,

@@ -22,6 +22,11 @@ fabt_backup_last_run_success                    # scripts/ops/db-backup.sh:60 (n
 fabt_backup_last_success_timestamp_seconds      # scripts/ops/db-backup.sh:56 (node-exporter textfile)
 fabt_backup_kek_generation                      # scripts/ops/db-backup.sh:69 (node-exporter textfile)
 
+# Written by scripts/ops/sensitive-copies-metric.sh, same route (#214).
+fabt_sensitive_copies_count                     # scripts/ops/sensitive-copies-metric.sh (node-exporter textfile)
+fabt_sensitive_copies_oldest_timestamp_seconds  # scripts/ops/sensitive-copies-metric.sh (node-exporter textfile)
+fabt_sensitive_copies_checked_timestamp_seconds # scripts/ops/sensitive-copies-metric.sh (node-exporter textfile)
+
 # --- conditional beans ------------------------------------------------------------
 # AuditChainAnchorJobConfig is @ConditionalOnProperty(fabt.oci.audit-anchor.enabled);
 # CI and dev run without it, so its gauge is absent there. Prod enables it.

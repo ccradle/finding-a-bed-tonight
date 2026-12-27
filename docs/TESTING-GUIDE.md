@@ -24,7 +24,7 @@ You need these tools installed (the [`dev-start.sh`](../dev-start.sh) script wil
 - **Java 25+** — backend builds and runs on Java 25.
 - **Maven 3.9+** — the build tool. We **never** use `gradle` (see [`feedback_maven_not_gradle.md`](https://github.com/anthropics/claude-code/) memory).
 - **Docker Desktop** — required for Testcontainers (real Postgres) and the dev stack.
-- **Node 20+** — for the frontend and the Karate runner.
+- **Node 22+** — for the frontend and the Karate runner.
 - **Git Bash** (Windows) or any POSIX shell (macOS/Linux).
 
 If you can run this, you're ready:

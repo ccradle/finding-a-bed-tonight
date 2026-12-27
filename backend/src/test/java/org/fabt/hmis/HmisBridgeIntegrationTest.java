@@ -249,6 +249,34 @@ class HmisBridgeIntegrationTest extends BaseIntegrationTest {
                 "Body should signal missing_confirmation: " + resp.getBody());
     }
 
+    @Test
+    void push_toAVendorWeCannotDeliverTo_isRecordedAsFailed() {
+        jdbcTemplate.update("""
+                UPDATE tenant SET config = COALESCE(config, '{}'::jsonb)
+                    || '{"hmis_vendors":[{"type":"WELLSKY","base_url":"https://vendor.example"}]}'::jsonb
+                WHERE id = ?""", tenantId);
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.addAll(adminHeaders);
+            headers.set("X-Confirm-HMIS-Push", "CONFIRM");
+            ResponseEntity<String> push = restTemplate.exchange(
+                    "/api/v1/hmis/push", HttpMethod.POST, new HttpEntity<>(headers), String.class);
+            assertEquals(HttpStatus.OK, push.getStatusCode());
+            assertTrue(push.getBody().contains("\"outboxEntriesCreated\":1"), push.getBody());
+
+            String history = restTemplate.exchange("/api/v1/hmis/history?vendorType=WELLSKY", HttpMethod.GET,
+                    new HttpEntity<>(adminHeaders), String.class).getBody();
+            assertFalse(history.contains("SUCCESS"), "nothing was delivered: " + history);
+            assertTrue(history.contains("FAILED") && history.contains("not implemented"), history);
+            assertEquals(List.of("DEAD_LETTER"), TenantContext.callWithContext(tenantId, false, () ->
+                    jdbcTemplate.queryForList(
+                            "SELECT status FROM hmis_outbox WHERE tenant_id = ? AND vendor_type = 'WELLSKY'",
+                            String.class, tenantId)));
+        } finally {
+            jdbcTemplate.update("UPDATE tenant SET config = config - 'hmis_vendors' WHERE id = ?", tenantId);
+        }
+    }
+
     private void createShelter(String name, boolean dvShelter) {
         String body = String.format("""
                 {

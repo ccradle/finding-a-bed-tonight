@@ -18,6 +18,7 @@ import { SSE_REFERRAL_UPDATE, SSE_AVAILABILITY_UPDATE } from '../hooks/useNotifi
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useAuth } from '../auth/useAuth';
 import { useActiveCounties } from '../hooks/useActiveCounties';
+import { groupedRefresh } from '../utils/groupedRefresh';
 import { EligibilityCriteriaDisplay } from '../components/EligibilityCriteriaDisplay';
 import { parseEligibilityCriteria } from '../types/eligibilityCriteria';
 import { HoldDialog, type HoldAttribution } from '../components/HoldDialog';
@@ -201,6 +202,7 @@ interface SurgeEventResponse {
 interface ReservationResponse {
   id: string;
   shelterId: string;
+  shelterName: string | null;
   populationType: string;
   status: string;
   expiresAt: string;
@@ -283,6 +285,7 @@ export function OutreachSearch() {
   // Queued holds state (offline)
   interface QueuedHold {
     shelterId: string;
+    shelterName: string;
     populationType: string;
     idempotencyKey: string;
     timestamp: number;
@@ -312,9 +315,10 @@ export function OutreachSearch() {
     setReferralModal({ shelterId: asked.shelterId, shelterName: asked.shelterName, popType: asked.populationType });
   }, [asked, isOnline, navigate, location.pathname, location.search, location.hash]);
 
-  const fetchBeds = useCallback(async () => {
+  /** `keepList`: leave the results on screen until the new ones arrive. */
+  const fetchBeds = useCallback(async (keepList = false) => {
     const seq = ++searchSeq.current;
-    setLoading(true);
+    if (!keepList) setLoading(true);
     setError(null);
     try {
       const body: Record<string, unknown> = {};
@@ -504,14 +508,20 @@ export function OutreachSearch() {
   // Auto-refresh on SSE notifications
   useEffect(() => {
     const handleReferralUpdate = () => { fetchReferrals(); };
-    const handleAvailabilityUpdate = () => { fetchBeds(); };
     window.addEventListener(SSE_REFERRAL_UPDATE, handleReferralUpdate);
-    window.addEventListener(SSE_AVAILABILITY_UPDATE, handleAvailabilityUpdate);
+    return () => window.removeEventListener(SSE_REFERRAL_UPDATE, handleReferralUpdate);
+  }, [fetchReferrals]);
+
+  // Every bed update in the CoC arrives here, so a busy evening brings many at once (#380).
+  useEffect(() => {
+    // The list stays up meanwhile: the person may be about to tap a shelter.
+    const beds = groupedRefresh(() => fetchBeds(true));
+    window.addEventListener(SSE_AVAILABILITY_UPDATE, beds.signal);
     return () => {
-      window.removeEventListener(SSE_REFERRAL_UPDATE, handleReferralUpdate);
-      window.removeEventListener(SSE_AVAILABILITY_UPDATE, handleAvailabilityUpdate);
+      window.removeEventListener(SSE_AVAILABILITY_UPDATE, beds.signal);
+      beds.cancel();
     };
-  }, [fetchReferrals, fetchBeds]);
+  }, [fetchBeds]);
 
   // Countdown timer for active reservations
   useEffect(() => {
@@ -552,7 +562,7 @@ export function OutreachSearch() {
 
   const submitHold = async (attribution: HoldAttribution): Promise<void> => {
     if (!holdDialog) return;
-    const { shelterId, populationType: popType } = holdDialog;
+    const { shelterId, shelterName, populationType: popType } = holdDialog;
     setHoldingShelterId(shelterId);
     setHoldPopType(popType);
     // Body assembled with attribution mixed in — null/undefined fields
@@ -567,6 +577,7 @@ export function OutreachSearch() {
         const key = await enqueueAction('HOLD_BED', '/api/v1/reservations', 'POST', body);
         setQueuedHolds(prev => [...prev, {
           shelterId,
+          shelterName,
           populationType: popType,
           idempotencyKey: key,
           timestamp: Date.now(),
@@ -597,6 +608,7 @@ export function OutreachSearch() {
         const key = await enqueueAction('HOLD_BED', '/api/v1/reservations', 'POST', body);
         setQueuedHolds(prev => [...prev, {
           shelterId,
+          shelterName,
           populationType: popType,
           idempotencyKey: key,
           timestamp: Date.now(),
@@ -964,7 +976,6 @@ export function OutreachSearch() {
             <div style={{ border: `2px solid ${color.border}`, borderTop: 'none', borderRadius: '0 0 12px 12px', padding: '12px 16px' }}>
               {/* Queued holds (offline) */}
               {queuedHolds.map((qh) => {
-                const shelterResult = results.find(r => r.shelterId === qh.shelterId);
                 const minutesAgo = Math.floor((Date.now() - qh.timestamp) / 60000);
                 return (
                   <div key={qh.idempotencyKey} data-testid={`queued-hold-${qh.shelterId}`} style={{
@@ -973,7 +984,7 @@ export function OutreachSearch() {
                   }}>
                     <div>
                       <div style={{ fontWeight: weight.bold, fontSize: text.base, color: color.text }}>
-                        {shelterResult?.shelterName || qh.shelterId.substring(0, 8)}
+                        {qh.shelterName}
                       </div>
                       <div style={{ fontSize: text.xs, color: color.textTertiary }}>
                         {getPopulationTypeLabel(qh.populationType, intl)}
@@ -1027,7 +1038,7 @@ export function OutreachSearch() {
                 const mins = Math.floor(res.remainingSeconds / 60);
                 const secs = res.remainingSeconds % 60;
                 const isExpiring = res.remainingSeconds < 300;
-                const shelterResult = results.find(r => r.shelterId === res.shelterId);
+                const shelterName = res.shelterName ?? intl.formatMessage({ id: 'myHolds.shelterNameMissing' });
                 return (
                   <div key={res.id} style={{
                     padding: '12px 0', borderBottom: `1px solid ${color.borderLight}`,
@@ -1044,10 +1055,10 @@ export function OutreachSearch() {
                         }}
                         aria-label={intl.formatMessage(
                           { id: 'reservations.viewShelter', defaultMessage: 'View details for {shelter}' },
-                          { shelter: shelterResult?.shelterName || res.shelterId.substring(0, 8) }
+                          { shelter: shelterName }
                         )}
                       >
-                        {shelterResult?.shelterName || res.shelterId.substring(0, 8)}
+                        {shelterName}
                       </button>
                       <div style={{ fontSize: text.xs, color: color.textTertiary }}>
                         {getPopulationTypeLabel(res.populationType, intl)}

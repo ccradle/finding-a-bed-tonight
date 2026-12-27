@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-// TODO: configure max upload size in application.yml (e.g., spring.servlet.multipart.max-file-size=10MB)
 
 @RestController
 @RequestMapping("/api/v1/import")

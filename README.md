@@ -29,7 +29,7 @@ An open-source platform that shows real-time shelter bed availability across an 
 
 - **[Platform Walkthrough](https://ccradle.github.io/findABed/demo/index.html)** — 20 annotated screenshots with story-driven narrative
 - **[DV Referral Flow](https://ccradle.github.io/findABed/demo/dvindex.html)** — privacy-preserving referral for DV shelters
-- **[HMIS Bridge](https://ccradle.github.io/findABed/demo/hmisindex.html)** — automated data push to HMIS vendors
+- **[HMIS Bridge](https://ccradle.github.io/findABed/demo/hmisindex.html)** — prepares bed inventory for HMIS vendors
 - **[CoC Analytics](https://ccradle.github.io/findABed/demo/analyticsindex.html)** — utilization trends, demand signals, HIC/PIT export
 
 ---
@@ -37,7 +37,7 @@ An open-source platform that shows real-time shelter bed availability across an 
 ## Quick Start (Developers)
 
 ```bash
-# Prerequisites: Java 25, Maven 3.9+, Docker, Node.js 20+
+# Prerequisites: Java 25, Maven 3.9+, Docker, Node.js 22+
 git clone https://github.com/ccradle/finding-a-bed-tonight.git
 cd finding-a-bed-tonight
 ./dev-start.sh                    # PostgreSQL + backend + frontend
@@ -72,7 +72,7 @@ Full setup guide: [For Developers](docs/FOR-DEVELOPERS.md#prerequisites)
 - Soft-hold reservations with configurable hold duration (default 90 min)
 - Self-service password change and admin-initiated password reset (NIST 800-63B, JWT invalidation)
 - DV shelter protection: zero-PII opaque referral, database-level Row Level Security, address redaction
-- HMIS bridge: automated push to Clarity, WellSky, ClientTrack with DV aggregation
+- HMIS bridge: prepares and queues bed inventory for Clarity and ClientTrack, with DV aggregation (not yet tested with a real vendor; WellSky delivery is not implemented)
 - CoC analytics: utilization trends, demand signals, HIC/PIT export (HUD Inventory.csv FY2024+ format)
 - WCAG 2.1 AA: self-assessed ACR, axe-core CI gate, session timeout warning, virtual screen reader tests
 - OAuth2 SSO: Google, Microsoft, Keycloak with per-tenant provider management (authorization-code + PKCE; the redirect URI is derived from the public origin, v0.61.0)

@@ -1,0 +1,11 @@
+# deploy/systemd/fabt-sensitive-copies.timer — hourly; see fabt-sensitive-copies.service.
+[Unit]
+Description=FABT: hourly count of leftover sensitive copies
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

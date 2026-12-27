@@ -23,7 +23,7 @@ jobs:
     # updating the pin (and without CODEOWNERS re-review) will fail CI
     # before the drift ever reaches prod.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify release-gate pins
         run: bash scripts/ci/verify-release-gate-pins.sh
 
@@ -37,7 +37,7 @@ jobs:
     # compose on the VM going forward. See the script docstring +
     # docs/runbook.md -> 'Flyway Out-of-Order Posture' for rationale.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # need full history to diff PR against base
       - name: Check new migrations against HWM
@@ -46,6 +46,10 @@ jobs:
         run: bash scripts/ci/check-flyway-migration-versions.sh
       - name: Compose publishes ports on 127.0.0.1 only
         run: bash scripts/ci/check-compose-loopback-ports.sh
+      - name: No server address in tracked files
+        run: bash scripts/ci/check-no-server-address.sh
+      - name: Build steps are pinned to a commit
+        run: bash scripts/ci/check-actions-pinned.sh
 
   prometheus-rules:
     name: Prometheus rules (promtool check + unit tests)
@@ -54,7 +58,7 @@ jobs:
     # Same pinned image as prod (prom/prometheus:v2.51.0). Mirrors rehearsal
     # Step 4.5 so a broken or regressed rule cannot reach main.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download promtool image (Docker Hub sometimes refuses a request)
         run: |
           for attempt in 1 2 3 4; do
@@ -85,9 +89,11 @@ jobs:
     # refusal paths (empty, unparseable, shrink, nginx -t failure) and that the
     # live include is never touched before validation.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run self-test
         run: bash scripts/ops/refresh-cloudflare-ranges.test.sh
+      - name: Run sensitive-copies self-test (#214)
+        run: bash scripts/ops/sensitive-copies-metric.test.sh
       # db-backup-offsite-restore-drill (#244): proves the nightly backup script end to end
       # against a throwaway postgres:16 — manifest fields, metrics file, decrypt + checksum,
       # pg_restore --list, and the failure path (success=0, previous timestamp retained).
@@ -107,15 +113,15 @@ jobs:
     name: Maven dependency cache (seed once per pom hash, #227)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (exact pom hash)
         id: restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -127,7 +133,7 @@ jobs:
         run: bash scripts/ci/mvn-seed-cache.sh
       - name: Save ~/.m2 (only when the seed succeeded)
         if: steps.restore.outputs.cache-hit != 'true' && steps.seed.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -137,15 +143,15 @@ jobs:
     runs-on: ubuntu-latest
     needs: [maven-deps]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (seeded by maven-deps; exact key)
         id: m2
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -166,14 +172,14 @@ jobs:
     # Fails on a high or critical advisory, and when the lookup itself cannot run. A new advisory can
     # turn this red with no code change: update the library, do not switch the check off.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (seeded by maven-deps; exact key)
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -198,15 +204,15 @@ jobs:
     # tag via the default Surefire configuration. This dedicated job
     # builds the image and runs the subset via `-P pgaudit-tests`.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (seeded by maven-deps; exact key)
         id: m2
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -223,14 +229,14 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" test -P pgaudit-tests --batch-mode --no-transfer-progress
 
   frontend:
-    name: Frontend (Node 20 + Vite)
+    name: Frontend (Node 24 + Vite)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -259,7 +265,7 @@ jobs:
     name: Legal Language Scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Scan for overclaimed compliance language
         run: bash infra/scripts/legal-language-scan.sh .
 
@@ -274,7 +280,7 @@ jobs:
     name: Feedback Link Discipline
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check target=_blank pairing + GH URL allowlist
         run: bash scripts/ci/check-feedback-link-discipline.sh
 
@@ -290,7 +296,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Detect new @TenantUnscopedCache / @TenantScopedByConstruction usages
@@ -340,7 +346,7 @@ jobs:
           fi
       - name: Post review-required comment
         if: steps.detect.outputs.new_usages != '0'
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const newUsages = '${{ steps.detect.outputs.new_usages }}';
@@ -381,7 +387,7 @@ jobs:
     name: Phase B RLS test-discipline (no naked audit queries)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Reject naked jdbcTemplate queries on RLS'd tables
         # Post-Phase-B, FORCE RLS on audit_events + 6 others filters all
         # rows when app.tenant_id is empty. Tests that query these tables
@@ -437,21 +443,21 @@ jobs:
     permissions:
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (seeded by maven-deps; exact key)
         id: m2
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -465,21 +471,21 @@ jobs:
         working-directory: backend
         run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" package -DskipTests --batch-mode --no-transfer-progress
       - name: Build and push backend image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infra/docker/Dockerfile.backend
           push: true
           tags: ghcr.io/ccradle/finding-a-bed-tonight-backend:${{ github.sha }},ghcr.io/ccradle/finding-a-bed-tonight-backend:latest
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Build frontend
         working-directory: frontend
         run: npm ci && npm run build
       - name: Build and push frontend image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infra/docker/Dockerfile.frontend

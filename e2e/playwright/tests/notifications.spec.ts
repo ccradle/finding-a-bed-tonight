@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
+import { quietNotificationStream } from '../helpers/visual';
 import { newIsolatedUserPage } from '../helpers/test-users';
 
 /**
@@ -100,7 +101,8 @@ test.describe('Notification Bell', () => {
   });
 
   test('Dismissing every notification leaves the empty state', async ({ outreachPage: page }) => {
-    // Two fixed notifications: the shared user's own list grows with every run on a reused local database.
+    // Two fixed notifications and no live ones: other tests' bed updates would join the list.
+    await quietNotificationStream(page);
     const items = [1, 2].map((n) => ({
       id: `00000000-0000-4000-8000-00000000004${n}`, type: 'reservation.expired', severity: 'INFO',
       payload: JSON.stringify({ shelterName: `Test Shelter ${n}`, reservationId: `00000000-0000-4000-8000-00000000005${n}` }),

@@ -1466,7 +1466,7 @@ The read timeout is enforced via `JdkClientHttpRequestFactory.setReadTimeout()` 
 
 **HIC (Housing Inventory Count)** — Annual HUD report of all beds and units dedicated to homeless populations in a CoC. FABT generates HIC CSV exports from bed availability snapshots.
 
-**HMIS Bridge** — System module that pushes bed inventory (HMIS Element 2.07) to external HMIS vendors (Clarity, WellSky, ClientTrack) via async outbox pattern with hourly scheduling.
+**HMIS Bridge** — System module that pushes bed inventory (HMIS Element 2.07) to external HMIS vendors (Clarity, ClientTrack; WellSky delivery is not implemented) via async outbox pattern with hourly scheduling.
 
 **Small-Cell Suppression** — Privacy technique applied to DV analytics: suppress aggregations with fewer than 3 distinct shelters or fewer than 5 beds to prevent identification of individual DV shelters.
 
@@ -1550,7 +1550,7 @@ finding-a-bed-tonight/
 │       │   │   ├── api/HmisExportController.java      # Admin endpoints: status, preview, history, push, vendors
 │       │   │   ├── adapter/HmisVendorAdapter.java     # Strategy interface per vendor
 │       │   │   ├── adapter/ClarityAdapter.java        # Bitfocus REST API push
-│       │   │   ├── adapter/WellSkyAdapter.java        # HMIS CSV generation
+│       │   │   ├── adapter/WellSkyAdapter.java        # Not implemented: fails, never reports success
 │       │   │   ├── service/HmisPushService.java       # Outbox orchestrator with retry + audit
 │       │   │   ├── service/HmisTransformer.java       # bed_availability → HMIS Element 2.07 (DV aggregation)
 │       │   │   └── schedule/HmisPushScheduler.java    # @Scheduled hourly push
@@ -1870,7 +1870,7 @@ finding-a-bed-tonight/
 ### Completed: HMIS Bridge
 
 - [x] Async push adapter: bed inventory (Element 2.07) to HMIS vendors — no client PII required
-- [x] Strategy pattern: ClarityAdapter (REST), WellSkyAdapter (CSV), ClientTrackAdapter (REST), NoOpAdapter
+- [x] Strategy pattern: ClarityAdapter (REST), ClientTrackAdapter (REST), WellSkyAdapter (delivery not implemented; pushes are recorded as failed)
 - [x] Outbox pattern: survives restart, 3 retries, dead letter with manual retry
 - [x] DV shelter aggregation: individual DV shelter occupancy never pushed — summed across all DV shelters
 - [x] Admin UI: HMIS Export tab with status, data preview (DV filter), export history, Push Now
@@ -2018,7 +2018,7 @@ Most of these are already present from regular dev work:
 |---|---|
 | Docker Desktop (Engine 24+) | Runs rehearsal containers; `docker compose alpha dry-run` requires Engine 24+ |
 | Maven (`mvn`) | Backend build (`mvn clean package -DskipTests`) |
-| Node 20+ + Playwright (`npx playwright`) | Playwright smoke spec |
+| Node 22+ + Playwright (`npx playwright`) | Playwright smoke spec |
 | `jq` | JSON parsing in health-check assertions |
 | `envsubst` | Renders `deploy/alertmanager.yml.tmpl` → `~/.fabt-rehearsal/alertmanager.yml` |
 | Python 3 | ntfy stub HTTP server (built-in `http.server`; no pip install) |

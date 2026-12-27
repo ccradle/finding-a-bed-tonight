@@ -12,8 +12,10 @@ import org.fabt.hmis.domain.HmisVendorConfig;
 public interface HmisVendorAdapter {
 
     /**
-     * Push inventory records to the vendor.
-     * @throws Exception on failure (will be retried via outbox)
+     * Push inventory records to the vendor. Returning normally means the vendor has them:
+     * the push is then recorded as sent.
+     * @throws UnsupportedOperationException if this vendor cannot be delivered to (not retried)
+     * @throws Exception on any other failure (will be retried via outbox)
      */
     void push(List<HmisInventoryRecord> records, HmisVendorConfig config) throws Exception;
 

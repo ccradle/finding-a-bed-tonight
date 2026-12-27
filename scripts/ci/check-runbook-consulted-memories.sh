@@ -87,8 +87,15 @@ pr_title_contains_skip_token() {
 # Assertion 1: each touched runbook contains a `consulted:` block.
 # Per template v1: the block is YAML-fenced and the `consulted:` key
 # appears at column 0 within that fence.
+# Runbooks before v0.50.0 predate the template (see its footer) and are
+# historical records, so a correction to one does not need the block.
 check_consulted_block_present() {
-    local runbook="$1"
+    local runbook="$1" version
+    version="${runbook##*-v}"; version="${version%.md}"
+    if [[ "$(printf '%s\n' 0.50.0 "$version" | sort -V | head -1)" != "0.50.0" ]]; then
+        echo "ok: $runbook predates the template; 'consulted:' block not required"
+        return 0
+    fi
     if ! grep -qE '^consulted:' "$runbook"; then
         echo "FAIL: $runbook is missing the 'consulted:' frontmatter block" >&2
         echo "      Per docs/runbook-template.md §1 (runbook-template-v1)," >&2

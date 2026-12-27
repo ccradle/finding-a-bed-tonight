@@ -163,7 +163,7 @@ fi
 
 if [[ "$BACKEND_ONLY" == false ]]; then
     if ! command -v node &>/dev/null; then
-        err "Node.js not found. Install Node.js 20+ and try again."
+        err "Node.js not found. Install Node.js 22+ and try again."
         exit 1
     fi
 fi
@@ -333,6 +333,11 @@ log "Seed data loaded (19 shelters across 3 tenants: dev-coc + dev-coc-west + de
 log "Loading demo activity data (28 days of snapshots, searches, reservations)..."
 docker compose exec -T postgres psql -U fabt -d fabt < infra/scripts/demo-activity-seed.sql >/dev/null 2>&1
 log "Demo activity data loaded."
+
+# Shelters left behind by earlier test runs (#326, #311). A failure here never stops the start.
+CLEANED="$(docker compose exec -T -e PGOPTIONS='-c fabt.seed_force=1' postgres psql -v ON_ERROR_STOP=1 -U fabt -d fabt < infra/scripts/clean-test-shelters.sql 2>&1)" \
+    && log "Test data: $(grep -o 'removed .*' <<<"$CLEANED")" \
+    || warn "Could not remove old test shelters: $(tail -1 <<<"$CLEANED")"
 
 # --- Step 5: Start frontend (unless backend-only mode) ---
 if [[ "$BACKEND_ONLY" == false ]]; then
