@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -171,6 +172,36 @@ public class NotificationController {
         UUID userId = (UUID) authentication.getPrincipal();
         notificationPersistenceService.markActed(id, userId);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Which notifications to mark, and how. */
+    public record MarkBySubjectRequest(String field, String value, String outcome) {}
+
+    @Operation(
+            summary = "Mark your notifications about one referral, hold or shelter",
+            description = "After the signed-in user accepts, declines, confirms or cancels something, marks "
+                    + "their own notifications about it. \"field\" is referralId, reservationId or shelterId; "
+                    + "\"value\" is that id; \"outcome\" is \"acted\" (sets acted_at and read_at) or \"stale\" "
+                    + "(sets read_at only, for a notification that arrived too late to act on). Covers all of the "
+                    + "user's notifications, however many they have, and no one else's. Returns {\"ids\": [...]} "
+                    + "with the notifications that changed. 400 for an unknown field or outcome, or a value "
+                    + "that is not an id."
+    )
+    @PostMapping("/mark")
+    public Map<String, Object> markBySubject(@RequestBody MarkBySubjectRequest request, Authentication authentication) {
+        UUID userId = (UUID) authentication.getPrincipal();
+        if (request == null || request.field() == null || request.value() == null) {
+            throw new IllegalArgumentException("field and value are required");
+        }
+        String outcome = request.outcome() == null ? "acted" : request.outcome();
+        if (!outcome.equals("acted") && !outcome.equals("stale")) {
+            throw new IllegalArgumentException("outcome must be acted or stale");
+        }
+        // The value is compared with ids only; anything else is a mistake in the caller.
+        String value = UUID.fromString(request.value()).toString();
+        List<UUID> ids = notificationPersistenceService.markBySubject(
+                userId, request.field(), value, outcome.equals("acted"));
+        return Map.of("ids", ids);
     }
 
     @Operation(

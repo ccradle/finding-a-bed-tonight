@@ -195,6 +195,39 @@ public class NotificationPersistenceService {
         }
     }
 
+    /** The payload fields a notification can be found by. */
+    public static final java.util.Set<String> SUBJECT_FIELDS = java.util.Set.of("referralId", "reservationId", "shelterId");
+
+    /**
+     * Marks the signed-in person's own notifications about one referral, hold or shelter: acted
+     * on after a completed action, or only read when they arrived too late to act. Looks at all
+     * of that person's notifications, not a page of them (#403), and never at anyone else's.
+     *
+     * @return the ids that changed
+     */
+    @Transactional
+    public List<UUID> markBySubject(UUID recipientId, String field, String value, boolean acted) {
+        if (!SUBJECT_FIELDS.contains(field)) {
+            throw new IllegalArgumentException("field must be one of referralId, reservationId, shelterId");
+        }
+        List<Notification> rows = acted
+                ? notificationRepository.findUnactedBySubject(recipientId, field, value)
+                : notificationRepository.findUnreadBySubject(recipientId, field, value);
+        List<UUID> changed = new java.util.ArrayList<>();
+        for (Notification n : rows) {
+            int updated = acted
+                    ? notificationRepository.markActed(n.getId(), recipientId)
+                    : notificationRepository.markRead(n.getId(), recipientId);
+            if (updated == 0) continue;
+            changed.add(n.getId());
+            if (acted && n.getCreatedAt() != null) {
+                metrics.notificationTimeToActionTimer(n.getType())
+                        .record(Duration.between(n.getCreatedAt(), Instant.now()));
+            }
+        }
+        return changed;
+    }
+
     @Transactional
     public void markAllRead(UUID recipientId) {
         int updated = notificationRepository.markAllRead(recipientId);

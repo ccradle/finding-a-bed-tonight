@@ -1412,6 +1412,7 @@ The read timeout is enforced via `JdkClientHttpRequestFactory.setReadTimeout()` 
 | `GET` | `/api/v1/notifications/stream` | Any authenticated | Server-Sent Events stream. Bearer token in the Authorization header (fetchEventSource); the `?token=` query form was removed in edge-identity-and-rate-limits (EventSource API does not support Authorization header). Events: `dv-referral.responded`, `dv-referral.requested`, `availability.updated`, `surge.activated`. 5-minute timeout, client auto-reconnects |
 | `PATCH` | `/api/v1/notifications/{id}/read` | Any authenticated | Mark notification as read (204, idempotent) |
 | `PATCH` | `/api/v1/notifications/{id}/acted` | Any authenticated | Mark notification as acted (204). Required for CRITICAL severity notifications |
+| `POST` | `/api/v1/notifications/mark` | Any authenticated | Marks the caller's own notifications about one referral, hold or shelter: body `{"field": "referralId"\|"reservationId"\|"shelterId", "value": "<id>", "outcome": "acted"\|"stale"}`; returns `{"ids": [...]}`. Covers all of the caller's notifications, not a page |
 | `POST` | `/api/v1/notifications/read-all` | Any authenticated | Mark all notifications as read (204). Excludes CRITICAL severity — those require explicit acknowledgement |
 
 **Severity tiers:** `INFO` (auto-dismissed), `ACTION_REQUIRED` (persists until read), `CRITICAL` (persists until explicitly acted — e.g., surge acknowledgement). Notifications are DB-backed and survive logout/restart. RLS ensures users can only read/update their own notifications.

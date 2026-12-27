@@ -86,6 +86,7 @@ public class DemoGuardFilter extends OncePerRequestFilter {
             new AllowedMutation("PATCH", "/api/v1/notifications/*/read"),
             new AllowedMutation("PATCH", "/api/v1/notifications/*/acted"),
             new AllowedMutation("POST", "/api/v1/notifications/read-all"),
+            new AllowedMutation("POST", "/api/v1/notifications/mark"),
             // Chat turn telemetry (#257, design D8): the body is two enumerated
             // strings validated against the intent catalogue; it only increments a
             // Micrometer counter. No persistence, no tenant data, nothing to abuse
