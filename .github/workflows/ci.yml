@@ -229,14 +229,14 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" test -P pgaudit-tests --batch-mode --no-transfer-progress
 
   frontend:
-    name: Frontend (Node 20 + Vite)
+    name: Frontend (Node 24 + Vite)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -480,7 +480,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Build frontend
         working-directory: frontend
         run: npm ci && npm run build

@@ -247,10 +247,10 @@ jobs:
         if: steps.m2.outputs.cache-hit != 'true'
         run: echo '::warning::~/.m2 cache miss in a consumer job — seeding locally (#227)'; bash scripts/ci/mvn-seed-cache.sh
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Create fabt_app DB role for RLS enforcement
         run: |
