@@ -33,12 +33,15 @@ public class PasswordController {
     private final MeterRegistry meterRegistry;
     private final org.fabt.auth.service.LoginThrottleService loginThrottleService;
     private final org.fabt.auth.service.RefreshTokenService refreshTokenService;
+    private final org.fabt.notification.service.NotificationService notificationService;
 
     public PasswordController(UserRepository userRepository,
                               PasswordService passwordService,
                               MeterRegistry meterRegistry,
                               org.fabt.auth.service.LoginThrottleService loginThrottleService,
-                              org.fabt.auth.service.RefreshTokenService refreshTokenService) {
+                              org.fabt.auth.service.RefreshTokenService refreshTokenService,
+                              org.fabt.notification.service.NotificationService notificationService) {
+        this.notificationService = notificationService;
         this.userRepository = userRepository;
         this.passwordService = passwordService;
         this.meterRegistry = meterRegistry;
@@ -82,6 +85,7 @@ public class PasswordController {
         user.setPasswordChangedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
+        notificationService.completeEmitterAfterCommit(user.getId());
 
         counter("fabt.auth.password_change.count", "outcome", "success").increment();
         counter("fabt.auth.token_invalidated.count", "reason", "password_change").increment();
@@ -133,6 +137,7 @@ public class PasswordController {
         user.setPasswordChangedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
+        notificationService.completeEmitterAfterCommit(user.getId());
         // auth-brute-force-and-refresh-rotation D4: admin reset clears the throttle
         // state and revokes every refresh family of the user (plain statements).
         loginThrottleService.clear(user.getId(), tenantId);

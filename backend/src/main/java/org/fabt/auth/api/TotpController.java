@@ -41,10 +41,13 @@ public class TotpController {
     private final UserService userService;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final org.fabt.notification.service.NotificationService notificationService;
 
     public TotpController(TotpService totpService, UserRepository userRepository,
                           UserService userService, ObjectMapper objectMapper,
-                          ApplicationEventPublisher eventPublisher) {
+                          ApplicationEventPublisher eventPublisher,
+                          org.fabt.notification.service.NotificationService notificationService) {
+        this.notificationService = notificationService;
         this.totpService = totpService;
         this.userRepository = userRepository;
         this.userService = userService;
@@ -138,6 +141,7 @@ public class TotpController {
         user.setTokenVersion(user.getTokenVersion() + 1); // invalidate existing tokens
         user.setUpdatedAt(java.time.Instant.now());
         userRepository.save(user);
+        notificationService.completeEmitterAfterCommit(user.getId());
 
         log.warn("TOTP enabled for user {} (tenant {}) — 2FA now active", userId, user.getTenantId());
         eventPublisher.publishEvent(new AuditEventRecord(userId, userId, AuditEventType.TOTP_ENABLED, null, null));
@@ -199,6 +203,7 @@ public class TotpController {
         user.setTokenVersion(user.getTokenVersion() + 1);
         user.setUpdatedAt(java.time.Instant.now());
         userRepository.save(user);
+        notificationService.completeEmitterAfterCommit(user.getId());
 
         log.warn("TOTP disabled for user {} by admin (tenant {})", id, user.getTenantId());
         eventPublisher.publishEvent(new AuditEventRecord(null, id, AuditEventType.TOTP_DISABLED_BY_ADMIN, null, null));

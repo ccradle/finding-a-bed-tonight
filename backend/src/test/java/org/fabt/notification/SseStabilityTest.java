@@ -44,8 +44,8 @@ class SseStabilityTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Re-registering same user completes previous emitter")
-    void test_reRegister_completesPrevious() {
+    @DisplayName("#404: a second stream for the same user leaves the first open")
+    void test_secondStream_keepsTheFirst() {
         UUID userId = UUID.randomUUID();
         UUID tenantId = authHelper.getTestTenantId();
 
@@ -54,9 +54,81 @@ class SseStabilityTest extends BaseIntegrationTest {
         SseEmitter emitter2 = notificationService.register(
                 userId, tenantId, new String[]{"OUTREACH_WORKER"}, false, null);
 
-        assertThat(emitter1).isNotNull();
-        assertThat(emitter2).isNotNull();
         assertThat(emitter1).isNotSameAs(emitter2);
+        assertThat(notificationService.streamsOf(userId))
+                .extracting(NotificationService.EmitterEntry::emitter)
+                .containsExactly(emitter1, emitter2);
+    }
+
+    @Test
+    @DisplayName("#404: one stream over the limit closes that user's oldest, and nobody else's")
+    void test_overTheLimit_closesTheOldest() {
+        UUID userId = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        UUID tenantId = authHelper.getTestTenantId();
+        String[] roles = {"OUTREACH_WORKER"};
+        double before = meterRegistry.find("fabt.sse.connections.active").gauge().value();
+
+        SseEmitter othersStream = notificationService.register(other, tenantId, roles, false, null);
+        SseEmitter first = notificationService.register(userId, tenantId, roles, false, null);
+        for (int i = 1; i < NotificationService.MAX_STREAMS_PER_USER; i++) {
+            notificationService.register(userId, tenantId, roles, false, null);
+        }
+        assertThat(notificationService.streamsOf(userId)).hasSize(NotificationService.MAX_STREAMS_PER_USER);
+
+        SseEmitter newest = notificationService.register(userId, tenantId, roles, false, null);
+
+        assertThat(notificationService.streamsOf(userId))
+                .hasSize(NotificationService.MAX_STREAMS_PER_USER)
+                .extracting(NotificationService.EmitterEntry::emitter)
+                .doesNotContain(first)
+                .endsWith(newest);
+        assertThat(notificationService.streamsOf(other))
+                .extracting(NotificationService.EmitterEntry::emitter).containsExactly(othersStream);
+        assertThat(meterRegistry.find("fabt.sse.connections.active").gauge().value())
+                .isEqualTo(before + NotificationService.MAX_STREAMS_PER_USER + 1);
+    }
+
+    @Test
+    @DisplayName("#404: closing a user's streams closes all of them")
+    void test_completeEmitter_closesEveryStreamOfTheUser() {
+        UUID userId = UUID.randomUUID();
+        UUID tenantId = authHelper.getTestTenantId();
+        notificationService.register(userId, tenantId, new String[]{"COORDINATOR"}, true, null);
+        notificationService.register(userId, tenantId, new String[]{"COORDINATOR"}, true, null);
+
+        notificationService.completeEmitter(userId);
+
+        assertThat(notificationService.streamsOf(userId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("#404: removing a person's DV access closes the streams they opened with it")
+    void test_accessChange_closesTheUsersStreams() {
+        authHelper.setupAdminUser();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        org.fabt.auth.domain.User user = authHelper.setupUserWithDvAccess(
+                "stream-" + suffix + "@test.fabt.org", "Stream User", new String[]{"COORDINATOR"});
+        UUID tenantId = authHelper.getTestTenantId();
+        notificationService.register(user.getId(), tenantId, new String[]{"COORDINATOR"}, true, null);
+        notificationService.register(user.getId(), tenantId, new String[]{"COORDINATOR"}, true, null);
+
+        // A change that leaves access alone leaves the streams alone.
+        org.springframework.http.ResponseEntity<String> rename = restTemplate.exchange(
+                "/api/v1/users/" + user.getId(), org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>("{\"displayName\":\"Stream User 2\"}", authHelper.adminHeaders()),
+                String.class);
+        assertThat(rename.getStatusCode().is2xxSuccessful()).as(rename.getBody()).isTrue();
+        assertThat(notificationService.streamsOf(user.getId())).hasSize(2);
+
+        org.springframework.http.ResponseEntity<String> revoke = restTemplate.exchange(
+                "/api/v1/users/" + user.getId(), org.springframework.http.HttpMethod.PUT,
+                new org.springframework.http.HttpEntity<>("{\"dvAccess\":false}", authHelper.adminHeaders()),
+                String.class);
+        assertThat(revoke.getStatusCode().is2xxSuccessful()).as(revoke.getBody()).isTrue();
+        assertThat(notificationService.streamsOf(user.getId()))
+                .as("a stream keeps the access it was opened with, so it must end with that access")
+                .isEmpty();
     }
 
     @Test
@@ -99,53 +171,30 @@ class SseStabilityTest extends BaseIntegrationTest {
      * stale-callback path directly — no async timing required.
      */
     @Test
-    @DisplayName("Stale lifecycle callback for retired emitter does not evict the current entry (GH SSE flake fix)")
+    @DisplayName("A lifecycle callback removes its own stream and no other (GH SSE flake fix)")
     void test_staleCleanupCallback_doesNotEvictNewerEmitter() {
         UUID userId = UUID.randomUUID();
         UUID tenantId = authHelper.getTestTenantId();
         String[] roles = new String[]{"COORDINATOR"};
 
-        // First register — emitter1 + entry1 land in the map
+        // Two streams for the same user
         notificationService.register(userId, tenantId, roles, false, null);
-        @SuppressWarnings("unchecked")
-        Map<UUID, NotificationService.EmitterEntry> emitters =
-                (Map<UUID, NotificationService.EmitterEntry>)
-                        ReflectionTestUtils.getField(notificationService, "emitters");
-        assertThat(emitters).isNotNull();
-        NotificationService.EmitterEntry entry1 = emitters.get(userId);
-        assertThat(entry1).as("entry1 must be in the map after first register").isNotNull();
-
-        // Second register — emitter2 + entry2 replace entry1
         notificationService.register(userId, tenantId, roles, false, null);
-        NotificationService.EmitterEntry entry2 = emitters.get(userId);
-        assertThat(entry2).as("entry2 must be in the map after second register").isNotNull();
-        assertThat(entry2)
-                .as("second register must produce a distinct EmitterEntry — equals() compares all record components incl. SseEmitter identity")
-                .isNotEqualTo(entry1);
+        NotificationService.EmitterEntry entry1 = notificationService.streamsOf(userId).get(0);
+        NotificationService.EmitterEntry entry2 = notificationService.streamsOf(userId).get(1);
+        assertThat(entry2).isNotEqualTo(entry1);
 
-        // Simulate emitter1's stale lifecycle callback firing AFTER emitter2 is registered.
-        // This is the bug shape: pre-fix, this would call emitters.remove(userId) by KEY
-        // and evict entry2. Post-fix, it's a no-op because entry1 != current value.
-        boolean removed = notificationService.removeEmitterIfMatches(userId, entry1);
-        assertThat(removed)
-                .as("stale callback for retired entry1 must NOT remove anything — it is value-conditional now")
-                .isFalse();
+        // entry1's lifecycle callback fires: it removes entry1 and only entry1.
+        assertThat(notificationService.removeEmitterIfMatches(userId, entry1)).isTrue();
+        assertThat(notificationService.streamsOf(userId)).containsExactly(entry2);
 
-        // The newer entry MUST still be the current one. Pre-fix this assertion would
-        // fail with entry2 evicted from the map.
-        NotificationService.EmitterEntry afterStale = emitters.get(userId);
-        assertThat(afterStale)
-                .as("entry2 must survive a stale callback fired by emitter1's lifecycle (was the GH SSE flake root cause)")
-                .isEqualTo(entry2);
+        // A second callback for the same stream (onCompletion after onError) does nothing.
+        assertThat(notificationService.removeEmitterIfMatches(userId, entry1))
+                .as("a late callback for a stream that is gone must not remove another").isFalse();
+        assertThat(notificationService.streamsOf(userId)).containsExactly(entry2);
 
-        // The legitimate cleanup (callback fired by emitter2's own lifecycle) is still wired.
-        boolean removedLive = notificationService.removeEmitterIfMatches(userId, entry2);
-        assertThat(removedLive)
-                .as("legitimate callback for live entry2 MUST remove it")
-                .isTrue();
-        assertThat(emitters.get(userId))
-                .as("after live callback fires, the entry is gone")
-                .isNull();
+        assertThat(notificationService.removeEmitterIfMatches(userId, entry2)).isTrue();
+        assertThat(notificationService.streamsOf(userId)).isEmpty();
     }
 
     // ------------------------------------------------------------------
@@ -168,12 +217,12 @@ class SseStabilityTest extends BaseIntegrationTest {
                         "ServletResponse failed to flushBuffer: Broken pipe"))
                 .when(dead).send(org.mockito.ArgumentMatchers.any(SseEmitter.SseEventBuilder.class));
         UUID userId = UUID.randomUUID();
-        Map<UUID, NotificationService.EmitterEntry> emitters =
-                (Map<UUID, NotificationService.EmitterEntry>) ReflectionTestUtils.getField(notificationService, "emitters");
+        Map<UUID, java.util.List<NotificationService.EmitterEntry>> emitters =
+                (Map<UUID, java.util.List<NotificationService.EmitterEntry>>) ReflectionTestUtils.getField(notificationService, "emitters");
         java.util.concurrent.atomic.AtomicInteger active =
                 (java.util.concurrent.atomic.AtomicInteger) ReflectionTestUtils.getField(notificationService, "activeConnections");
-        emitters.put(userId, new NotificationService.EmitterEntry(dead, userId, authHelper.getTestTenantId(),
-                new String[]{"OUTREACH_WORKER"}, false));
+        emitters.put(userId, java.util.List.of(new NotificationService.EmitterEntry(dead, userId, authHelper.getTestTenantId(),
+                new String[]{"OUTREACH_WORKER"}, false, 1L)));
         active.incrementAndGet();
         double failuresBefore = meterRegistry.find("sse.send.failures.total").counters().stream()
                 .mapToDouble(io.micrometer.core.instrument.Counter::count).sum();

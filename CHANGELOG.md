@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Live updates keep working in every window. The same person can have the app open in several windows or on several devices (up to 10 streams; one more closes the oldest, which reconnects later). The page also reconnects when the server ends a stream normally; before, it showed "Reconnecting to live updates…" and never did (#404, #381).
+
+### Security
+- A person's live update streams end when their roles or DV access change, when their password or authenticator changes, and when they are deactivated. The page reconnects with the current sign-in.
+
 ### Changed
 - A new DV referral notifies the coordinators assigned to that shelter who have DV access, not every DV coordinator in the CoC (#375). When the shelter has none, the CoC admins are notified at once. Reminders follow the same rule.
 - Referrals follow shelter assignment throughout: a coordinator works with the referrals of the shelters they are assigned to, and CoC admins with all of them. Handing a referral to a named person requires that person to be a CoC admin or assigned to the shelter.
