@@ -1,5 +1,5 @@
 # Multi-stage build for React PWA frontend
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 
 # Build-time gate for the F11 platform-operator UI (`/platform/*` routes).
 # Default 'true' — production builds include the platform SPA chunk. Set

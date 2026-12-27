@@ -8,7 +8,7 @@ Thank you for your interest in contributing to Finding A Bed Tonight. This proje
 
 - Java 25+ (OpenJDK or Eclipse Temurin)
 - Maven 3.9+
-- Node.js 20+
+- Node.js 22+ (CI uses 24)
 - Docker (for PostgreSQL via Testcontainers and local dev)
 
 ### Setup
