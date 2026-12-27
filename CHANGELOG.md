@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 - A person's live update streams end when their roles or DV access change, when their password or authenticator changes, and when they are deactivated. The page reconnects with the current sign-in.
+- The tenant exit export writes named columns only. It leaves out sign-in secrets and their hashes, webhook secrets, stored HMIS vendor keys and values encrypted with a key the tenant does not hold. A test fails when a table gains a column that nobody has decided about. The tenant lifecycle feature stays off by default.
 
 ### Changed
 - A new DV referral notifies the coordinators assigned to that shelter who have DV access, not every DV coordinator in the CoC (#375). When the shelter has none, the CoC admins are notified at once. Reminders follow the same rule.
