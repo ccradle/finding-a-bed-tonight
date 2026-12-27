@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -52,9 +53,12 @@ public class NotificationService {
     private final Timer eventDeliveryTimer;
 
     /**
-     * Buffered event for Last-Event-ID replay. Includes tenant/DV metadata for per-user filtering.
+     * Buffered event for Last-Event-ID replay. Stored once per event, with the rule that decided
+     * who received it live. Replay applies the same rule to the person reconnecting, so it can
+     * neither widen who sees an event nor lose one that arrived while they were away.
      */
-    public record BufferedEvent(long id, String eventType, Object data, UUID tenantId, boolean requiresDvAccess, Instant timestamp) {}
+    public record BufferedEvent(long id, String eventType, Object data, UUID tenantId,
+                                Predicate<EmitterEntry> audience, Instant timestamp) {}
 
     public NotificationService(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
@@ -133,7 +137,7 @@ public class NotificationService {
 
         // Replay missed events if client reconnects with Last-Event-ID
         if (lastEventId != null) {
-            replayFromBuffer(emitter, lastEventId, tenantId, roles, dvAccess);
+            replayFromBuffer(myEntry, lastEventId);
         }
 
         log.debug("SSE emitter registered for user {} (tenant {})", userId, tenantId);
@@ -270,7 +274,7 @@ public class NotificationService {
     }
 
     /**
-     * dv-referral.responded → only the outreach worker who created the referral.
+     * dv-referral.responded → only the person who created the referral.
      * Payload: referralId, status, shelterPhone (if accepted), rejectionReason (if rejected).
      * DV safety: NEVER include shelter name or address.
      */
@@ -288,16 +292,11 @@ public class NotificationService {
         // Note: shelter phone is not in the domain event payload.
         // The client will fetch updated referral list via REST for full details.
 
-        emitters.forEach((userId, entry) -> {
-            if (!entry.tenantId().equals(tenantId)) return;
-            // Only send to the outreach worker who created the referral.
-            // The domain event doesn't carry the referring user ID, so we send to all
-            // outreach workers in the tenant. The client filters by referral ownership.
-            // This is safe because the payload contains no sensitive data (no shelter info).
-            if (!hasRole(entry.roles(), "OUTREACH_WORKER")) return;
-
-            sendAndBufferEvent(entry, "dv-referral.responded", ssePayload, tenantId, false);
-        });
+        // Only the person who made the referral, and only while they have DV access.
+        // An event that does not say who that is goes to nobody.
+        Object referrer = payload.get("referring_user_id");
+        sendToAudience("dv-referral.responded", ssePayload, tenantId,
+                entry -> entry.dvAccess() && entry.userId().toString().equals(referrer));
     }
 
     /**
@@ -312,17 +311,12 @@ public class NotificationService {
         ssePayload.put("referralId", payload.get("token_id"));
         ssePayload.put("urgency", payload.get("urgency"));
 
-        emitters.forEach((userId, entry) -> {
-            if (!entry.tenantId().equals(tenantId)) return;
-            if (!entry.dvAccess()) return;
-            if (!hasRole(entry.roles(), "COORDINATOR")) return;
-
-            sendAndBufferEvent(entry, "dv-referral.requested", ssePayload, tenantId, true);
-        });
+        sendToAudience("dv-referral.requested", ssePayload, tenantId,
+                entry -> entry.dvAccess() && hasRole(entry.roles(), "COORDINATOR"));
     }
 
     /**
-     * dv-referral.expired → coordinators in same tenant.
+     * dv-referral.expired → coordinators with DV access in same tenant.
      * Payload: list of expired token IDs (no client PII).
      */
     private void notifyReferralExpired(DomainEvent event) {
@@ -332,12 +326,8 @@ public class NotificationService {
         Map<String, Object> ssePayload = new java.util.LinkedHashMap<>();
         ssePayload.put("tokenIds", payload.get("token_ids"));
 
-        emitters.forEach((userId, entry) -> {
-            if (!entry.tenantId().equals(tenantId)) return;
-            if (!hasRole(entry.roles(), "COORDINATOR")) return;
-
-            sendAndBufferEvent(entry, "dv-referral.expired", ssePayload, tenantId, false);
-        });
+        sendToAudience("dv-referral.expired", ssePayload, tenantId,
+                entry -> entry.dvAccess() && hasRole(entry.roles(), "COORDINATOR"));
     }
 
     /**
@@ -359,22 +349,14 @@ public class NotificationService {
      * fields — on any of these events it just schedules a debounced REST
      * refetch — so payload reshape is unnecessary.</p>
      *
-     * <p><b>requiresDvAccess=true:</b> the buffered-event replay path
-     * filters by dvAccess on reconnect; tagging these as DV-only matches
-     * the dispatch filter and prevents non-DV admins from receiving stale
-     * events on reconnect.</p>
+     * <p>Replay after a reconnect applies the same rule.</p>
      */
     private void notifyAdminQueueEvent(String eventType, DomainEvent event) {
         UUID tenantId = event.tenantId();
         Map<String, Object> ssePayload = event.payload();
 
-        emitters.forEach((userId, entry) -> {
-            if (!entry.tenantId().equals(tenantId)) return;
-            if (!entry.dvAccess()) return;
-            if (!hasRole(entry.roles(), "COC_ADMIN") && !hasRole(entry.roles(), "PLATFORM_ADMIN")) return;
-
-            sendAndBufferEvent(entry, eventType, ssePayload, tenantId, true);
-        });
+        sendToAudience(eventType, ssePayload, tenantId, entry -> entry.dvAccess()
+                && (hasRole(entry.roles(), "COC_ADMIN") || hasRole(entry.roles(), "PLATFORM_ADMIN")));
     }
 
     /**
@@ -393,12 +375,7 @@ public class NotificationService {
         ssePayload.put("bedsAvailablePrevious", payload.get("beds_available_previous"));
 
         boolean requiresDvAccess = event.requiresDvAccess();
-        emitters.forEach((userId, entry) -> {
-            if (!entry.tenantId().equals(tenantId)) return;
-            if (requiresDvAccess && !entry.dvAccess()) return;
-
-            sendAndBufferEvent(entry, "availability.updated", ssePayload, tenantId, requiresDvAccess);
-        });
+        sendToAudience("availability.updated", ssePayload, tenantId, entry -> !requiresDvAccess || entry.dvAccess());
     }
 
     /**
@@ -406,7 +383,8 @@ public class NotificationService {
      * filtered by tenant and role. If lastEventId is not found in buffer, send a
      * 'refresh' event type so the client does a single bulk refetch.
      */
-    private void replayFromBuffer(SseEmitter emitter, long lastEventId, UUID tenantId, String[] roles, boolean dvAccess) {
+    private void replayFromBuffer(EmitterEntry entry, long lastEventId) {
+        SseEmitter emitter = entry.emitter();
         // Find events after lastEventId
         List<BufferedEvent> missed = new ArrayList<>();
         boolean found = false;
@@ -416,9 +394,9 @@ public class NotificationService {
                 continue;
             }
             if (found) {
-                // Filter by tenant and DV access (same logic as onDomainEvent)
-                if (!ev.tenantId().equals(tenantId)) continue;
-                if (ev.requiresDvAccess() && !dvAccess) continue;
+                // The same tenant and audience rule as the live send.
+                if (!ev.tenantId().equals(entry.tenantId())) continue;
+                if (!ev.audience().test(entry)) continue;
                 // Skip heartbeats — client doesn't need them replayed
                 if ("heartbeat".equals(ev.eventType())) continue;
                 missed.add(ev);
@@ -462,8 +440,8 @@ public class NotificationService {
     /**
      * Add an event to the replay buffer. Evicts old entries by size and age.
      */
-    private void bufferEvent(long id, String eventType, Object data, UUID tenantId, boolean requiresDvAccess) {
-        eventBuffer.addLast(new BufferedEvent(id, eventType, data, tenantId, requiresDvAccess, Instant.now()));
+    private void bufferEvent(long id, String eventType, Object data, UUID tenantId, Predicate<EmitterEntry> audience) {
+        eventBuffer.addLast(new BufferedEvent(id, eventType, data, tenantId, audience, Instant.now()));
         // Evict by size
         while (eventBuffer.size() > MAX_BUFFER_SIZE) {
             eventBuffer.pollFirst();
@@ -530,13 +508,18 @@ public class NotificationService {
     }
 
     /**
-     * Allocate an event ID, buffer the event, then send to the target emitter.
+     * Sends an event to everyone connected in the tenant whom the audience rule admits, and buffers
+     * it once, under one id, with that rule for replay.
      */
-    private void sendAndBufferEvent(EmitterEntry entry, String eventType, Map<String, Object> data,
-                                     UUID tenantId, boolean requiresDvAccess) {
+    private void sendToAudience(String eventType, Map<String, Object> data, UUID tenantId,
+                                Predicate<EmitterEntry> audience) {
         long eventId = eventIdCounter.incrementAndGet();
-        bufferEvent(eventId, eventType, data, tenantId, requiresDvAccess);
-        sendEvent(entry, eventType, data, eventId);
+        bufferEvent(eventId, eventType, data, tenantId, audience);
+        emitters.forEach((userId, entry) -> {
+            if (entry.tenantId().equals(tenantId) && audience.test(entry)) {
+                sendEvent(entry, eventType, data, eventId);
+            }
+        });
     }
 
     private Counter sseSendFailures() {

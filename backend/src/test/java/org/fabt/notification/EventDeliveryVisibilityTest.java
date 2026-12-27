@@ -20,6 +20,7 @@ import org.fabt.TestAuthHelper;
 import org.fabt.auth.domain.User;
 import org.fabt.notification.service.NotificationService;
 import org.fabt.shared.event.DomainEvent;
+import org.fabt.shared.event.EventBus;
 import org.fabt.shared.security.SafeOutboundUrlValidator;
 import org.fabt.tenant.domain.Tenant;
 import org.junit.jupiter.api.AfterEach;
@@ -55,6 +56,7 @@ class EventDeliveryVisibilityTest extends BaseIntegrationTest {
 
     @Autowired private TestAuthHelper authHelper;
     @Autowired private NotificationService notificationService;
+    @Autowired private EventBus eventBus;
     @LocalServerPort private int port;
 
     /** WireMock listens on localhost, which the real validator refuses. */
@@ -63,6 +65,8 @@ class EventDeliveryVisibilityTest extends BaseIntegrationTest {
     private final HttpClient http = HttpClient.newHttpClient();
     private WireMockServer receiver;
     private HttpHeaders admin;
+    private Tenant tenant;
+    private String suffix;
     private User workerWithDv;
     private User workerWithoutDv;
     private Shelter dv;
@@ -76,8 +80,8 @@ class EventDeliveryVisibilityTest extends BaseIntegrationTest {
         receiver.start();
         receiver.stubFor(any(anyUrl()).willReturn(aResponse().withStatus(200)));
 
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
-        Tenant tenant = authHelper.setupSecondaryTenant("event-visibility-" + suffix);
+        suffix = UUID.randomUUID().toString().substring(0, 8);
+        tenant = authHelper.setupSecondaryTenant("event-visibility-" + suffix);
         admin = jsonHeaders(user(tenant, "admin", suffix, "COC_ADMIN", true));
         workerWithDv = user(tenant, "dv-worker", suffix, "OUTREACH_WORKER", true);
         workerWithoutDv = user(tenant, "worker", suffix, "OUTREACH_WORKER", false);
@@ -126,6 +130,68 @@ class EventDeliveryVisibilityTest extends BaseIntegrationTest {
         List<String> after = listen(workerWithoutDv, lastSeen);
         waitFor(after, ordinary);
         assertThat(text(after)).doesNotContain(dv.id()).doesNotContain(dv.name()).doesNotContain("DV_SURVIVOR");
+    }
+
+    @Test
+    @DisplayName("Live: the answer to a DV referral goes only to the person who made it")
+    void referralAnswerGoesOnlyToTheReferrer() throws Exception {
+        User otherDvWorker = user(tenant, "dv-worker-2", suffix, "OUTREACH_WORKER", true);
+        List<String> referrer = listen(workerWithDv, null);
+        List<String> other = listen(otherDvWorker, null);
+        List<String> withoutDv = listen(workerWithoutDv, null);
+        String referral = UUID.randomUUID().toString();
+
+        publish("dv-referral.responded", Map.of("token_id", referral, "status", "ACCEPTED",
+                "referring_user_id", workerWithDv.getId().toString()));
+        publish("dv-referral.responded", Map.of("token_id", "no-referrer-" + referral, "status", "ACCEPTED"));
+        reportBeds(ordinary, 2);
+
+        waitFor(referrer, ordinary);
+        waitFor(other, ordinary);
+        waitFor(withoutDv, ordinary);
+        assertThat(text(referrer)).contains("\"referralId\":\"" + referral);
+        assertThat(text(referrer) + text(other) + text(withoutDv)).doesNotContain("no-referrer-");
+        assertThat(text(other)).doesNotContain(referral);
+        assertThat(text(withoutDv)).doesNotContain(referral);
+    }
+
+    @Test
+    @DisplayName("Live: expired DV referrals go only to coordinators with DV access")
+    void expiredReferralsNeedDvAccess() throws Exception {
+        List<String> withDv = listen(user(tenant, "dv-coord", suffix, "COORDINATOR", true), null);
+        List<String> withoutDv = listen(user(tenant, "coord", suffix, "COORDINATOR", false), null);
+        String referral = UUID.randomUUID().toString();
+
+        publish("dv-referral.expired", Map.of("token_ids", List.of(referral)));
+        reportBeds(ordinary, 2);
+
+        waitFor(withDv, ordinary);
+        waitFor(withoutDv, ordinary);
+        assertThat(text(withDv)).contains(referral);
+        assertThat(text(withoutDv)).doesNotContain(referral);
+    }
+
+    @Test
+    @DisplayName("Replay: reconnecting brings back only what was sent to that person")
+    void replayIsPerPerson() throws Exception {
+        List<String> coordinator = listen(user(tenant, "dv-coord", suffix, "COORDINATOR", true), null);
+        List<String> before = listen(workerWithDv, null);
+        reportBeds(ordinary, 1);
+        waitFor(before, ordinary);
+        String lastSeen = before.stream().filter(l -> l.startsWith("id:")).reduce((a, b) -> b).orElseThrow()
+                .substring(3).trim();
+        String referral = UUID.randomUUID().toString();
+
+        // The worker stays connected, so a replay that sent other people's events would show here.
+        publish("dv-referral.requested", Map.of("token_id", referral, "urgency", "URGENT"));
+        reportBeds(ordinary, 6);
+        await().atMost(Duration.ofSeconds(10)).until(() -> text(coordinator).contains(referral));
+        await().atMost(Duration.ofSeconds(10)).until(() -> text(before).contains("\"bedsAvailable\":4"));
+
+        List<String> after = listen(workerWithDv, lastSeen);
+        await().atMost(Duration.ofSeconds(10)).until(() -> text(after).contains("\"bedsAvailable\":4"));
+        assertThat(text(after)).doesNotContain(referral);
+        assertThat(text(after).split("availability.updated", -1)).as("each missed update once").hasSize(2);
     }
 
     @Test
@@ -182,6 +248,10 @@ class EventDeliveryVisibilityTest extends BaseIntegrationTest {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private void publish(String type, Map<String, Object> payload) {
+        eventBus.publish(new DomainEvent(type, tenant.getId(), payload));
+    }
 
     private static boolean hidden(String type, Map<String, Object> payload) {
         return new DomainEvent(type, UUID.randomUUID(), payload).requiresDvAccess();

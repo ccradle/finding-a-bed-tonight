@@ -174,7 +174,8 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("DV safety — SSE wire data does not contain shelter name or address")
     void dvSafetyNoShelterInfoInWireData() throws Exception {
-        User outreach = authHelper.setupOutreachWorkerUser();
+        User outreach = authHelper.setupUserWithDvAccess(
+                "sse-referrer@test.fabt.org", "Referrer", new String[]{"OUTREACH_WORKER"});
         String token = authHelper.getJwtService().generateAccessToken(outreach);
         UUID tenantId = testTenant.getId();
 
@@ -215,6 +216,7 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
                 eventBus.publish(new DomainEvent("dv-referral.responded", tenantId, Map.of(
                         "token_id", UUID.randomUUID().toString(),
                         "shelter_id", UUID.randomUUID().toString(),
+                        "referring_user_id", outreach.getId().toString(),
                         "status", "ACCEPTED"))));
 
         // Wait for the event to arrive on the wire
@@ -324,6 +326,7 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
                 eventBus.publish(new DomainEvent("dv-referral.responded", tenantId, Map.of(
                         "token_id", UUID.randomUUID().toString(),
                         "shelter_id", UUID.randomUUID().toString(),
+                        "referring_user_id", userB.getId().toString(),
                         "status", "ACCEPTED"))));
 
         boolean received = latchB.await(5, TimeUnit.SECONDS);
