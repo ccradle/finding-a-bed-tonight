@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- The tenant exit export writes named columns only. It leaves out sign-in secrets and their hashes, webhook secrets, stored HMIS vendor keys and values encrypted with a key the tenant does not hold. A test fails when a table gains a column that nobody has decided about. The tenant lifecycle feature stays off by default.
+
 ## [v0.74.0] — 2026-12-27 — Larger shelter imports; steadier bed search; honest HMIS history; tighter event delivery
 
 Shelter import files up to 10 MB are accepted. The bed search page no longer repeats its search for every bed update, and a held shelter keeps its name. The HMIS export history says what happened. Live updates and webhooks go only to the CoC and people they are meant for. No database or setting changes. One forced sign-in.
