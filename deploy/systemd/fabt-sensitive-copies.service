@@ -1,0 +1,21 @@
+# deploy/systemd/fabt-sensitive-copies.service — counts leftover copies of secrets and database dumps for
+# Prometheus (#214). Names and dates only; nothing is opened or deleted. Install (as root):
+#   install -m 755 scripts/ops/sensitive-copies-metric.sh /opt/fabt/sensitive-copies-metric.sh
+#   cp deploy/systemd/fabt-sensitive-copies.{service,timer} /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now fabt-sensitive-copies.timer
+#   systemctl start fabt-sensitive-copies.service && cat /var/lib/fabt/metrics/sensitive-copies.prom
+[Unit]
+Description=FABT: count leftover copies of secrets and database dumps
+Documentation=file:/opt/fabt/docs/operations/runbooks/remove-sensitive-copies.md
+
+[Service]
+Type=oneshot
+# Root: the folders are private to `ubuntu`, and /var/lib/fabt/metrics is root's.
+User=root
+ExecStart=/opt/fabt/sensitive-copies-metric.sh
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/fabt/metrics

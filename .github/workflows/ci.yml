@@ -90,6 +90,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run self-test
         run: bash scripts/ops/refresh-cloudflare-ranges.test.sh
+      - name: Run sensitive-copies self-test (#214)
+        run: bash scripts/ops/sensitive-copies-metric.test.sh
       # db-backup-offsite-restore-drill (#244): proves the nightly backup script end to end
       # against a throwaway postgres:16 — manifest fields, metrics file, decrypt + checksum,
       # pg_restore --list, and the failure path (success=0, previous timestamp retained).

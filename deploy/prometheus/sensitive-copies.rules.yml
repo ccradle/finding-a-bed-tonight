@@ -1,0 +1,58 @@
+# Prometheus alert rules — leftover copies of secrets and database dumps on the server (#214,
+# secret-rotation plan §7 item 19). In 2026 seven copies of the secrets file lay there for about 220 days.
+#
+# Source: scripts/ops/sensitive-copies-metric.sh (hourly timer) through the node-exporter textfile
+# collector, job `fabt-host`. The metric holds counts and dates, never file names.
+# Unit tests: deploy/prometheus/tests/sensitive-copies.test.yml
+
+groups:
+  - name: fabt_sensitive_copies
+    interval: 60s
+    rules:
+
+      # 72 h is the limit in the rotation plan (§11 MC-C1) and in the operations runbooks (§6.2).
+      - alert: FabtSecretCopyForgotten
+        expr: |
+          (time() - fabt_sensitive_copies_oldest_timestamp_seconds{env="prod",kind="secret"}) > 72 * 3600
+            and on (instance) fabt_sensitive_copies_count{env="prod",kind="secret"} > 0
+        for: 15m
+        labels:
+          severity: warning
+          surface: secrets
+          runbook: docs/operations/runbooks/remove-sensitive-copies.md
+        annotations:
+          summary: "A copy of the server's secrets is more than 72 hours old"
+          description: |
+            A runbook made a copy in the secrets folder and nobody removed it. Follow the
+            runbook: check that nothing still needs it, then destroy it.
+
+      # Release runbooks keep their dump for a week; ten days leaves some slack.
+      - alert: FabtDatabaseDumpForgotten
+        expr: |
+          (time() - fabt_sensitive_copies_oldest_timestamp_seconds{env="prod",kind="dump"}) > 10 * 86400
+            and on (instance) fabt_sensitive_copies_count{env="prod",kind="dump"} > 0
+        for: 15m
+        labels:
+          severity: warning
+          surface: secrets
+          runbook: docs/operations/runbooks/remove-sensitive-copies.md
+        annotations:
+          summary: "An unencrypted database dump on the server is more than 10 days old"
+          description: |
+            Dumps made before a release are kept for a week. The encrypted nightly backup
+            is stored elsewhere and does not need them.
+
+      - alert: FabtSensitiveCopiesNotChecked
+        expr: |
+          absent(fabt_sensitive_copies_checked_timestamp_seconds{env="prod"})
+            or (time() - fabt_sensitive_copies_checked_timestamp_seconds{env="prod"}) > 6 * 3600
+        for: 30m
+        labels:
+          severity: warning
+          surface: secrets
+          runbook: docs/operations/runbooks/remove-sensitive-copies.md
+        annotations:
+          summary: "The check for leftover copies of secrets is not running"
+          description: |
+            No result for six hours. See `systemctl status fabt-sensitive-copies.timer` and
+            `journalctl -u fabt-sensitive-copies -n 20`.
