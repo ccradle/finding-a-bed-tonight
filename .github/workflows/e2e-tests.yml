@@ -520,6 +520,17 @@ jobs:
         if: steps.m2.outputs.cache-hit != 'true'
         run: echo '::warning::~/.m2 cache miss in a consumer job — seeding locally (#227)'; bash scripts/ci/mvn-seed-cache.sh
 
+      # Loading pg_stat_statements needs a restart, and a service container takes no command: line.
+      # Before the backend starts, so nothing is connected yet.
+      - name: Measure queries and disk waits during the load tests (#144)
+        run: |
+          export PGPASSWORD=fabt
+          psql -h localhost -U fabt -d fabt -v ON_ERROR_STOP=1 \
+            -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'" -c "ALTER SYSTEM SET track_wal_io_timing = on"
+          docker restart "${{ job.services.postgres.id }}"
+          for i in {1..30}; do psql -h localhost -U fabt -d fabt -c "SELECT 1" >/dev/null 2>&1 && break; sleep 1; done
+          psql -h localhost -U fabt -d fabt -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+
       - name: Create fabt_app DB role for RLS enforcement
         run: |
           PGPASSWORD=fabt psql -h localhost -U fabt -d fabt -c "
@@ -586,6 +597,13 @@ jobs:
       - name: Run Gatling simulations
         working-directory: e2e/gatling
         run: bash "$GITHUB_WORKSPACE/scripts/ci/mvn-retry.sh" verify -Pperf --batch-mode --no-transfer-progress
+
+      - name: Slowest queries and disk waits
+        if: always()
+        run: |
+          mkdir -p e2e/gatling/target/gatling
+          PGPASSWORD=fabt psql -h localhost -U fabt -d fabt -f scripts/ops/postgres-slowest-queries.sql | tee e2e/gatling/target/gatling/postgres.txt \
+            || echo '::warning::no query report: the database did not answer'
 
       - name: Upload Gatling report
         if: always()
