@@ -166,6 +166,14 @@ class BedSearchResultFactsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("a community with no shelters yet gets an empty result, not an error")
+    void noShelters_isAnEmptyResult() {
+        authHelper.setupTestTenant("facts-empty-" + UUID.randomUUID().toString().substring(0, 8));
+        authHelper.setupOutreachWorkerUser();
+        assertThat(search(authHelper.outreachWorkerHeaders())).isEmpty();
+    }
+
     // ---- helpers ----
 
     private void reportCounts(int total, int occupied) {
