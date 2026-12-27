@@ -2018,7 +2018,7 @@ Most of these are already present from regular dev work:
 |---|---|
 | Docker Desktop (Engine 24+) | Runs rehearsal containers; `docker compose alpha dry-run` requires Engine 24+ |
 | Maven (`mvn`) | Backend build (`mvn clean package -DskipTests`) |
-| Node 20+ + Playwright (`npx playwright`) | Playwright smoke spec |
+| Node 22+ + Playwright (`npx playwright`) | Playwright smoke spec |
 | `jq` | JSON parsing in health-check assertions |
 | `envsubst` | Renders `deploy/alertmanager.yml.tmpl` → `~/.fabt-rehearsal/alertmanager.yml` |
 | Python 3 | ntfy stub HTTP server (built-in `http.server`; no pip install) |

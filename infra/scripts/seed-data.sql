@@ -903,3 +903,26 @@ VALUES (
     mfa_secret     = EXCLUDED.mfa_secret,
     mfa_enabled    = EXCLUDED.mfa_enabled,
     account_locked = EXCLUDED.account_locked;
+
+-- ============================================================================
+-- API-test platform_user (#202)
+-- ============================================================================
+--
+-- Signed in once per Karate run (e2e/karate/src/test/java/common/platform-operator.feature).
+-- Its own row, for the same reason as 0fa1 and 0fa2 above: a one-time code is accepted only once
+-- per account, so sharing a row with a browser spec would make one of the two fail.
+INSERT INTO platform_user (id, email, password_hash, mfa_secret, mfa_enabled, account_locked, created_at)
+VALUES (
+    '00000000-0000-0000-0000-000000000fa3',
+    'platform-api@dev.fabt.org',
+    '$2b$10$D0ZKzFrhx0qdM0mQy9iZQeLYJPX8/eeEfrJi4TsO5D2o62Q/Fwhva',
+    'JBSWY3DPEHPK3PXP',
+    true,
+    false,
+    NOW()
+) ON CONFLICT (id) DO UPDATE SET
+    email          = EXCLUDED.email,
+    password_hash  = EXCLUDED.password_hash,
+    mfa_secret     = EXCLUDED.mfa_secret,
+    mfa_enabled    = EXCLUDED.mfa_enabled,
+    account_locked = EXCLUDED.account_locked;

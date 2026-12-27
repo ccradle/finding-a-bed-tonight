@@ -1,0 +1,146 @@
+# promtool unit tests for ../sensitive-copies.rules.yml. Time 0 is the epoch, so a copy "created" at 3600 is
+# t minus one hour old. The interval must stay at or below 5 minutes: Prometheus treats a series as gone after that.
+
+rule_files:
+  - ../sensitive-copies.rules.yml
+
+evaluation_interval: 5m
+
+tests:
+  # --- a secret copy 70 h old: quiet
+  - interval: 5m
+    input_series:
+      - series: 'fabt_sensitive_copies_oldest_timestamp_seconds{env="prod",instance="h",job="fabt-host",kind="secret"}'
+        values: '3600x3700'
+      - series: 'fabt_sensitive_copies_count{env="prod",instance="h",job="fabt-host",kind="secret"}'
+        values: '1x3700'
+    alert_rule_test:
+      - eval_time: 71h
+        alertname: FabtSecretCopyForgotten
+        exp_alerts: []
+
+  # --- a secret copy 74 h old: fires
+  - interval: 5m
+    input_series:
+      - series: 'fabt_sensitive_copies_oldest_timestamp_seconds{env="prod",instance="h",job="fabt-host",kind="secret"}'
+        values: '3600x3700'
+      - series: 'fabt_sensitive_copies_count{env="prod",instance="h",job="fabt-host",kind="secret"}'
+        values: '1x3700'
+    alert_rule_test:
+      - eval_time: 75h
+        alertname: FabtSecretCopyForgotten
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              surface: secrets
+              runbook: docs/operations/runbooks/remove-sensitive-copies.md
+              env: prod
+              instance: h
+              job: fabt-host
+              kind: secret
+            exp_annotations:
+              summary: "A copy of the server's secrets is more than 72 hours old"
+              description: |
+                A runbook made a copy in the secrets folder and nobody removed it. Follow the
+                runbook: check that nothing still needs it, then destroy it.
+
+  # --- no copies (oldest 0): quiet, however late it is
+  - interval: 5m
+    input_series:
+      - series: 'fabt_sensitive_copies_oldest_timestamp_seconds{env="prod",instance="h",job="fabt-host",kind="secret"}'
+        values: '0x3700'
+      - series: 'fabt_sensitive_copies_count{env="prod",instance="h",job="fabt-host",kind="secret"}'
+        values: '0x3700'
+    alert_rule_test:
+      - eval_time: 300h
+        alertname: FabtSecretCopyForgotten
+        exp_alerts: []
+
+  # --- a week-old dump: quiet
+  - interval: 5m
+    input_series:
+      - series: 'fabt_sensitive_copies_oldest_timestamp_seconds{env="prod",instance="h",job="fabt-host",kind="dump"}'
+        values: '3600x3700'
+      - series: 'fabt_sensitive_copies_count{env="prod",instance="h",job="fabt-host",kind="dump"}'
+        values: '2x3700'
+    alert_rule_test:
+      - eval_time: 169h
+        alertname: FabtDatabaseDumpForgotten
+        exp_alerts: []
+
+  # --- a dump 11 days old: fires
+  - interval: 5m
+    input_series:
+      - series: 'fabt_sensitive_copies_oldest_timestamp_seconds{env="prod",instance="h",job="fabt-host",kind="dump"}'
+        values: '3600x3700'
+      - series: 'fabt_sensitive_copies_count{env="prod",instance="h",job="fabt-host",kind="dump"}'
+        values: '2x3700'
+    alert_rule_test:
+      - eval_time: 265h
+        alertname: FabtDatabaseDumpForgotten
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              surface: secrets
+              runbook: docs/operations/runbooks/remove-sensitive-copies.md
+              env: prod
+              instance: h
+              job: fabt-host
+              kind: dump
+            exp_annotations:
+              summary: "An unencrypted database dump on the server is more than 10 days old"
+              description: |
+                Dumps made before a release are kept for a week. The encrypted nightly backup
+                is stored elsewhere and does not need them.
+
+  # --- checked every hour: quiet
+  - interval: 5m
+    input_series:
+      - series: 'fabt_sensitive_copies_checked_timestamp_seconds{env="prod",instance="h",job="fabt-host"}'
+        values: '0+300x1300'
+    alert_rule_test:
+      - eval_time: 100h
+        alertname: FabtSensitiveCopiesNotChecked
+        exp_alerts: []
+
+  # --- the timer stopped at hour 10; the old file is still scraped: fires
+  - interval: 5m
+    input_series:
+      - series: 'fabt_sensitive_copies_checked_timestamp_seconds{env="prod",instance="h",job="fabt-host"}'
+        values: '0+300x120 36000x200'
+    alert_rule_test:
+      - eval_time: 20h
+        alertname: FabtSensitiveCopiesNotChecked
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              surface: secrets
+              runbook: docs/operations/runbooks/remove-sensitive-copies.md
+              env: prod
+              instance: h
+              job: fabt-host
+            exp_annotations:
+              summary: "The check for leftover copies of secrets is not running"
+              description: |
+                No result for six hours. See `systemctl status fabt-sensitive-copies.timer` and
+                `journalctl -u fabt-sensitive-copies -n 20`.
+
+  # --- never installed: fires
+  - interval: 5m
+    input_series:
+      - series: 'up'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: FabtSensitiveCopiesNotChecked
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              surface: secrets
+              runbook: docs/operations/runbooks/remove-sensitive-copies.md
+              env: prod
+            exp_annotations:
+              summary: "The check for leftover copies of secrets is not running"
+              description: |
+                No result for six hours. See `systemctl status fabt-sensitive-copies.timer` and
+                `journalctl -u fabt-sensitive-copies -n 20`.

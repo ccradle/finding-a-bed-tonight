@@ -1,6 +1,6 @@
 # Docker stack upgrade runbook
 
-**Version:** v1.0 (2026-12-27: server facts read the same day; upgrade and rollback practised with the exact versions in a throwaway Ubuntu 22.04; not yet run on the server)
+**Version:** v1.0 (2026-12-27: server facts read the same day; upgrade and rollback practised with the exact versions in a throwaway Ubuntu 22.04; run on the server the same day, §9)
 **Scope:** `docker-ce`, `docker-ce-cli`, `docker-ce-rootless-extras`, `containerd.io`, and the compose, buildx and model plugins. **Out of scope:** every other package.
 **Why now:** #206. These packages come from Docker's own repository, which `unattended-upgrades` does not cover, so **security fixes for Docker never arrive by themselves**. 29.4.1 → 29.10.2 and containerd 2.2.3 → 2.4.3 include several.
 **Shape:** [`_template.md`](_template.md)
@@ -20,7 +20,7 @@
 |---|---|
 | Trigger | A Docker or containerd update with security fixes, or #206 |
 | Authorization | The operator's go, and `scripts/ops/docker-upgrade-drill.sh` passing for the exact versions in §1. The rehearsal harness runs on the laptop's Docker and cannot cover this. |
-| What users notice | The site is down while every container restarts. About one to two minutes, judging by the backend start on 2026-12-25; measure it on run #1. **Everyone signs in again**, as with every backend restart. |
+| What users notice | The site is down while every container restarts. 25 seconds on run #1. **Everyone signs in again**, as with every backend restart. |
 | Blast radius | All nine containers, once: `live-restore` is off, so stopping the daemon stops them. Host nginx keeps running and answers 502 meanwhile. |
 | Rollback | Install the previous versions again (§5). Practised in the drill, both directions, with a database volume intact. |
 | Point of no return | None known. |
@@ -182,4 +182,16 @@ Fill in the run entry in §9. No secret copies are made, so there is nothing to 
 - Server facts read 2026-12-27 16:44Z: Ubuntu 22.04.5 arm64; engine 29.4.1, containerd 2.2.3, compose 5.1.3; no `daemon.json`; containerd image store; all nine containers `unless-stopped`; every old version still in the repository.
 - Drill 2026-12-27, on x86-64 (the server is arm64): 29.4.1 → 29.10.2 → 29.4.1. The containers came back with the same ids, a Postgres volume kept its 500 rows both times, and an image built by the new version ran on the old one. The new Compose wanted to recreate containers on its first `up`, so expect a list in §3.2. The simulation on the server upgrades 7 packages and removes none.
 
-### Run #1: not run yet
+### Run #1: 2026-12-27, passed
+
+| Step | Result |
+|---|---|
+| Versions | engine 29.4.1 → 29.10.2, containerd 2.2.3 → 2.4.3, compose 5.1.3 → 5.8.1, buildx 0.33.0 → 0.39.1 |
+| §2 dump | `fabt-pre-docker-20261227-170836Z.dump`, 43 tables |
+| §3.1 tools | 17:22Z, 4 packages, containers untouched |
+| §3.2 dry run | **All nine containers would be recreated** on the next `up` without `--no-deps`, Postgres included |
+| §3.3 daemon | Started 17:22:52Z; backend UP 17:23:25Z. **Outage 25 s.** |
+| §4 | All passed: same container ids, ports and volume; 13 images, 12 NAT rules; no alert after five minutes; smoke tests 23 of 23 |
+| Sign-in notice | Waived by the operator |
+
+Harmless lines in the logs: `Failed to open /run/systemd/transient/docker-upgrade.service` (systemd reloads while the unit runs) and two `Failed to get event … EOF` from Docker while containerd restarts.

@@ -18,15 +18,15 @@ jobs:
     name: Maven dependency cache (seed once per pom hash, #227)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (exact pom hash)
         id: restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -38,7 +38,7 @@ jobs:
         run: bash scripts/ci/mvn-seed-cache.sh
       - name: Save ~/.m2 (only when the seed succeeded)
         if: steps.restore.outputs.cache-hit != 'true' && steps.seed.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -64,16 +64,16 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (seeded by maven-deps; exact key)
         id: m2
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -189,7 +189,7 @@ jobs:
       # e2e-tests job's upload so a failing scenario is readable in one pass.
       - name: Upload Karate report (canary)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: karate-report-canary
           path: e2e/karate/target/karate-reports/
@@ -197,7 +197,7 @@ jobs:
 
       - name: Upload backend log (canary)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: backend-log-canary
           path: logs/backend.log
@@ -227,16 +227,16 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (seeded by maven-deps; exact key)
         id: m2
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -247,10 +247,10 @@ jobs:
         if: steps.m2.outputs.cache-hit != 'true'
         run: echo '::warning::~/.m2 cache miss in a consumer job — seeding locally (#227)'; bash scripts/ci/mvn-seed-cache.sh
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Create fabt_app DB role for RLS enforcement
         run: |
@@ -399,7 +399,7 @@ jobs:
 
       - name: Upload Karate report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: karate-report
           path: e2e/karate/target/karate-reports/
@@ -452,7 +452,7 @@ jobs:
 
       - name: Upload Playwright report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: e2e/playwright/playwright-report/
@@ -467,7 +467,7 @@ jobs:
 
       - name: Upload nginx + backend logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-proxy-and-backend-logs
           path: |
@@ -500,16 +500,16 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'temurin'
       - name: Restore ~/.m2 (seeded by maven-deps; exact key)
         id: m2
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-v2-${{ hashFiles('backend/pom.xml', 'e2e/gatling/pom.xml', 'e2e/karate/pom.xml') }}
@@ -607,7 +607,7 @@ jobs:
 
       - name: Upload Gatling report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gatling-report
           path: e2e/gatling/target/gatling/
