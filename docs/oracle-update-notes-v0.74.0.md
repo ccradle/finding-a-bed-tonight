@@ -263,3 +263,19 @@ Note the top entries in the execution record. File an issue for anything unexpec
 - [ ] Execution record below.
 - [ ] At least 24 h after: remove the `v0.73.1` image tags. After a week: the v0.73.x and v0.74.0 dumps (the dump alert fires at 10 days).
 - [ ] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
+
+---
+
+## 9. Execution record
+
+**2026-12-27, 21:46Z to 21:53Z. Deployed as written; no deviation.** Sign-in notice waived by the operator.
+
+- Before: `v0.73.2`, HWM 105, 33 rules, 0 alerts, 0 errors in 24 h, backup success 1, no leftover secret copies. Dump taken (43 tables).
+- Script (§5.1 to §5.8) ran 21:47:12Z to 21:48:50Z. Host nginx: 12 lines added, test passed, reloaded. Backend UP at 21:48:44Z, about 17 s after the recreate.
+- After: backend `0.74.0`, images `fabt-backend:v0.74.0` `5d344b59fc3c` and `fabt-frontend:v0.74.0` `24178200ca62`, bundle `index-Clvyw72p.js`, 9 containers, HWM 105, **36 rules, all healthy**, 80 chat series, 0 alerts, 0 errors.
+- §6.1: a 2 MB import returns 401 without sign-in (reaches the app); 2 MB to the search address returns 413; the CSV template is served by the app.
+- §5.7: `log_min_duration_statement=500`, both parameter lengths 0, `pg_stat_statements.track_utility=off`; the application's role cannot read the statistics.
+- §5.8: timer active; `secret=0`, `dump=6`. **`FabtDatabaseDumpForgotten` went pending** because of one schema-only file from April in the backups folder; the operator was asked whether to delete it.
+- §6.2 smoke: 23 passed on the first attempt (`logs/post-deploy-smoke-v0.74.0.log`).
+- Open: §6.3 two-window check by the operator; §6.4 slowest queries the day after; §8 housekeeping.
+
