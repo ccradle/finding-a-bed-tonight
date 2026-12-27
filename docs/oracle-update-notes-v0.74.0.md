@@ -275,7 +275,7 @@ Note the top entries in the execution record. File an issue for anything unexpec
 - After: backend `0.74.0`, images `fabt-backend:v0.74.0` `5d344b59fc3c` and `fabt-frontend:v0.74.0` `24178200ca62`, bundle `index-Clvyw72p.js`, 9 containers, HWM 105, **36 rules, all healthy**, 80 chat series, 0 alerts, 0 errors.
 - §6.1: a 2 MB import returns 401 without sign-in (reaches the app); 2 MB to the search address returns 413; the CSV template is served by the app.
 - §5.7: `log_min_duration_statement=500`, both parameter lengths 0, `pg_stat_statements.track_utility=off`; the application's role cannot read the statistics.
-- §5.8: timer active; `secret=0`, `dump=6`. **`FabtDatabaseDumpForgotten` went pending** because of one schema-only file from April in the backups folder; the operator was asked whether to delete it.
+- §5.8: timer active; `secret=0`, `dump=6`. **`FabtDatabaseDumpForgotten` went pending** because of one schema-only file from April in the backups folder; the operator approved deleting it, and it was removed at about 22:00Z before the alert fired.
 - §6.2 smoke: 23 passed on the first attempt (`logs/post-deploy-smoke-v0.74.0.log`).
 - Open: §6.3 two-window check by the operator; §6.4 slowest queries the day after; §8 housekeeping.
 
