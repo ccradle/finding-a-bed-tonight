@@ -81,11 +81,11 @@ public class SseStabilitySimulation extends FabtSimulation {
         // Validate: each connection should have received at least 2 heartbeats in 60 seconds (20s interval)
         int expectedMinHeartbeats = SSE_CONNECTION_COUNT * 2;
         if (heartbeatsReceived.get() < expectedMinHeartbeats) {
-            System.err.println("[SSE Stability] WARNING: Expected at least " + expectedMinHeartbeats
+            throw new IllegalStateException("[SSE Stability] Expected at least " + expectedMinHeartbeats
                     + " heartbeats, got " + heartbeatsReceived.get());
         }
         if (connectionsDropped.get() > 0) {
-            System.err.println("[SSE Stability] WARNING: " + connectionsDropped.get() + " connections dropped unexpectedly");
+            throw new IllegalStateException("[SSE Stability] " + connectionsDropped.get() + " connections dropped unexpectedly");
         }
     }
 
@@ -94,11 +94,11 @@ public class SseStabilitySimulation extends FabtSimulation {
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
 
-        for (int i = 0; i < SSE_CONNECTION_COUNT; i++) {
+        for (String token : outreachWorkerTokens(SSE_CONNECTION_COUNT)) {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(BASE_URL + "/api/v1/notifications/stream"))
                     .header("Accept", "text/event-stream")
-                    .header("Authorization", "Bearer " + OUTREACH_TOKEN)
+                    .header("Authorization", "Bearer " + token)
                     .GET()
                     .build();
 
