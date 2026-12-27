@@ -210,27 +210,45 @@ public class BedAvailabilityRepository {
      * {@code beds_on_hold} value differs from the actual count of HELD reservations
      * for that pair. Drives the bed-holds reconciliation tasklet (Issue #102 RCA).
      *
-     * <p>Implemented as a CTE that picks the latest snapshot per pair via
-     * {@code DISTINCT ON}, joins against a {@code COUNT(*)} of HELD reservations
-     * grouped by the same key, and filters to mismatches. The query touches both
-     * tables at the SQL level — the Java code does not import any reservation
-     * domain or repository types, preserving the ArchUnit module boundary.</p>
+     * <p>{@code pairs} jumps through {@code idx_bed_avail_latest} from one pair to the
+     * next, as {@link #findLatestByTenantId} does within one tenant, and the lateral
+     * join reads each pair's newest row. The time depends on the number of pairs, not on
+     * the length of the history: 2.5 ms against 380 ms for {@code DISTINCT ON} at 126,519
+     * rows. The latest snapshots are joined to a {@code COUNT(*)} of HELD reservations
+     * grouped by the same key and filtered to mismatches. The query touches both tables
+     * at the SQL level, so the Java code imports no reservation types (ArchUnit boundary).</p>
      *
-     * <p><b>NYC-scale TODO:</b> the {@code DISTINCT ON} variant reads every
-     * {@code bed_availability} row to find the latest per pair (250ms at NYC's
-     * 2.4M-row scale, per the {@link #findLatestByTenantId} benchmarks). For
-     * the demo/single-CoC scale this is fine; for a multi-CoC NYC pilot, swap
-     * the {@code latest} CTE for the recursive skip-scan pattern used in
-     * {@link #findLatestByTenantId} (24x speedup verified).</p>
+     * <p>Every tenant, and DV shelters: the caller binds {@code dvAccess=true}.</p>
      */
     public List<DriftRow> findDriftedRows() {
         return jdbcTemplate.query(
                 """
-                WITH latest AS (
-                    SELECT DISTINCT ON (shelter_id, population_type)
-                           tenant_id, shelter_id, population_type, beds_on_hold
-                    FROM bed_availability
-                    ORDER BY shelter_id, population_type, snapshot_ts DESC
+                WITH RECURSIVE pairs AS (
+                    (SELECT shelter_id, population_type
+                     FROM bed_availability
+                     ORDER BY shelter_id, population_type
+                     LIMIT 1)
+                    UNION ALL
+                    (SELECT next.shelter_id, next.population_type
+                     FROM pairs p, LATERAL (
+                         SELECT shelter_id, population_type
+                         FROM bed_availability
+                         WHERE (shelter_id, population_type) > (p.shelter_id, p.population_type)
+                         ORDER BY shelter_id, population_type
+                         LIMIT 1
+                     ) next)
+                ),
+                latest AS (
+                    SELECT newest.*
+                    FROM pairs p
+                    CROSS JOIN LATERAL (
+                        SELECT tenant_id, shelter_id, population_type, beds_on_hold
+                        FROM bed_availability ba
+                        WHERE ba.shelter_id = p.shelter_id
+                          AND ba.population_type = p.population_type
+                        ORDER BY ba.snapshot_ts DESC
+                        LIMIT 1
+                    ) newest
                 ),
                 held_counts AS (
                     SELECT shelter_id, population_type, COUNT(*)::int AS held_count
