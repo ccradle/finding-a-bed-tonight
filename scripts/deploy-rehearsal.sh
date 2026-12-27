@@ -1624,6 +1624,19 @@ JAR_LIST="$(unzip -l "$REPO_ROOT"/backend/target/finding-a-bed-tonight-*.jar 2>/
 grep -q 'BOOT-INF/lib/spring-core-' <<<"$JAR_LIST" || fail "STEP_8.21_JAR" "could not list the backend JAR"
 grep -q 'BOOT-INF/lib/swagger-ui-' <<<"$JAR_LIST" && fail "STEP_8.21_JAR" "swagger-ui is in the shipped JAR" || ok "  swagger-ui is not in the shipped JAR"
 
+# ── Step 8.22: large import files reach the app; every other address keeps the 1 MB limit; templates ship (v0.74) ──
+log "=== Step 8.22: import upload size + CSV templates ==="
+UP_FILE="$ARTIFACT_DIR/upload-2mb.bin"; head -c 2000000 /dev/zero > "$UP_FILE"
+# Streamed over stdin: no file path for Git Bash to rewrite. Not signed in, so the app answers 401 and stores nothing.
+UP_IMPORT="$(curl -s -o /dev/null -w '%{http_code}' -F 'file=@-;filename=big.csv' http://localhost:18081/api/v1/import/211 < "$UP_FILE" || true)"
+UP_OTHER="$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- http://localhost:18081/api/v1/queries/beds < "$UP_FILE" || true)"
+[[ "$UP_IMPORT" == "401" ]] && ok "  a 2 MB import reaches the app" || fail "STEP_8.22_IMPORT" "2 MB import: expected 401 from the app, got $UP_IMPORT"
+[[ "$UP_OTHER" == "413" ]] && ok "  2 MB is refused elsewhere" || fail "STEP_8.22_OTHER" "2 MB to another address: expected 413, got $UP_OTHER"
+for t in template example; do
+    curl -sf "http://localhost:18081/infra/templates/shelter-import-$t.csv" | head -1 | grep -q '^name,' \
+        && ok "  shelter-import-$t.csv is served" || fail "STEP_8.22_TEMPLATE" "shelter-import-$t.csv is not served as a CSV"
+done
+
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
 # Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI
