@@ -26,7 +26,7 @@ jobs:
     #
     # Escape hatch: PR title contains [skip-runbook-check] — emergency only.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Need full history so git diff origin/main...HEAD works; the
           # default fetch-depth=1 is shallow and can't compute the PR diff.
