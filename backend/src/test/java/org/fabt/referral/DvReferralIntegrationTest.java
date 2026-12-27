@@ -286,6 +286,63 @@ class DvReferralIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void tc_coordinatorOfAnotherShelter_cannotOpenAcceptOrReject() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User assigned = authHelper.setupUserWithDvAccess(
+                "dvcoord-own-" + suffix + "@test.fabt.org", "Shelter Coordinator", new String[]{"COORDINATOR"});
+        User elsewhere = authHelper.setupUserWithDvAccess(
+                "dvcoord-other-" + suffix + "@test.fabt.org", "Other Shelter Coordinator", new String[]{"COORDINATOR"});
+        authHelper.assignCoordinator(assigned.getId(), dvShelterId);
+        HttpHeaders other = authHelper.headersForUser(elsewhere);
+        HttpHeaders otherJson = new HttpHeaders();
+        otherJson.addAll(other);
+        otherJson.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+
+        String referral = extractField(createReferral(dvShelterId, outreachHeaders).getBody(), "id");
+
+        // the same answer as for an id that does not exist
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.exchange("/api/v1/dv-referrals/" + referral,
+                HttpMethod.GET, new HttpEntity<>(other), String.class).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.exchange("/api/v1/dv-referrals/" + referral + "/accept",
+                HttpMethod.PATCH, new HttpEntity<>(other), String.class).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, restTemplate.exchange("/api/v1/dv-referrals/" + referral + "/reject",
+                HttpMethod.PATCH, new HttpEntity<>("{\"reason\": \"no capacity\"}", otherJson), String.class).getStatusCode());
+        TenantContext.runWithContext(authHelper.getTestTenantId(), true, () -> assertEquals("PENDING", jdbcTemplate.queryForObject(
+                "SELECT status FROM referral_token WHERE id = ?::uuid", String.class, referral)));
+
+        // and they are not told about it
+        ResponseEntity<String> notifications = restTemplate.exchange("/api/v1/notifications?unread=true",
+                HttpMethod.GET, new HttpEntity<>(other), String.class);
+        assertFalse(notifications.getBody().contains(referral), "a coordinator of another shelter must not be notified");
+
+        // the shelter's own coordinator and a CoC admin can
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/v1/dv-referrals/" + referral,
+                HttpMethod.GET, new HttpEntity<>(adminHeaders), String.class).getStatusCode());
+        assertTrue(restTemplate.exchange("/api/v1/notifications?unread=true", HttpMethod.GET,
+                new HttpEntity<>(authHelper.headersForUser(assigned)), String.class).getBody().contains(referral));
+        assertEquals(HttpStatus.OK, restTemplate.exchange("/api/v1/dv-referrals/" + referral + "/accept",
+                HttpMethod.PATCH, new HttpEntity<>(authHelper.headersForUser(assigned)), String.class).getStatusCode());
+    }
+
+    @Test
+    void tc_shelterWithoutCoordinator_referralGoesToCocAdmins() {
+        UUID unstaffed = createShelter(true);
+        TenantContext.runWithContext(authHelper.getTestTenantId(), true, () ->
+                patchAvailability(unstaffed, "DV_SURVIVOR", 10, 2, 0));
+        User coordinator = authHelper.setupUserWithDvAccess(
+                "dvcoord-unstaffed-" + UUID.randomUUID().toString().substring(0, 8) + "@test.fabt.org",
+                "Coordinator Elsewhere", new String[]{"COORDINATOR"});
+
+        String referral = extractField(createReferral(unstaffed, outreachHeaders).getBody(), "id");
+
+        assertTrue(restTemplate.exchange("/api/v1/notifications?unread=true", HttpMethod.GET,
+                new HttpEntity<>(coordHeaders), String.class).getBody().contains(referral),
+                "with no assigned coordinator, the CoC admins are notified at once");
+        assertFalse(restTemplate.exchange("/api/v1/notifications?unread=true", HttpMethod.GET,
+                new HttpEntity<>(authHelper.headersForUser(coordinator)), String.class).getBody().contains(referral));
+    }
+
+    @Test
     void tc_assignCoordinator_userOfAnotherTenant_returns404() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         Tenant tenantB = authHelper.setupSecondaryTenant("xtenant-assign-" + suffix);
@@ -1043,6 +1100,7 @@ class DvReferralIntegrationTest extends BaseIntegrationTest {
         // Create a DV coordinator (COORDINATOR role + dvAccess) who should receive the notification
         User dvCoordinator = authHelper.setupUserWithDvAccess(
                 "notif-coord@test.fabt.org", "Notif Coordinator", new String[]{"COORDINATOR"});
+        authHelper.assignCoordinator(dvCoordinator.getId(), dvShelterId);
         HttpHeaders dvCoordHeaders = authHelper.headersForUser(dvCoordinator);
 
         // Create a referral — triggers @TransactionalEventListener → persistent notification
@@ -1066,6 +1124,7 @@ class DvReferralIntegrationTest extends BaseIntegrationTest {
         // Create coordinator to accept the referral
         User dvCoordinator = authHelper.setupUserWithDvAccess(
                 "accept-coord@test.fabt.org", "Accept Coordinator", new String[]{"COORDINATOR"});
+        authHelper.assignCoordinator(dvCoordinator.getId(), dvShelterId);
         HttpHeaders acceptCoordHeaders = authHelper.headersForUser(dvCoordinator);
 
         // Create referral as outreach worker
@@ -1094,6 +1153,7 @@ class DvReferralIntegrationTest extends BaseIntegrationTest {
     void tc_referralRejected_notificationExistsForOutreachWorker() {
         User dvCoordinator = authHelper.setupUserWithDvAccess(
                 "reject-coord@test.fabt.org", "Reject Coordinator", new String[]{"COORDINATOR"});
+        authHelper.assignCoordinator(dvCoordinator.getId(), dvShelterId);
         HttpHeaders rejectCoordHeaders = authHelper.headersForUser(dvCoordinator);
 
         // Create referral as outreach worker
@@ -1189,6 +1249,7 @@ class DvReferralIntegrationTest extends BaseIntegrationTest {
         // Create DV coordinator to receive notification
         User dvCoord = authHelper.setupUserWithDvAccess(
                 "pii-coord@test.fabt.org", "PII Check Coordinator", new String[]{"COORDINATOR"});
+        authHelper.assignCoordinator(dvCoord.getId(), dvShelterId);
         HttpHeaders dvCoordHeaders = authHelper.headersForUser(dvCoord);
 
         // Create referral with PII-containing fields (specialNeeds, callbackNumber)

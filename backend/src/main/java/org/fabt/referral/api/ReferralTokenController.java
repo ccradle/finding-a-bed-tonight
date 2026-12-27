@@ -364,13 +364,16 @@ public class ReferralTokenController {
                     + "to resolve a referralId to its shelter so the dashboard can auto-expand "
                     + "the right card. Returns 404 for both not-found and RLS-hidden rows so "
                     + "the response never leaks whether the referral exists in another tenant. "
+                    + "A coordinator who is not assigned to the referral's shelter also gets 404, here "
+                    + "and on accept and reject; CoC admins can open any referral in their CoC. "
                     + "Contains zero client PII (same shape as /pending list rows)."
     )
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'COC_ADMIN')")
     public ResponseEntity<ReferralTokenResponse> getById(
-            @Parameter(description = "UUID of the referral token") @PathVariable UUID id) {
-        ReferralToken token = referralTokenService.findById(id);
+            @Parameter(description = "UUID of the referral token") @PathVariable UUID id,
+            Authentication authentication) {
+        ReferralToken token = referralTokenService.findById(id, UUID.fromString(authentication.getName()));
         return ResponseEntity.ok(ReferralTokenResponse.from(token, null, null));
     }
 

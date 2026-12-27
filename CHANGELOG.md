@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- A new DV referral notifies the coordinators assigned to that shelter who have DV access, not every DV coordinator in the CoC (#375). When the shelter has none, the CoC admins are notified at once. Reminders follow the same rule.
+- Referrals follow shelter assignment throughout: a coordinator works with the referrals of the shelters they are assigned to, and CoC admins with all of them. Handing a referral to a named person requires that person to be a CoC admin or assigned to the shelter.
+
 ## [v0.74.0] — 2026-12-27 — Larger shelter imports; steadier bed search; honest HMIS history; tighter event delivery
 
 Shelter import files up to 10 MB are accepted. The bed search page no longer repeats its search for every bed update, and a held shelter keeps its name. The HMIS export history says what happened. Live updates and webhooks go only to the CoC and people they are meant for. No database or setting changes. One forced sign-in.

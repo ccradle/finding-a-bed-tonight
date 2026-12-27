@@ -510,7 +510,7 @@ test.describe('Persistent Notifications', () => {
       bobUserId = (await bobCreate.json()).id as string;
 
       // --- 2. dv-outreach creates a DV referral ---
-      //      Fans out to ALL active dv-access COORDINATORs: Alice + Bob.
+      //      Goes to the shelter's assigned DV coordinators: Alice and Bob.
       // #225 bucket E: isolated DV outreach user (see the deep-link test above).
       const { accessToken: outreachToken } = await createIsolatedUser({ roles: ['OUTREACH_WORKER'], dvAccess: true, label: 'dvout' });
 
@@ -520,6 +520,14 @@ test.describe('Persistent Notifications', () => {
       const shelters = await sheltersResp.json() as Array<{ shelter: { id: string; dvShelter?: boolean } }>;
       const dvShelter = shelters.find((s) => s.shelter?.dvShelter);
       expect(dvShelter, 'need a DV shelter for the test').toBeTruthy();
+
+      // A referral is announced to the shelter's own coordinators, so Bob is assigned to it.
+      const assignBob = await fetch(`${API_URL}/api/v1/shelters/${dvShelter!.shelter.id}/coordinators`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${cocadminToken}` },
+        body: JSON.stringify({ userId: bobUserId }),
+      });
+      expect(assignBob.ok, `assigning Bob must succeed — status ${assignBob.status}`).toBeTruthy();
 
       const referralCreate = await fetch(`${API_URL}/api/v1/dv-referrals`, {
         method: 'POST',

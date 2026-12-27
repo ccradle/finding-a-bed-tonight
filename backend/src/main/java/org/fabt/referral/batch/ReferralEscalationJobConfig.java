@@ -295,9 +295,10 @@ public class ReferralEscalationJobConfig {
                 recipientIds.add(token.getReferringUserId());
             } else if ("COORDINATOR".equals(role) && dvEvent) {
                 // DV-only coordinator filter — see comment above.
-                String cacheKey = tenantId + ":COORDINATOR_DV";
+                // The shelter's own coordinators; the CoC admins when it has none.
+                String cacheKey = tenantId + ":RESPONDERS:" + token.getShelterId();
                 recipientIds.addAll(localCache.computeIfAbsent(cacheKey, key ->
-                        userService.findDvCoordinatorIds(tenantId)));
+                        referralTokenService.respondersFor(tenantId, token.getShelterId())));
             } else {
                 // Sam Okafor: Cache by role+tenant to avoid chatty DB calls for admin/coordinator lists.
                 String cacheKey = tenantId + ":" + role;
