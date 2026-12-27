@@ -7,7 +7,9 @@
  * full run crowds the next run's freshly created shelters out of the list
  * (#101 full-run fallout, 2026-12-14: 100+ leftovers, 11 then 3 failures).
  * CI starts from an empty DB and never sees this. Deactivation (not delete)
- * keeps audit history intact and mirrors what a CoC admin would do.
+ * mirrors what a CoC admin would do. The next ./dev-start.sh deletes the
+ * retired ones (infra/scripts/clean-test-shelters.sql; keep the prefixes below
+ * and there in step).
  *
  * Scope: active shelters whose names carry a test prefix. Seed shelters are
  * never touched. Failures here are logged, never thrown — teardown must not
@@ -15,7 +17,7 @@
  */
 import type { FullConfig } from '@playwright/test';
 
-const TEST_NAME_PREFIXES = [/^E2E /, /^PW /, /^Karate /, /^Playwright /, /overflow test/i];
+const TEST_NAME_PREFIXES = [/^E2E /, /^PW /, /^DV PW /, /^Karate /, /^Playwright /, /overflow test/i];
 
 export default async function globalTeardown(_config: FullConfig): Promise<void> {
   const apiUrl = process.env.API_URL ?? process.env.BASE_URL ?? 'http://localhost:8081';
