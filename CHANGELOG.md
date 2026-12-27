@@ -20,6 +20,8 @@ Shelter import files up to 10 MB are accepted. The bed search page no longer rep
 - A burst of bed updates causes one search on each open search page, after a short wait that differs from page to page, instead of one search per update (#380). The list stays on screen while it refreshes. Filtering and holding a bed are still immediate.
 - An HMIS push to WellSky is recorded as failed, with the reason (#350). Delivery to WellSky is not implemented, and the history said it had succeeded. The documents no longer list it as working, and say that no push to a real vendor has been tested.
 - The HMIS export page's Push Now button works (#383). It asks for confirmation, says what happened, and is off when no vendor is set up. It failed without a message.
+- A bed search no longer waits for the database's disk to save its statistics row (#144). A disk pause made the search pause too. If the database crashes, the last moment of search statistics can be lost.
+- The five-minute check of bed hold counts reads each shelter's latest count instead of the whole bed history, which only grows.
 
 ### Operations
 - `scripts/ops/postgres-query-visibility.sql` lets an administrator see which queries are slow, without logging the values people type. `scripts/ops/postgres-slowest-queries.sql` prints them.

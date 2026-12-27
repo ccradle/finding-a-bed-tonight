@@ -45,7 +45,7 @@ not-applicable:
 **In scope** (from `git diff --name-status v0.73.2..HEAD`)
 - Frontend: `OutreachSearch.tsx`, `groupedRefresh.ts`, both import pages, `importFile.ts`, `HmisExportTab.tsx`, `en.json`, `es.json`, and the two CSV files under `frontend/public/infra/templates/`.
 - `infra/docker/nginx.conf.template` (in the frontend image): 11 MB for `/api/v1/import/`.
-- Backend: `ImportController`, the HMIS adapters and push service (`NoOpAdapter` removed), `application.yml` (`max-request-size` 11 MB), `pom.xml` `0.74.0`.
+- Backend: `BedSearchLogRepository` (the statistics row is committed without waiting for the disk), `BedAvailabilityRepository` (the hold count check uses an existing index), `ImportController`, the HMIS adapters and push service (`NoOpAdapter` removed), `application.yml` (`max-request-size` 11 MB), `pom.xml` `0.74.0`.
 - **Host nginx**: the same 11 MB block (§5.4).
 - **Postgres**: slow queries can be read (§5.7): `scripts/ops/postgres-query-visibility.sql`, `scripts/ops/postgres-slowest-queries.sql`. Preloaded on the VM since v0.45, but never made readable.
 - Tests, CI and documents.
