@@ -1,5 +1,6 @@
 import { useState, useRef, type DragEvent } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
+import { MAX_IMPORT_BYTES } from '../utils/importFile';
 import { api, ApiError } from '../services/api';
 import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
@@ -20,6 +21,13 @@ export function HsdsImportPage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
 
+  const chooseFile = (chosen: File) => {
+    const tooLarge = chosen.size > MAX_IMPORT_BYTES;
+    setFile(tooLarge ? null : chosen);
+    setResult(null);
+    setError(tooLarge ? intl.formatMessage({ id: 'import.fileTooLarge' }) : null);
+  };
+
   const handleDragOver = (e: DragEvent) => {
     e.preventDefault();
     setDragOver(true);
@@ -34,20 +42,12 @@ export function HsdsImportPage() {
     e.preventDefault();
     setDragOver(false);
     const droppedFile = e.dataTransfer.files[0];
-    if (droppedFile) {
-      setFile(droppedFile);
-      setResult(null);
-      setError(null);
-    }
+    if (droppedFile) chooseFile(droppedFile);
   };
 
   const handleFileSelect = () => {
     const selected = fileInputRef.current?.files?.[0];
-    if (selected) {
-      setFile(selected);
-      setResult(null);
-      setError(null);
-    }
+    if (selected) chooseFile(selected);
   };
 
   const handleSubmit = async () => {
@@ -83,7 +83,7 @@ export function HsdsImportPage() {
       </h2>
 
       {error && (
-        <div
+        <div data-testid="import-error"
           style={{
             backgroundColor: color.errorBg,
             color: color.error,

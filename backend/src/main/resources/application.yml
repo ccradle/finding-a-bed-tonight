@@ -33,7 +33,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 10MB
+      max-request-size: 11MB # the file plus the form around it
     async:
       request-timeout: 600000  # 10 minutes — SSE connections need long async timeout (Design D3)
 

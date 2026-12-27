@@ -166,6 +166,14 @@ server {
         proxy_set_header X-FABT-Tenant-Id "";
         proxy_set_header X-Scope-OrgID "";
         proxy_set_header X-Tenant-Id "";
+
+        # Import files: the app accepts 10 MB, everything else keeps the 1 MB default. A little
+        # over, so that the app answers for a file just above its limit. Headers and limits come
+        # from the block around it. The host nginx needs the same setting.
+        location /api/v1/import/ {
+            client_max_body_size 11m;
+            proxy_pass http://backend:8080;
+        }
     }
 
     # Rate-limit rejection body (RFC 6585): JSON in the ApiError shape so the

@@ -140,6 +140,7 @@
   "import.importAnother": "Import Another File",
   "import.cancel": "Cancel",
   "import.previewError": "Failed to preview file. Please check the format.",
+  "import.fileTooLarge": "File is larger than 10 MB. Split it into smaller files and import them one at a time.",
   "import.importError": "Import failed. Please try again.",
   "search.title": "Find a Bed",
   "search.subtitle": "Search available shelter beds in real time",

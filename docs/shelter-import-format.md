@@ -4,7 +4,7 @@ Import shelters in bulk via the Admin panel → Imports → 211 CSV tab.
 
 ## Quick Start
 
-1. **Download** the [template CSV](../infra/templates/shelter-import-template.csv) or the [example CSV with sample data](../infra/templates/shelter-import-example.csv)
+1. **Download** the [template CSV](../frontend/public/infra/templates/shelter-import-template.csv) or the [example CSV with sample data](../frontend/public/infra/templates/shelter-import-example.csv)
 2. **Fill in** your shelter data — one row per shelter
 3. **Upload** on the Import page and review the preview before committing
 
@@ -13,7 +13,7 @@ Import shelters in bulk via the Admin panel → Imports → 211 CSV tab.
 - **Format:** CSV (comma-separated values)
 - **Encoding:** UTF-8 (Excel users: Save As → CSV UTF-8)
 - **First row:** Column headers (names are flexible — see "Recognized Headers" below)
-- **Max file size:** 5 MB
+- **Max file size:** 10 MB
 
 ## Re-Import (Update Existing Shelters)
 
