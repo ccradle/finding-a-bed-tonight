@@ -24,7 +24,7 @@ The platform is functional today with these capabilities:
 - **Bed Maintenance** -- see every live hold in your CoC and release one that is blocking a bed (see [Bed Maintenance](#bed-maintenance) below)
 - **Surge events** -- activate White Flag or emergency overflow with one action
 - **DV opaque referrals** -- privacy-preserving referral flow for domestic violence shelters (zero client PII, address hidden by role)
-- **HMIS bridge** -- async data push to HMIS vendors (Clarity, WellSky, ClientTrack) with DV aggregation
+- **HMIS bridge** -- prepares and queues bed inventory for HMIS vendors (Clarity, ClientTrack) with DV aggregation; not yet tested with a real vendor
 - **CoC analytics** -- utilization trends, demand signals, batch job management
 - **HIC/PIT export** -- available through the analytics dashboard, designed to align with HUD export format
 - **Multi-language** -- English and Spanish interface
@@ -197,7 +197,7 @@ For the full technical and legal basis, see [DV-OPAQUE-REFERRAL.md](DV-OPAQUE-RE
 
 ## HMIS Connectivity
 
-The HMIS bridge module pushes data asynchronously to your HMIS vendor (Clarity, WellSky, or ClientTrack). Key points:
+The HMIS bridge module prepares bed inventory and queues it for your HMIS vendor (Clarity or ClientTrack). It has not been tested with a real vendor yet, and delivery to WellSky is not implemented. Key points:
 
 - **DV shelter data is aggregated before transmission** -- individual DV shelter counts are combined into a single aggregate so no individual shelter is identifiable
 - **Outbox pattern** -- data is queued reliably and retried on failure
