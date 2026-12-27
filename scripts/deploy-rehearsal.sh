@@ -1624,6 +1624,38 @@ JAR_LIST="$(unzip -l "$REPO_ROOT"/backend/target/finding-a-bed-tonight-*.jar 2>/
 grep -q 'BOOT-INF/lib/spring-core-' <<<"$JAR_LIST" || fail "STEP_8.21_JAR" "could not list the backend JAR"
 grep -q 'BOOT-INF/lib/swagger-ui-' <<<"$JAR_LIST" && fail "STEP_8.21_JAR" "swagger-ui is in the shipped JAR" || ok "  swagger-ui is not in the shipped JAR"
 
+# ── Step 8.22: large import files reach the app; every other address keeps the 1 MB limit; templates ship (v0.74) ──
+log "=== Step 8.22: import upload size + CSV templates ==="
+UP_FILE="$ARTIFACT_DIR/upload-2mb.bin"; head -c 2000000 /dev/zero > "$UP_FILE"
+# Streamed over stdin: no file path for Git Bash to rewrite. Not signed in, so the app answers 401 and stores nothing.
+UP_IMPORT="$(curl -s -o /dev/null -w '%{http_code}' -F 'file=@-;filename=big.csv' http://localhost:18081/api/v1/import/211 < "$UP_FILE" || true)"
+UP_OTHER="$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @- http://localhost:18081/api/v1/queries/beds < "$UP_FILE" || true)"
+[[ "$UP_IMPORT" == "401" ]] && ok "  a 2 MB import reaches the app" || fail "STEP_8.22_IMPORT" "2 MB import: expected 401 from the app, got $UP_IMPORT"
+[[ "$UP_OTHER" == "413" ]] && ok "  2 MB is refused elsewhere" || fail "STEP_8.22_OTHER" "2 MB to another address: expected 413, got $UP_OTHER"
+for t in template example; do
+    curl -sf "http://localhost:18081/infra/templates/shelter-import-$t.csv" | head -1 | grep -q '^name,' \
+        && ok "  shelter-import-$t.csv is served" || fail "STEP_8.22_TEMPLATE" "shelter-import-$t.csv is not served as a CSV"
+done
+
+# ── Step 8.23: slow queries can be read by an administrator only, and typed values stay out of the log (v0.74) ──
+# Before 8.17, so the backup and restore drill also covers a database that has the extension.
+log "=== Step 8.23: Postgres query visibility ==="
+for n in 1 2; do   # twice: the script must be safe to run again
+    docker exec -i "$POSTGRES_CONTAINER" psql -q -U fabt -d fabt < "$REPO_ROOT/scripts/ops/postgres-query-visibility.sql" >/dev/null 2>"$ARTIFACT_DIR/step-8.23.err" \
+        || fail "STEP_8.23_APPLY" "run $n failed: $(tail -1 "$ARTIFACT_DIR/step-8.23.err")"
+done
+printf '%s\n' "SELECT pg_sleep(0.7), \$1::text \\bind 'TYPEDVALUE823' \\g" | docker exec -i "$POSTGRES_CONTAINER" psql -q -U fabt -d fabt >/dev/null || true
+sleep 1; docker logs "$POSTGRES_CONTAINER" >"$ARTIFACT_DIR/step-8.23.pglog" 2>&1
+grep -qE 'duration: .*pg_sleep' "$ARTIFACT_DIR/step-8.23.pglog" && ok "  a query over 500 ms is logged" || fail "STEP_8.23_SLOWLOG" "the slow query is not in the Postgres log"
+grep -q 'TYPEDVALUE823' "$ARTIFACT_DIR/step-8.23.pglog" && fail "STEP_8.23_VALUES" "a typed value reached the Postgres log" || ok "  its value is not"
+VIS_OWNER="$(rehearsal_psql "select count(*) > 0 from pg_stat_statements" 2>/dev/null | tr -d '[:space:]' || true)"
+[[ "$VIS_OWNER" == "t" ]] && ok "  the owner can read query statistics" || fail "STEP_8.23_OWNER" "the owner cannot read pg_stat_statements"
+rehearsal_psql "DO \$\$ BEGIN PERFORM 'UTILVALUE823'; END \$\$" >/dev/null 2>&1 || true
+VIS_UTIL="$(rehearsal_psql "select count(*) from pg_stat_statements where query like '%UTILVALUE823%' and query not like '%pg_stat_statements%'" | tr -d '[:space:]')"
+[[ "$VIS_UTIL" == "0" ]] && ok "  a command typed with a value in it is not recorded" || fail "STEP_8.23_UTILITY" "a DO block's text is in pg_stat_statements"
+VIS_APP="$(rehearsal_psql "select has_table_privilege('fabt_app', 'pg_stat_statements', 'select')" | tr -d '[:space:]')"
+[[ "$VIS_APP" == "f" ]] && ok "  the application's role cannot" || fail "STEP_8.23_APP" "fabt_app can read pg_stat_statements"
+
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
 # Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI
@@ -1657,6 +1689,10 @@ if [[ $FAIL -eq 0 ]]; then
         && ok "  textfile metrics: success=1, kek_generation=1" || fail "STEP_8.17_METRICS" "backup.prom missing expected gauges"
     BK_RULES="$(curl -sf http://localhost:19090/api/v1/rules 2>/dev/null | jq '[.data.groups[] | select(.name=="fabt_backup") | .rules[].name] | length')"
     [[ "$BK_RULES" == "4" ]] && ok "  rehearsal Prometheus loaded 4 fabt_backup rules" || fail "STEP_8.17_RULES" "fabt_backup group has $BK_RULES rules (expected 4)"
+    SC_RULES="$(curl -sf http://localhost:19090/api/v1/rules 2>/dev/null | jq '[.data.groups[] | select(.name=="fabt_sensitive_copies") | .rules[].name] | length')"
+    [[ "$SC_RULES" == "3" ]] && ok "  rehearsal Prometheus loaded 3 fabt_sensitive_copies rules" || fail "STEP_8.17_COPIES_RULES" "fabt_sensitive_copies group has $SC_RULES rules (expected 3)"
+    ALL_RULES="$(curl -sf http://localhost:19090/api/v1/rules 2>/dev/null | jq '[.data.groups[].rules[]] | length')"
+    [[ "$ALL_RULES" == "36" ]] && ok "  36 rules in all, as the runbook says" || fail "STEP_8.17_RULE_COUNT" "$ALL_RULES rules loaded; the v0.74.0 runbook says 36"
 fi
 if [[ $FAIL -eq 0 ]]; then
     BK_C="fabt-rehearsal-restore-$$"

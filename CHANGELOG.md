@@ -7,6 +7,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.74.0] — 2026-12-27 — Larger shelter imports; steadier bed search; honest HMIS history; tighter event delivery
+
+Shelter import files up to 10 MB are accepted. The bed search page no longer repeats its search for every bed update, and a held shelter keeps its name. The HMIS export history says what happened. Live updates and webhooks go only to the CoC and people they are meant for. No database or setting changes. One forced sign-in.
+
+**If you run your own web server in front of the app**, allow request bodies of 11 MB for `/api/v1/import/`; nginx's default is 1 MB.
+
+### Fixed
+- Shelter import files between 1 MB and 10 MB were refused by the web server although the app accepts them (#355). Only the import addresses take the larger size. A file over 10 MB is refused on the page, with the reason.
+- The CSV template and example are part of the application, so the import page's links work on every installation (#111).
+- My Reservations shows a held shelter's name when the current search does not include that shelter (#377). It showed a code.
+- A burst of bed updates causes one search on each open search page, after a short wait that differs from page to page, instead of one search per update (#380). The list stays on screen while it refreshes. Filtering and holding a bed are still immediate.
+- An HMIS push to WellSky is recorded as failed, with the reason (#350). Delivery to WellSky is not implemented, and the history said it had succeeded. The documents no longer list it as working, and say that no push to a real vendor has been tested.
+- The HMIS export page's Push Now button works (#383). It asks for confirmation, says what happened, and is off when no vendor is set up. It failed without a message.
+- A bed search no longer waits for the database's disk to save its statistics row (#144). A disk pause made the search pause too. If the database crashes, the last moment of search statistics can be lost.
+- A bed search reads all shelters' rules in one query instead of one query per shelter (#391).
+- The five-minute check of bed hold counts reads each shelter's latest count instead of the whole bed history, which only grows.
+
+### Security
+- Each live update and webhook is sent only to the CoC and the people it is meant for, also when a page reconnects. Events about a shelter say whether it is a DV shelter (`dv_shelter`), and webhooks carry only events where it is not.
+- Webhook subscriptions can be created, listed and changed by CoC admins only. A subscription past its expiry date receives nothing.
+
+### Operations
+- The server is checked every hour for leftover copies of secrets and old database dumps, with three alerts and a runbook (#214).
+- The application is built with Node 24. Node 20 no longer receives security fixes.
+- GitHub build steps are pinned to exact versions and updated monthly.
+- `scripts/ops/postgres-query-visibility.sql` lets an administrator see which queries are slow, without logging the values people type. `scripts/ops/postgres-slowest-queries.sql` prints them.
+
 ## [v0.73.2] — 2026-12-26 — Service ports on the server itself only
 
 The database, dashboard and tracing ports listen on 127.0.0.1 instead of every network address. No feature, database schema or setting changes. The database container restarts, and everyone signs in again once.
