@@ -115,6 +115,12 @@ public class BedSearchService {
         // Get all shelters for the tenant
         List<Shelter> shelters = shelterService.findByTenantId();
 
+        // One query for every shelter's rules, not one per shelter (#391). A shelter without
+        // a rules row is absent from the map.
+        Map<UUID, ShelterConstraints> constraintsByShelter = new HashMap<>();
+        constraintsRepository.findAllById(shelters.stream().filter(Shelter::isActive).map(Shelter::getId).toList())
+                .forEach(c -> constraintsByShelter.put(c.getShelterId(), c));
+
         // shelter-match-rules D13. The starting point is about a person: it is read here and
         // goes nowhere else (not to the search log, metrics or logs).
         BedSearchRequest.LocationFilter from = SearchDistance.hasStartingPoint(request.location())
@@ -126,8 +132,7 @@ public class BedSearchService {
             if (!shelter.isActive()) {
                 continue;
             }
-            // Get constraints
-            ShelterConstraints constraints = constraintsRepository.findById(shelter.getId()).orElse(null);
+            ShelterConstraints constraints = constraintsByShelter.get(shelter.getId());
 
             // transitional-reentry-support task 4.1 (slice 2B):
             // shelterTypes filter (multi-value, exact enum-name match).
