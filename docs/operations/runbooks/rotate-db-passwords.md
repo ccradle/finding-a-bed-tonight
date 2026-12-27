@@ -3,7 +3,7 @@
 **Version:** v1.0 (2026-11-28 — authored with `scripts/rotate-db-role-password.sh` and rehearsal Step 8.8; pre-flight ground-truthed against the live VM the same day; READY TO EXECUTE once Step 8.8 is green ≤72 h)
 **Scope:** Rotate the two Postgres role passwords the backend uses — `fabt_app` (datasource, `FABT_DB_APP_PASSWORD`) and `fabt` (owner; Flyway + RLS-bypass jobs, `FABT_DB_OWNER_PASSWORD`) — via `ALTER ROLE`, update `~/fabt-secrets/.env.prod`, recreate backend + frontend, prove the backend path, ledger, destroy backups. **Out of scope:** `POSTGRES_PASSWORD` (container superuser; needs a Postgres container recreate = real outage; not part of the 2026-05-05 exposure), `FABT_JWT_SECRET`, `FABT_ENCRYPTION_KEY` (own runbooks / plan items 12-16).
 **Plan reference:** `docs/operations/secret-rotation-plan.md` §0, §4 #1/#2, §6.1 (Step 8.8), §7 items 1, 6-8, §11 MC-C1/C2/C3.
-**Shape donor:** `rotate-smtp-password.md` v1.1.
+**Shape donor:** `rotate-smtp-password.md` v1.1. **Template:** [`_template.md`](_template.md)
 
 **How to use:** `<VM_HOST>` = prod VM IP from operator memory. **NEVER-PRINT INVARIANT** applies to `.env.prod`, its backups, and any `docker inspect ... .Config.Env` (the 2026-05-05 exposure was exactly that). The script prints statuses and lengths only; keep it that way.
 

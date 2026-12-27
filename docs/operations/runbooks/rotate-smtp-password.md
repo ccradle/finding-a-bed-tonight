@@ -1,8 +1,9 @@
 # SMTP password rotation runbook (`FABT_ALERT_SMTP_PASSWORD`)
 
-**Version:** v1.1 (2026-11-28 — executed once the same day as authored; §4.1 amtool `--end` quirk fixed, `/metrics` counters added as the VM-side proof, Gmail revoke moved after the delivery proof)
+**Version:** v1.2 (2026-12-27: §3.4 renders in a subshell and asserts no exported variables, #205; not yet run on the server). v1.1 (2026-11-28 — executed once the same day as authored; §4.1 amtool `--end` quirk fixed, `/metrics` counters added as the VM-side proof, Gmail revoke moved after the delivery proof)
 **Scope:** Rotate the Gmail app password that Alertmanager uses to send FABT alert email, re-render `~/fabt-secrets/alertmanager.yml`, recreate the `alertmanager` container, prove delivery with a real test alert, record the rotation in `docs/operations/rotation-ledger.json`, and destroy the cleartext pre-rotation backup within 72 h.
 **Plan reference:** `docs/operations/secret-rotation-plan.md` — §0 (rehearsal is the gate), §4 #7 (procedure sketch this runbook makes executable), §6.2 / rehearsal Step 8.9 (the drill), §7 items 3-5, §11 MC-C1/MC-C2 (backup destruction, shell hygiene).
+**Template:** [`_template.md`](_template.md)
 **Shape donor:** `oracle-vm-kernel-reboot.md` v3.2 (§0 gate → §1 pre-flight → §2 snapshot → execute → verify → rollback → record).
 
 **How to use this runbook:**
@@ -141,17 +142,19 @@ grep -nE '^FABT_[A-Z_]*= ' ~/fabt-secrets/.env.prod || echo 'trailing-space lint
 
 ```bash
 cd ~/finding-a-bed-tonight
-set -a; source ~/fabt-secrets/.env.prod; set +a
+# A subshell, so no value stays exported in this one: an exported variable beats --env-file in §3.5.
+( set -a; source ~/fabt-secrets/.env.prod; set +a
 envsubst '${FABT_ALERT_SMTP_HOST}${FABT_ALERT_SMTP_PORT}${FABT_ALERT_SMTP_USER}${FABT_ALERT_SMTP_PASSWORD}${FABT_ALERT_SMTP_REQUIRE_TLS}${FABT_ALERT_EMAIL_FROM}${FABT_ALERT_EMAIL_TO}${FABT_ALERT_NTFY_URL}${FABT_ALERT_NTFY_TOPIC}' \
-    < deploy/alertmanager.yml.tmpl > ~/fabt-secrets/alertmanager.yml
+    < deploy/alertmanager.yml.tmpl > ~/fabt-secrets/alertmanager.yml )
 chmod 644 ~/fabt-secrets/alertmanager.yml
 grep -c '\${FABT_' ~/fabt-secrets/alertmanager.yml                    # expect 0
 md5sum ~/fabt-secrets/alertmanager.yml | cut -c1-12                   # expect ≠ pre_render_md5
 docker run --rm -v ~/fabt-secrets/alertmanager.yml:/c.yml:ro --entrypoint /bin/amtool prom/alertmanager:v0.27.0 check-config /c.yml 2>&1 | grep -E 'SUCCESS|FAILED|error'
-unset FABT_ALERT_SMTP_PASSWORD                                        # scrub the shell env now that the file is rendered
+unset $(compgen -e | grep -E '^(FABT_|POSTGRES_|SPRING_)')            # in case this shell sourced the file earlier
+env | grep -cE '^(FABT_|POSTGRES_|SPRING_)'                           # expect 0, or stop
 ```
 
-- [ ] Placeholder count **0**. md5 changed. `check-config` prints `SUCCESS`. (`>` truncates the existing inode in place, so the `:ro` bind mount sees the new bytes; Alertmanager still needs a recreate to load them.)
+- [ ] Placeholder count **0**. md5 changed. `check-config` prints `SUCCESS`. Exported variables **0**. (`>` truncates the existing inode in place, so the `:ro` bind mount sees the new bytes; Alertmanager still needs a recreate to load them.)
 
 ### §3.5 Recreate `alertmanager` — full compose chain, alerting profile
 
@@ -316,7 +319,7 @@ Append a "Run #N" block to §9 with: date, rehearsal_run_id, time from §3.5 rec
 
 1. **Audit emit** — add `SMTP_PASSWORD_ROTATED` (and the other `*_ROTATED` events plan §3 assumes) to `AuditEventType` + an operator-invocable emit path. New plan §7 item.
 2. **Cadence** — plan §8 Q2 (90 vs 180 d) still unsigned; this runbook assumes 90 d for `next_due`.
-3. **Runbook template** — this is the second ops runbook with the same shape as `oracle-vm-kernel-reboot.md`; extract `docs/operations/runbooks/_template.md` (plan §7 item 0) from the two.
+3. ~~**Runbook template**~~ — done: [`_template.md`](_template.md) (#205).
 4. **Alertmanager reload without recreate** — `--config.file` is bind-mounted `:ro`; `kill -HUP` or `POST /-/reload` would avoid the 5 s recreate. Not needed at this scale; recreate is the proven path (Step 8.9).
 5. **Plan §4 #7 step 6** cites a 2-file compose chain; update the plan to the 4-file chain + `--profile alerting` (this runbook is authoritative).
 

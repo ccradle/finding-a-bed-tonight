@@ -576,7 +576,7 @@ Implemented in `scripts/deploy-rehearsal.sh` (after Step 10, because it ends wit
 
 | # | Item | Effort | Deliverable / acceptance criteria |
 |---|---|---|---|
-| 0 | Author `docs/operations/runbooks/_template.md` (frontmatter, prereqs/glossary header, procedure, rollback section, smoke gate, ledger-entry step) | 1 hr | Template file in repo; subsequent runbook items use this shape. |
+| 0 | ✅ 2026-12-27 (#205) — Author `docs/operations/runbooks/_template.md` (frontmatter, prereqs/glossary header, procedure, rollback section, smoke gate, ledger-entry step) | 1 hr | Template file in repo; subsequent runbook items use this shape. |
 | 1 | ✅ 2026-11-28 — **REPLACED** by `scripts/rotate-db-role-password.sh` (committed; PR #197). The old `~/fabt-secrets/rotate-db-password.sh` targeted container `fabt-postgres` (does not exist on prod), rotated one role, and expected the value to be typed into the env file first. Retire it (shred) during run #1 of `rotate-db-passwords.md`. | 30 min | Decision RECORDED: replace. |
 | 2 | ✅ 2026-11-28 (#187) — Add Step 8.9 SMTP-rotation drill to `scripts/deploy-rehearsal.sh` | 1 hr | Drill green 2026-05-31, 2026-11-28 ×2. |
 | 3 | ✅ 2026-11-28 — `docs/operations/runbooks/rotate-smtp-password.md` v1.0 | 1 hr | Rollback §5 non-empty; §0/§1 gate + pre-flight; corrects step 6's compose chain (4 overrides + `--profile alerting`); documents that the §4 #7 step-9 audit emit does not exist yet (new item 21). |

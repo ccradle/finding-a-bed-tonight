@@ -3,7 +3,7 @@
 **Version:** v1.0 (2026-11-29 — authored with `scripts/rotate-master-kek-env.sh`, `KekRewrapService`, and rehearsal Step 8.13; OpenSpec `master-kek-dual-key-accept`, issues #200 / #210)
 **Scope:** Replace the master KEK with a new generation while keeping every `tenant_dek` row readable: open a dual-key window (previous + current key both configured), let the backend re-wrap every `tenant_dek.wrapped_dek` under the new key, verify, then close the window by removing the previous key. Data columns are **not** re-encrypted: v1 envelopes reference a `tenant_dek` kid, and only the DEK wrapping layer depends on the KEK.
 **What this rotation does and does not remediate (design D11):** it retires exposure of the KEK **value** (the 2026-05-05 `.env.prod` exposure). It does **not** replace DEKs — re-wrapping leaves them unchanged (OWASP Key Management Cheat Sheet) — so it does not help against an attacker who also held a copy of `tenant_dek.wrapped_dek` while holding the old KEK. DEK rotation is issue #216. Say exactly this if asked; nothing stronger.
-**Plan reference:** `secret-rotation-plan.md` §0, §4 #6 (rewritten 2026-11-29), §6.6 (Step 8.13), §11 MC-C1/C2. **Shape donor:** `rotate-jwt-env-secret.md`.
+**Plan reference:** `secret-rotation-plan.md` §0, §4 #6 (rewritten 2026-11-29), §6.6 (Step 8.13), §11 MC-C1/C2. **Shape donor:** `rotate-jwt-env-secret.md`. **Template:** [`_template.md`](_template.md)
 **User impact:** every tenant access and refresh token is invalidated at each backend recreate in this procedure (per-tenant JWT keys are HKDF outputs of the KEK; design D6: no JWT dual-accept). Two recreates = users signed out twice unless both happen inside one announced window. Platform-operator tokens are unaffected (stored key).
 
 ---

@@ -3,7 +3,7 @@
 **Version:** v1.0 (2026-11-28 — authored with `scripts/rotate-env-secret.sh` and rehearsal Step 8.10; issue #199)
 **Scope:** Replace the `FABT_JWT_SECRET` value in `~/fabt-secrets/.env.prod` and recreate the backend. This value signs/validates **only legacy tokens without a `kid` header**. Every prod token type (access, refresh, SSE) carries a `kid` and is signed with a per-tenant HKDF key derived from the master KEK, so this rotation is **invisible to live sessions** — and the drill proves it each time. **Out of scope:** rotating the per-tenant signing keys themselves (that is master-KEK rotation, #200, with generation-aware derivation per #210); `POSTGRES_PASSWORD`.
 **Why rotate at all:** the value was echoed into an operator session log on 2026-05-05; it is the last exposed value with a same-day rotation path. It must also keep satisfying `JwtService`'s startup checks (non-blank, ≥32 chars, not the dev default) because the legacy validator stays compiled in.
-**Plan reference:** `secret-rotation-plan.md` §0, §4 #4 (correction 2026-11-28), §6.4 (Step 8.10), §11 MC-C1/C2. **Shape donor:** `rotate-db-passwords.md`.
+**Plan reference:** `secret-rotation-plan.md` §0, §4 #4 (correction 2026-11-28), §6.4 (Step 8.10), §11 MC-C1/C2. **Shape donor:** `rotate-db-passwords.md`. **Template:** [`_template.md`](_template.md)
 
 ---
 
