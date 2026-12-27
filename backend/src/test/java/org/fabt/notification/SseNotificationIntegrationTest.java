@@ -202,7 +202,9 @@ class SseNotificationIntegrationTest extends BaseIntegrationTest {
         Thread.startVirtualThread(() -> {
             response.body().forEach(line -> {
                 receivedLines.add(line);
-                if (line.startsWith("data:")) {
+                // Not any data line: the "connected" event has one too, and the stream was
+                // then closed before the referral event had been read.
+                if (line.startsWith("data:") && line.contains("referralId")) {
                     latch.countDown();
                 }
             });
