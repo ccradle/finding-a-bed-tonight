@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { api } from '../../../services/api';
 import { color } from '../../../theme/colors';
@@ -40,10 +40,12 @@ function HmisExportTab() {
   const [status, setStatus] = useState<HmisStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [pushing, setPushing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [pushMessage, setPushMessage] = useState<{ id: string; failed: boolean } | null>(null);
+  const pushButtonRef = useRef<HTMLButtonElement>(null);
   const [dvFilter, setDvFilter] = useState<boolean | null>(null);
 
   const fetchData = useCallback(async () => {
-    setLoading(true);
     try {
       const [statusData, previewData, historyData] = await Promise.all([
         api.get<HmisStatus>('/api/v1/hmis/status'),
@@ -62,12 +64,27 @@ function HmisExportTab() {
 
   const handlePush = async () => {
     setPushing(true);
+    setPushMessage(null);
     try {
-      await api.post('/api/v1/hmis/push', {});
-      await fetchData();
-    } catch { /* silent */ }
+      const pushed = await api.post<{ outboxEntriesCreated: number }>('/api/v1/hmis/push', {}, {
+        headers: { 'X-Confirm-HMIS-Push': 'CONFIRM' },
+      });
+      setPushMessage({ id: pushed.outboxEntriesCreated > 0 ? 'hmis.pushDone' : 'hmis.pushNothing', failed: false });
+    } catch {
+      setPushMessage({ id: 'hmis.pushError', failed: true });
+    }
+    await fetchData();
     setPushing(false);
+    closeConfirm();
   };
+
+  const closeConfirm = () => {
+    setConfirming(false);
+    // the button is back only after the next render
+    setTimeout(() => pushButtonRef.current?.focus(), 0);
+  };
+
+  const enabledVendors = (status?.vendors ?? []).filter(v => v.enabled);
 
   const filteredPreview = dvFilter === null ? preview
     : preview.filter(r => r.isDvAggregated === dvFilter);
@@ -112,14 +129,46 @@ function HmisExportTab() {
 
       {/* Manual Push */}
       <div style={{ marginBottom: 20 }}>
-        <button data-testid="hmis-push-now" onClick={handlePush} disabled={pushing}
-          style={{
-            padding: '10px 20px', borderRadius: 10, border: 'none',
-            backgroundColor: pushing ? color.textMuted : color.primary, color: color.textInverse,
-            fontSize: text.base, fontWeight: weight.bold, cursor: pushing ? 'default' : 'pointer',
-          }}>
-          {pushing ? '...' : intl.formatMessage({ id: 'hmis.pushNow' })}
-        </button>
+        {confirming ? (
+          <div role="group" aria-labelledby="hmis-push-confirm-text" data-testid="hmis-push-confirm"
+            onKeyDown={(e) => { if (e.key === 'Escape' && !pushing) closeConfirm(); }}
+            style={{ padding: 16, borderRadius: 10, border: `1px solid ${color.border}`, backgroundColor: color.bgSecondary, maxWidth: 560 }}>
+            <p id="hmis-push-confirm-text" style={{ margin: '0 0 12px', fontSize: text.base, color: color.text }}>
+              <FormattedMessage id="hmis.pushConfirm" values={{ vendors: enabledVendors.map(v => v.type).join(', ') }} />
+            </p>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <button autoFocus data-testid="hmis-push-cancel" onClick={closeConfirm} disabled={pushing} style={{
+              padding: '10px 20px', borderRadius: 10, minHeight: 44, cursor: pushing ? 'default' : 'pointer',
+              fontSize: text.base, fontWeight: weight.bold, border: `1px solid ${color.borderMedium}`,
+              backgroundColor: color.bg, color: color.textSecondary,
+            }}>
+                <FormattedMessage id="common.cancel" />
+              </button>
+              <button data-testid="hmis-push-send" onClick={handlePush} disabled={pushing} style={{
+              padding: '10px 20px', borderRadius: 10, minHeight: 44, cursor: pushing ? 'default' : 'pointer',
+              fontSize: text.base, fontWeight: weight.bold, border: 'none',
+              backgroundColor: pushing ? color.textMuted : color.primary, color: color.textInverse,
+            }}>
+                {pushing ? '...' : intl.formatMessage({ id: 'hmis.pushNow' })}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button ref={pushButtonRef} data-testid="hmis-push-now" disabled={enabledVendors.length === 0}
+            onClick={() => { setPushMessage(null); setConfirming(true); }}
+            style={{
+              padding: '10px 20px', borderRadius: 10, border: 'none', minHeight: 44,
+              backgroundColor: enabledVendors.length === 0 ? color.textMuted : color.primary, color: color.textInverse,
+              fontSize: text.base, fontWeight: weight.bold, cursor: enabledVendors.length === 0 ? 'default' : 'pointer',
+            }}>
+            <FormattedMessage id="hmis.pushNow" />
+          </button>
+        )}
+        <p role="status" data-testid="hmis-push-message" style={{
+          margin: pushMessage ? '10px 0 0' : 0, fontSize: text.base, color: pushMessage?.failed ? color.error : color.text,
+        }}>
+          {pushMessage && <FormattedMessage id={pushMessage.id} />}
+        </p>
       </div>
 
       {/* Data Preview */}
@@ -208,6 +257,9 @@ function HmisExportTab() {
                       backgroundColor: h.status === 'SUCCESS' ? color.successBg : color.errorBg,
                       color: h.status === 'SUCCESS' ? color.success : color.error,
                     }}>{h.status}</span>
+                    {h.errorMessage && (
+                      <div style={{ marginTop: 4, fontSize: text.xs, color: color.textSecondary }}>{h.errorMessage}</div>
+                    )}
                   </td>
                 </tr>
               ))}
