@@ -1637,6 +1637,22 @@ for t in template example; do
         && ok "  shelter-import-$t.csv is served" || fail "STEP_8.22_TEMPLATE" "shelter-import-$t.csv is not served as a CSV"
 done
 
+# ── Step 8.23: slow queries can be read by an administrator only, and typed values stay out of the log (v0.74) ──
+# Before 8.17, so the backup and restore drill also covers a database that has the extension.
+log "=== Step 8.23: Postgres query visibility ==="
+for n in 1 2; do   # twice: the script must be safe to run again
+    docker exec -i "$POSTGRES_CONTAINER" psql -q -U fabt -d fabt < "$REPO_ROOT/scripts/ops/postgres-query-visibility.sql" >/dev/null 2>"$ARTIFACT_DIR/step-8.23.err" \
+        || fail "STEP_8.23_APPLY" "run $n failed: $(tail -1 "$ARTIFACT_DIR/step-8.23.err")"
+done
+printf '%s\n' "SELECT pg_sleep(0.7), \$1::text \\bind 'TYPEDVALUE823' \\g" | docker exec -i "$POSTGRES_CONTAINER" psql -q -U fabt -d fabt >/dev/null || true
+sleep 1; docker logs "$POSTGRES_CONTAINER" >"$ARTIFACT_DIR/step-8.23.pglog" 2>&1
+grep -qE 'duration: .*pg_sleep' "$ARTIFACT_DIR/step-8.23.pglog" && ok "  a query over 500 ms is logged" || fail "STEP_8.23_SLOWLOG" "the slow query is not in the Postgres log"
+grep -q 'TYPEDVALUE823' "$ARTIFACT_DIR/step-8.23.pglog" && fail "STEP_8.23_VALUES" "a typed value reached the Postgres log" || ok "  its value is not"
+VIS_OWNER="$(rehearsal_psql "select count(*) > 0 from pg_stat_statements" 2>/dev/null | tr -d '[:space:]' || true)"
+[[ "$VIS_OWNER" == "t" ]] && ok "  the owner can read query statistics" || fail "STEP_8.23_OWNER" "the owner cannot read pg_stat_statements"
+VIS_APP="$(rehearsal_psql "select has_table_privilege('fabt_app', 'pg_stat_statements', 'select')" | tr -d '[:space:]')"
+[[ "$VIS_APP" == "f" ]] && ok "  the application's role cannot" || fail "STEP_8.23_APP" "fabt_app can read pg_stat_statements"
+
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
 # Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI

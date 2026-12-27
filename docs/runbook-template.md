@@ -250,6 +250,8 @@ end-to-end smoke for new feature, etc.)
 
 ---
 
+**Slowest queries, the day after the deploy.** `docker exec -i <postgres container> psql -U fabt -d fabt < scripts/ops/postgres-slowest-queries.sql`. Note the top entries in the execution record and file an issue for anything unexpected.
+
 ## 7. Rollback Matrix
 
 | Symptom | Action |

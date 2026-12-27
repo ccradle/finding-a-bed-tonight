@@ -3,7 +3,7 @@
 
 # Oracle VM update notes — v0.74.0 — Larger shelter imports; steadier bed search; honest HMIS history
 
-> No migration, no new setting, no compose change. **This release edits the host nginx configuration** (one added block). Only the backend and frontend containers are recreated.
+> No migration, no new app setting, no compose change. **This release edits the host nginx configuration** (one added block, §5.4) **and changes five Postgres settings without a restart** (§5.7). Only the backend and frontend containers are recreated.
 
 **From:** `v0.73.2` LIVE since 2026-12-26 13:17Z (backend `0.73.2`; Flyway HWM 105; 33 Prometheus rules; backup timer active). **To:** `v0.74.0` — backend `0.74.0`, Flyway HWM **105** (unchanged), 33 rules (unchanged). **One forced tenant re-login** at the backend recreate.
 
@@ -47,6 +47,7 @@ not-applicable:
 - `infra/docker/nginx.conf.template` (in the frontend image): 11 MB for `/api/v1/import/`.
 - Backend: `ImportController`, the HMIS adapters and push service (`NoOpAdapter` removed), `application.yml` (`max-request-size` 11 MB), `pom.xml` `0.74.0`.
 - **Host nginx**: the same 11 MB block (§5.4).
+- **Postgres**: slow queries can be read (§5.7): `scripts/ops/postgres-query-visibility.sql`, `scripts/ops/postgres-slowest-queries.sql`. Preloaded on the VM since v0.45, but never made readable.
 - Tests, CI and documents.
 
 **Out of scope**
@@ -74,13 +75,15 @@ sudo grep -c 'client_max_body_size' /etc/nginx/sites-available/fabt             
 |---|---|---|---|
 | `backend` + `frontend` | Both images rebuilt | ☑ | ☑ (`--force-recreate`, §5.5) |
 | host `nginx` | One added block | ☑ | Reload only (§5.4) |
-| `postgres`, `prometheus`, `grafana`, `jaeger`, `otel-collector`, `alertmanager`, `node-exporter` | — | ☐ | ☐ |
+| `postgres` | Settings and one extension | ☑ | ☐ Reload only (§5.7) |
+| `prometheus`, `grafana`, `jaeger`, `otel-collector`, `alertmanager`, `node-exporter` | — | ☐ | ☐ |
 
 ---
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, green, on the release code**, including the new Step 8.22.
+- [ ] **Rehearsal within 72 h, green, on the release code**, including the new Steps 8.22 and 8.23.
+- [ ] **Security review of §5.7 by the reviewer of the pending change**: no personal or DV data can reach the Postgres log. Values sent separately from the query text are left out; a value written inside the query text, as in a `DO` block or a statement typed in `psql`, is not.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.74.0`, CHANGELOG `[v0.74.0]` with its date, this runbook.
@@ -165,6 +168,16 @@ ls -R /var/www/findabed-docs/infra                                       # templ
 mv /var/www/findabed-docs/infra ~/fabt-backups/website-infra-pre-v0.74.0
 ```
 
+### 5.7. Make slow queries readable
+No restart. Run it once the backend is UP. The script turns off logging of typed values before it turns on the 500 ms limit, and keeps the statistics from the application's role.
+```bash
+P=finding-a-bed-tonight-postgres-1
+docker exec $P psql -U fabt -d fabt -tAc "SHOW shared_preload_libraries"          # contains pg_stat_statements; if not, skip §5.7
+docker exec -i $P psql -U fabt -d fabt < scripts/ops/postgres-query-visibility.sql
+docker exec $P psql -U fabt -d fabt -tAc "SELECT name||'='||setting FROM pg_settings WHERE name IN ('log_min_duration_statement','log_parameter_max_length','log_parameter_max_length_on_error')"   # 500, 0, 0
+docker exec $P psql -U fabt -d fabt -tAc "SELECT has_table_privilege('fabt_app','pg_stat_statements','select')"   # f
+```
+
 ## 6. Post-Deploy Gates
 
 ### 6.1. Uploads, version, schema, metric series, alerts, errors
@@ -199,6 +212,13 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 - Sign in, sign out, sign in again; search for a bed; the live connection stays open.
 - Admin: the import page downloads both templates; the HMIS export page says no vendor is set up and Push Now is off.
 
+### 6.4. Slowest queries (the day after, and after each release from now on)
+```bash
+docker exec -i finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt < scripts/ops/postgres-slowest-queries.sql
+docker logs finding-a-bed-tonight-postgres-1 --since 24h 2>&1 | grep -c 'duration: '      # how many took over 500 ms
+```
+Note the top entries in the execution record. File an issue for anything unexpected.
+
 ## 7. Rollback Matrix
 
 | Symptom | Action |
@@ -206,6 +226,7 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 | `nginx -t` fails | §5.4 puts the old file back and nothing was reloaded. The site is unaffected. |
 | The site misbehaves after the reload | `sudo cp -p /root/fabt.site.pre-v0.74.0 /etc/nginx/sites-available/fabt && sudo nginx -t && sudo systemctl reload nginx`. |
 | Backend won't start | `docker logs fabt-backend`; `docker tag fabt-backend:v0.73.2-lastgood fabt-backend:latest`; re-run §5.5. |
+| The Postgres log grows or shows something it should not | `ALTER SYSTEM RESET log_min_duration_statement; SELECT pg_reload_conf();` as the owner. Takes effect at once; the statistics can stay. |
 | A template link is broken | `mv ~/fabt-backups/website-infra-pre-v0.74.0 /var/www/findabed-docs/infra`. |
 | Full rollback | Retag both `-lastgood`; `git checkout v0.73.2`; re-run §5.5; put the templates back. The host nginx block can stay. No schema change to undo. |
 

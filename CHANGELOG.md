@@ -21,6 +21,9 @@ Shelter import files up to 10 MB are accepted. The bed search page no longer rep
 - An HMIS push to WellSky is recorded as failed, with the reason (#350). Delivery to WellSky is not implemented, and the history said it had succeeded. The documents no longer list it as working, and say that no push to a real vendor has been tested.
 - The HMIS export page's Push Now button works (#383). It asks for confirmation, says what happened, and is off when no vendor is set up. It failed without a message.
 
+### Operations
+- `scripts/ops/postgres-query-visibility.sql` lets an administrator see which queries are slow, without logging the values people type. `scripts/ops/postgres-slowest-queries.sql` prints them.
+
 ## [v0.73.2] — 2026-12-26 — Service ports on the server itself only
 
 The database, dashboard and tracing ports listen on 127.0.0.1 instead of every network address. No feature, database schema or setting changes. The database container restarts, and everyone signs in again once.
