@@ -1,6 +1,3 @@
-> [!WARNING]
-> **Draft. Not ready to deploy.** Run the rehearsal, set the date, remove this warning, and drop `.draft` from the file name.
-
 # Oracle VM update notes — v0.74.0 — Larger shelter imports; steadier bed search; honest HMIS history; tighter event delivery
 
 > No migration, no new app setting, no compose change. **This release edits the host nginx configuration** (one added block, §5.4) **changes six Postgres settings without a restart** (§5.7), **and adds one hourly host timer with three alert rules** (§5.8). Only the backend and frontend containers are recreated; Prometheus reloads its rules.
@@ -89,7 +86,7 @@ find ~/fabt-backups -type f \( -name '*.dump' -o -name '*.sql' -o -name '*.dump.
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, green, on the release code**, including the new Steps 8.22 and 8.23.
+- [x] **Rehearsal within 72 h, green, on the release code**, including the new Steps 8.22 and 8.23: PASS 2026-12-27 20:13Z (`logs/rehearsal-v0.74.0-run1-20261227T2013Z.log`). Run it again if the release code changes.
 - [x] **Security review of §5.7** (2026-12-27): the application's SQL carries no personal or DV data in its text, only numeric lock keys and timeouts. Values sent separately are left out of the log. Commands such as `DO` blocks are left out of the statistics. A statement typed by hand with a value in its text is still logged if it runs over 500 ms (see §5.7).
 - [ ] **Leftover copies are gone**: both `find` lines in §2 print 0. Otherwise follow `docs/operations/runbooks/remove-sensitive-copies.md` first.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.

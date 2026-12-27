@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [v0.74.0] — DATE PENDING — Larger shelter imports; steadier bed search; honest HMIS history; tighter event delivery
+## [v0.74.0] — 2026-12-27 — Larger shelter imports; steadier bed search; honest HMIS history; tighter event delivery
 
 Shelter import files up to 10 MB are accepted. The bed search page no longer repeats its search for every bed update, and a held shelter keeps its name. The HMIS export history says what happened. Live updates and webhooks go only to the CoC and people they are meant for. No database or setting changes. One forced sign-in.
 
