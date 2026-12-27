@@ -2,6 +2,7 @@
 
 **Version:** v3.2 (2026-11-28 — kernel versions parameterized as `$OLD_K`/`$NEW_K` so the file no longer needs editing per run; three run-#1 bugs fixed in body; READY TO EXECUTE)
 **Scope:** Activate an already-installed kernel by rebooting the FABT prod VM. First authored against live state captured 2026-05-30 (`6.8.0-1049` → `1050`); re-validated 2026-11-28 against live state (`1050` running, `1068` installed by unattended-upgrades, nine security kernels + three libc6 updates pending activation).
+**Template:** [`_template.md`](_template.md)
 **Out of scope:** Applying the non-security upgradable packages (Docker stack, netplan, JDK, etc. — 36 as of 2026-11-28). Those need their own window and their own runbook. See §8.
 
 **How to use this runbook:**
@@ -193,7 +194,7 @@ curl -sf https://findabed.org/api/v1/public/contact-info     # expect: {"platfor
 | VM not SSH-reachable after 10 min | Open Oracle Cloud console → Compute → Instances → fabt-prod → check **Instance state** (RUNNING/STOPPED/STOPPING). |
 | Instance state STOPPED | Click **Start**. Wait. Resume §4. |
 | Instance RUNNING + SSH up + booted to `$NEW_K` but degraded | `sudo grub-reboot "Advanced options for Ubuntu>Ubuntu, with Linux $OLD_K" && sudo reboot` (`$OLD_K` from the §2 snapshot). This is the **happy rollback path** — works only because we still have shell. |
-| Instance RUNNING + no SSH (kernel panic at boot, or networking broken) | Open **Console connection** (serial). Known issue: OCI Ubuntu 22.04 instances often cannot interrupt GRUB via serial — see https://community.oracle.com/customerconnect/discussion/907373/. If GRUB interrupt fails: STOP the instance from the console, **detach the boot volume**, attach it to a recovery VM in the same compartment, mount, `chroot`, run `grub-reboot` for `$OLD_K`, unmount, detach, reattach to original, boot. **Multi-hour recovery; this is the worst case.** |
+| Instance RUNNING + no SSH (kernel panic at boot, or networking broken) | Open **Console connection** (serial). It asks for a password, and on 2026-12-27 `ubuntu` and `root` had none: see the console item in [`upgrade-network-and-kernel.md`](upgrade-network-and-kernel.md) §1, and do it **before** a reboot. Known issue: OCI Ubuntu 22.04 instances often cannot interrupt GRUB via serial — see https://community.oracle.com/customerconnect/discussion/907373/. If GRUB interrupt fails: STOP the instance from the console, **detach the boot volume**, attach it to a recovery VM in the same compartment, mount, `chroot`, run `grub-reboot` for `$OLD_K`, unmount, detach, reattach to original, boot. **Multi-hour recovery; this is the worst case.** |
 | SSH up, containers not running | `docker ps -a` — if exited, `docker start <name>`. If Docker daemon dead, `sudo systemctl status docker`. |
 | `/actuator/health` returns DOWN | Check `docker logs fabt-backend --tail 200`. Likely postgres race; usually self-heals within 60 s of postgres becoming healthy. |
 | Flyway HWM changed | STOP. Migration ran unexpectedly. Capture state, do not write further. Investigate before any further action. |
@@ -231,13 +232,15 @@ Escalation contacts: the project operator is the sole on-call. There is no secon
 
 ## §8 Open follow-ups (for the non-security package upgrade window)
 
+**2026-12-27 (#206):** the runbooks are written: [Docker](upgrade-docker-stack.md), [Java and utilities](upgrade-java-and-utilities.md), [network and kernel](upgrade-network-and-kernel.md). They replace the list below, which is kept as the record.
+
 The reboot itself does **not** touch any of the currently-upgradable packages (22 on 2026-05-30; **36 on 2026-11-28** — same groups, plus `cloud-init`, `fwupd`, `libglib2.0-*`, `iproute2`, `open-iscsi`, `open-vm-tools`, `tmux`, `nano`, `xfsprogs`, `libaudit*`, `docker-model-plugin`). Security-pocket packages are drained continuously by `unattended-upgrades` and never appear here. Track these separately:
 
 1. **Docker stack upgrade** (`docker-ce`, `containerd.io`, plugins) — needs its own runbook; daemon restart cycles containers. Risk: high enough to warrant its own dry-run.
 2. **Netplan upgrade** (`netplan.io`, `netplan-generator`, `libnetplan0`, `python3-netplan`, `iproute2`) — Oracle Cloud has had netplan regressions before; do not bundle with Docker.
 3. **JDK 25 upgrade** (`temurin-25-jdk`) — build-host only; containers ship their own JRE. Low blast radius but verify the Maven build still passes on the upgraded JDK.
 4. **System utils** (`snapd`, `distro-info-data`, `ubuntu-advantage-tools`, `ubuntu-pro-client*`, `adoptium-ca-certificates`) — bundle into a "minor packages" window.
-5. Consider extracting the §1-§5 shape of this file into `docs/operations/runbooks/_template.md` once we have a second runbook to compare against (avoids premature templating; see secret-rotation-plan §7 item 0).
+5. ~~Extract the shape of this file into a template~~ — done: [`_template.md`](_template.md) (#205). The windows above start from it.
 
 ### Runbook bugs surfaced during first live run (2026-05-30) — all FIXED in v3.2
 

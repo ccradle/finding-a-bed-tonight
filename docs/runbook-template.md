@@ -4,7 +4,8 @@ Every `docs/oracle-update-notes-vX.Y.Z.md` file MUST follow this template.
 Copy it, fill in the version-specific content, and check off each mandatory
 element before tagging a release.
 
-**Template version:** v1 (2026-04-22)
+**Template version:** v1.1 (2026-12-27: build and Compose commands corrected, #205)
+**Operations work that is not a release** (rotations, package upgrades, reboots): use [`operations/runbooks/_template.md`](operations/runbooks/_template.md)
 **Related changes:** `opsx-runbook-draft-skill` (auto-populates this template),
 `ci-runbook-consulted-check` (lints the `consulted:` block in CI)
 
@@ -109,7 +110,7 @@ Check each gate before starting any deploy action. Every gate has a pass/fail
 criterion — do not proceed if a gate fails.
 
 - [ ] **Env-var trailing-space lint** — `grep -nE "^FABT_[A-Z_]*= " ~/fabt-secrets/.env.prod` must return NO output. A trailing space after `=` breaks `source <(grep ...)` at render time. (v0.49 issue #1)
-- [ ] **mvn clean** — run `mvn -B -DskipTests clean package -q`; verify exactly 1 JAR in `backend/target/` before `docker build`. (`feedback_deploy_old_jars.md`)
+- [ ] **mvn clean** — run `mvn -B -DskipTests -f backend/pom.xml clean package -q` (the repository root has no `pom.xml`); verify exactly one JAR, `*-X.Y.Z.jar`, in `backend/target/` before `docker build`. v0.58.0 built an image tagged with the new version around the old JAR. (`feedback_deploy_old_jars.md`)
 - [ ] **Container UID vs perms** — any config file bind-mounted into a container must be readable by the container's UID. Alertmanager runs as UID 65534 (`nobody`): needs `chmod 644`. Backend runs as UID 1000. (`project_live_deployment_status.md` v0.49 issue #2)
 - [ ] **pg_dump backup** — `docker exec finding-a-bed-tonight-postgres-1 pg_dump -U fabt -d fabt -Fc > ~/fabt-backups/fabt-pre-vX.Y.Z-$(date -u +%Y%m%d-%H%M%S).dump`
 - [ ] **CI green** — `gh run list --branch main --limit 3` — all runs green. (`feedback_release_after_scans.md`)
@@ -149,18 +150,22 @@ git log --oneline -1
 ### 3. [Release-specific steps]
 
 Use `feedback_prod_docker_build_pattern.md` for the canonical build sequence:
-1. `mvn clean package -DskipTests -q`
-2. `docker build --no-cache -f infra/docker/Dockerfile.backend -t fabt-backend:vNEW -t fabt-backend:latest .`
-3. `docker build --no-cache -f infra/docker/Dockerfile.frontend -t fabt-frontend:vNEW -t fabt-frontend:latest .` (skip if no frontend change)
-4. `docker compose <FULL_CHAIN> --env-file ~/fabt-secrets/.env.prod --profile alerting up -d --force-recreate backend frontend`
+1. `mvn -B -DskipTests -f backend/pom.xml clean package -q; echo "maven exit $?"` — must be 0. Do not pipe it into `tail`, which hides a failure.
+2. `ls backend/target/*.jar` — exactly one, `*-X.Y.Z.jar`. Otherwise STOP.
+3. `docker build --no-cache -f infra/docker/Dockerfile.backend -t fabt-backend:vNEW -t fabt-backend:latest .`
+4. `sha256sum backend/target/*.jar` equals `docker run --rm --entrypoint sha256sum fabt-backend:latest /app/app.jar`. Otherwise STOP.
+5. `docker build --no-cache -f infra/docker/Dockerfile.frontend -t fabt-frontend:vNEW -t fabt-frontend:latest .` (skip if no frontend change)
+6. `unset $(compgen -e | grep -E '^(FABT_|POSTGRES_|SPRING_)'); env | grep -cE '^(FABT_|POSTGRES_|SPRING_)'` — must be 0. An exported variable beats `--env-file`.
+7. `docker compose <FULL_CHAIN> --env-file ~/fabt-secrets/.env.prod --profile alerting up -d --force-recreate backend frontend`
 
 > **`<FULL_CHAIN>` — every compose override must be included.** Per
-> `project_live_deployment_status.md`, the live stack uses a 4-file chain:
+> `project_live_deployment_status.md`, the live stack uses a 5-file chain:
 > ```
 > -f docker-compose.yml \
 > -f ~/fabt-secrets/docker-compose.prod.yml \
 > -f ~/fabt-secrets/docker-compose.prod-v0.43-flyway-ooo.yml \
-> -f ~/fabt-secrets/docker-compose.prod-v0.44-pgaudit.yml
+> -f ~/fabt-secrets/docker-compose.prod-v0.44-pgaudit.yml \
+> -f ~/fabt-secrets/docker-compose.prod-v0.52-oci-anchor.yml
 > ```
 > Omitting `prod-v0.44-pgaudit.yml` causes compose to recreate `postgres` with
 > stock `postgres:16-alpine` (lacking pgaudit config dir), triggering a crash
@@ -282,4 +287,4 @@ end-to-end smoke for new feature, etc.)
 
 ---
 
-*FABT Deploy Runbook Template v1 — applies to all `docs/oracle-update-notes-vX.Y.Z.md` files from v0.50.0 onward*
+*FABT Deploy Runbook Template v1.1 — applies to all `docs/oracle-update-notes-vX.Y.Z.md` files from v0.50.0 onward*
