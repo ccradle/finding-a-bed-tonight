@@ -1689,6 +1689,10 @@ if [[ $FAIL -eq 0 ]]; then
         && ok "  textfile metrics: success=1, kek_generation=1" || fail "STEP_8.17_METRICS" "backup.prom missing expected gauges"
     BK_RULES="$(curl -sf http://localhost:19090/api/v1/rules 2>/dev/null | jq '[.data.groups[] | select(.name=="fabt_backup") | .rules[].name] | length')"
     [[ "$BK_RULES" == "4" ]] && ok "  rehearsal Prometheus loaded 4 fabt_backup rules" || fail "STEP_8.17_RULES" "fabt_backup group has $BK_RULES rules (expected 4)"
+    SC_RULES="$(curl -sf http://localhost:19090/api/v1/rules 2>/dev/null | jq '[.data.groups[] | select(.name=="fabt_sensitive_copies") | .rules[].name] | length')"
+    [[ "$SC_RULES" == "3" ]] && ok "  rehearsal Prometheus loaded 3 fabt_sensitive_copies rules" || fail "STEP_8.17_COPIES_RULES" "fabt_sensitive_copies group has $SC_RULES rules (expected 3)"
+    ALL_RULES="$(curl -sf http://localhost:19090/api/v1/rules 2>/dev/null | jq '[.data.groups[].rules[]] | length')"
+    [[ "$ALL_RULES" == "36" ]] && ok "  36 rules in all, as the runbook says" || fail "STEP_8.17_RULE_COUNT" "$ALL_RULES rules loaded; the v0.74.0 runbook says 36"
 fi
 if [[ $FAIL -eq 0 ]]; then
     BK_C="fabt-rehearsal-restore-$$"

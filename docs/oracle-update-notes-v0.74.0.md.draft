@@ -1,15 +1,15 @@
 > [!WARNING]
-> **Draft. Not ready to deploy.** Another change joins this release after its review. Then: redo §2 from `git diff --name-status v0.73.2..HEAD`, add its checks to §6, run the rehearsal, remove this warning, and drop `.draft` from the file name.
+> **Draft. Not ready to deploy.** Run the rehearsal, set the date, remove this warning, and drop `.draft` from the file name.
 
-# Oracle VM update notes — v0.74.0 — Larger shelter imports; steadier bed search; honest HMIS history
+# Oracle VM update notes — v0.74.0 — Larger shelter imports; steadier bed search; honest HMIS history; tighter event delivery
 
-> No migration, no new app setting, no compose change. **This release edits the host nginx configuration** (one added block, §5.4) **and changes five Postgres settings without a restart** (§5.7). Only the backend and frontend containers are recreated.
+> No migration, no new app setting, no compose change. **This release edits the host nginx configuration** (one added block, §5.4) **changes six Postgres settings without a restart** (§5.7), **and adds one hourly host timer with three alert rules** (§5.8). Only the backend and frontend containers are recreated; Prometheus reloads its rules.
 
-**From:** `v0.73.2` LIVE since 2026-12-26 13:17Z (backend `0.73.2`; Flyway HWM 105; 33 Prometheus rules; backup timer active). **To:** `v0.74.0` — backend `0.74.0`, Flyway HWM **105** (unchanged), 33 rules (unchanged). **One forced tenant re-login** at the backend recreate.
+**From:** `v0.73.2` LIVE since 2026-12-26 13:17Z (backend `0.73.2`; Flyway HWM 105; 33 Prometheus rules; backup timer active). **To:** `v0.74.0` — backend `0.74.0`, Flyway HWM **105** (unchanged), **36** rules (+3). **One forced tenant re-login** at the backend recreate.
 
 ## What's new in v0.74.0 (one-paragraph summary)
 
-Import files up to 10 MB work, and the CSV templates ship with the app. A burst of bed updates causes one search per open page, and a held shelter keeps its name. HMIS export history no longer reports a push that never happened, and Push Now works with a confirmation.
+Import files up to 10 MB work, and the CSV templates ship with the app. A burst of bed updates causes one search per open page, and a held shelter keeps its name. HMIS export history no longer reports a push that never happened, and Push Now works with a confirmation. Live updates and webhooks go only to the CoC and people they are meant for, and only CoC admins manage webhooks. The server is checked hourly for leftover copies of secrets and database dumps.
 
 ---
 
@@ -46,12 +46,15 @@ not-applicable:
 - Frontend: `OutreachSearch.tsx`, `groupedRefresh.ts`, both import pages, `importFile.ts`, `HmisExportTab.tsx`, `en.json`, `es.json`, and the two CSV files under `frontend/public/infra/templates/`.
 - `infra/docker/nginx.conf.template` (in the frontend image): 11 MB for `/api/v1/import/`.
 - Backend: `BedSearchLogRepository` (the statistics row is committed without waiting for the disk), `BedAvailabilityRepository` (the hold count check uses an existing index), `BedSearchService` (shelter rules read in one query), `ImportController`, the HMIS adapters and push service (`NoOpAdapter` removed), `application.yml` (`max-request-size` 11 MB), `pom.xml` `0.74.0`.
+- Backend, event delivery: `DomainEvent`, `NotificationService`, `AvailabilityService`, `ReservationService`, `WebhookDeliveryService`, `SubscriptionService`, `SubscriptionRepository`, and `SecurityConfig` (webhook subscriptions: `COC_ADMIN` only).
+- `infra/docker/Dockerfile.frontend`: the build stage uses Node 24. The built files are identical.
 - **Host nginx**: the same 11 MB block (§5.4).
+- **Host timer and alerts** (§5.8): `scripts/ops/sensitive-copies-metric.sh`, `deploy/systemd/fabt-sensitive-copies.{service,timer}`, `deploy/prometheus/sensitive-copies.rules.yml` (3 rules), one line in `rule-metrics.allowlist`.
 - **Postgres**: slow queries can be read (§5.7): `scripts/ops/postgres-query-visibility.sql`, `scripts/ops/postgres-slowest-queries.sql`. Preloaded on the VM since v0.45, but never made readable.
 - Tests, CI and documents.
 
 **Out of scope**
-- Migrations, `docker-compose.yml`, dashboards, env files, Prometheus rules, Alertmanager, Cloudflare, KEK, the backup script and timer.
+- Migrations, `docker-compose.yml`, dashboards, env files, `prometheus.yml`, Alertmanager, Cloudflare, KEK, the backup script and timer.
 - The chat safety phrases and chat "near": a later release, after their review.
 
 **What users on the demo site will see.** Errors for up to a minute while the app restarts, then the sign-in screen, once.
@@ -65,6 +68,8 @@ curl -s http://localhost:9090/api/v1/rules | jq '[.data.groups[].rules[]] | leng
 curl -s "http://localhost:9093/api/v2/alerts?active=true&silenced=false" | jq length           # 0
 env | grep -cE '^(FABT_|POSTGRES_|SPRING_)'                                                    # 0
 sudo grep -c 'client_max_body_size' /etc/nginx/sites-available/fabt                            # 0
+find ~/fabt-secrets -type f \( -name '*.pre-*' -o -name '*.bak*' -o -name '*.old' -o -name '*.orig' -o -name '*.save' -o -name '*.swp' -o -name '*~' \) | wc -l   # 0
+find ~/fabt-backups -type f \( -name '*.dump' -o -name '*.sql' -o -name '*.dump.gpg' -o -name 'pgdata*.tar.gz' \) -mtime +9 | wc -l   # 0, or FabtDatabaseDumpForgotten fires after §5.8
 ```
 
 ---
@@ -76,14 +81,17 @@ sudo grep -c 'client_max_body_size' /etc/nginx/sites-available/fabt             
 | `backend` + `frontend` | Both images rebuilt | ☑ | ☑ (`--force-recreate`, §5.5) |
 | host `nginx` | One added block | ☑ | Reload only (§5.4) |
 | `postgres` | Settings and one extension | ☑ | ☐ Reload only (§5.7) |
-| `prometheus`, `grafana`, `jaeger`, `otel-collector`, `alertmanager`, `node-exporter` | — | ☐ | ☐ |
+| `prometheus` | One new rule file in the mounted folder | ☑ | ☐ Reload only (§5.8) |
+| Host systemd | new `fabt-sensitive-copies.{service,timer}` | ☑ (new) | `daemon-reload` + `enable --now` (§5.8) |
+| `grafana`, `jaeger`, `otel-collector`, `alertmanager`, `node-exporter` | — | ☐ | ☐ |
 
 ---
 
 ## 4. Pre-Deploy Gates
 
 - [ ] **Rehearsal within 72 h, green, on the release code**, including the new Steps 8.22 and 8.23.
-- [ ] **Security review of §5.7 by the reviewer of the pending change**: no personal or DV data can reach the Postgres log. Values sent separately from the query text are left out; a value written inside the query text, as in a `DO` block or a statement typed in `psql`, is not.
+- [x] **Security review of §5.7** (2026-12-27): the application's SQL carries no personal or DV data in its text, only numeric lock keys and timeouts. Values sent separately are left out of the log. Commands such as `DO` blocks are left out of the statistics. A statement typed by hand with a value in its text is still logged if it runs over 500 ms (see §5.7).
+- [ ] **Leftover copies are gone**: both `find` lines in §2 print 0. Otherwise follow `docs/operations/runbooks/remove-sensitive-copies.md` first.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.74.0`, CHANGELOG `[v0.74.0]` with its date, this runbook.
@@ -113,9 +121,10 @@ docker tag fabt-frontend:v0.73.2 fabt-frontend:v0.73.2-lastgood
 ### 5.2. Checkout the tag and verify the window
 ```bash
 cd ~/finding-a-bed-tonight && git fetch origin --tags && git checkout v0.74.0 && git describe --tags --exact-match   # v0.74.0
-git diff --name-only v0.73.2..v0.74.0 -- backend/src/main/resources/db docker-compose.yml deploy/ prometheus.yml grafana/   # nothing
+git diff --name-only v0.73.2..v0.74.0 -- backend/src/main/resources/db docker-compose.yml prometheus.yml grafana/   # nothing
+git diff --name-only v0.73.2..v0.74.0 -- deploy/   # rule-metrics.allowlist, sensitive-copies.rules.yml, its test, and the two fabt-sensitive-copies units
 ```
-Anything listed means the window is not the one rehearsed: STOP.
+Anything else listed means the window is not the one rehearsed: STOP.
 
 ### 5.3. Build both images — `mvn package` FIRST, assert the JAR, THEN docker build
 Run §5.1 to §5.3 and §5.5 as a script **copied to the VM as a file** (`scp`), checksum compared, started detached. The site stays up during the build. The build cache was cleared on 2026-12-27, so the first build downloads its base images again.
@@ -180,6 +189,19 @@ docker exec $P psql -U fabt -d fabt -tAc "SELECT name||'='||setting FROM pg_sett
 docker exec $P psql -U fabt -d fabt -tAc "SELECT has_table_privilege('fabt_app','pg_stat_statements','select')"   # f
 ```
 
+### 5.8. Hourly check for leftover copies, and its three alerts
+Install the check first and look at its numbers; load the rules only when both counts are what §2 said. The rule file is already in the folder Prometheus reads, from the checkout in §5.2.
+```bash
+sudo install -m 755 scripts/ops/sensitive-copies-metric.sh /opt/fabt/sensitive-copies-metric.sh
+sudo cp deploy/systemd/fabt-sensitive-copies.service deploy/systemd/fabt-sensitive-copies.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now fabt-sensitive-copies.timer
+sudo systemctl start fabt-sensitive-copies.service && grep -v '^#' /var/lib/fabt/metrics/sensitive-copies.prom
+# count{kind="secret"} 0; count{kind="dump"} = the dumps from the last days, including §5.0's
+curl -fsS -X POST http://localhost:9090/-/reload && sleep 5
+curl -s http://localhost:9090/api/v1/rules | jq '[.data.groups[].rules[]] | length'            # 36
+curl -s http://localhost:9090/api/v1/rules | jq -r '.data.groups[] | select(.name=="fabt_sensitive_copies") | .rules[].name'   # 3 names
+```
+
 ## 6. Post-Deploy Gates
 
 ### 6.1. Uploads, version, schema, metric series, alerts, errors
@@ -194,10 +216,12 @@ curl -s https://findabed.org/api/v1/version                              # {"ver
 curl -sf http://localhost:9091/actuator/info | jq -r '.build.version'    # 0.74.0
 docker ps -q | wc -l                                                     # 9
 docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -tAc "SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1"   # 105
-curl -s http://localhost:9090/api/v1/rules | jq '[.data.groups[].rules[]] | length'   # 33
+curl -s http://localhost:9090/api/v1/rules | jq '[.data.groups[].rules[]] | length'   # 36
+curl -s http://localhost:9090/api/v1/rules | jq '[.data.groups[].rules[] | select(.health!="ok")] | length'   # 0
 # after one Prometheus scrape (about a minute):
 curl -s 'http://localhost:9090/api/v1/query?query=count(fabt_chat_turns_total)' | jq -r '.data.result[0].value[1]'   # 80
 curl -s 'http://localhost:9090/api/v1/query?query=fabt_backup_last_run_success' | jq -r '.data.result[0].value[1]'   # 1
+curl -s 'http://localhost:9090/api/v1/query?query=fabt_sensitive_copies_count' | jq -r '.data.result[] | .metric.kind+"="+.value[1]'   # secret=0, dump=as in §5.8
 curl -s "http://localhost:9093/api/v2/alerts?active=true&silenced=false" | jq length   # same as §4 (expect 0)
 docker logs fabt-backend --since 15m 2>&1 | grep -c '"level":"ERROR"'                  # 0
 ```
@@ -212,6 +236,7 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ### 6.3. Behaviour checks (public path, demo tenants, private window)
 - Sign in, sign out, sign in again; search for a bed; the live connection stays open.
+- Two windows as an outreach worker without DV access and a CoC admin: a bed update at an ordinary shelter refreshes the worker's search; the admin panel's Subscriptions tab still lists and creates webhooks.
 - Admin: the import page downloads both templates; the HMIS export page says no vendor is set up and Push Now is off.
 
 ### 6.4. Slowest queries (the day after, and after each release from now on)
@@ -229,6 +254,7 @@ Note the top entries in the execution record. File an issue for anything unexpec
 | The site misbehaves after the reload | `sudo cp -p /root/fabt.site.pre-v0.74.0 /etc/nginx/sites-available/fabt && sudo nginx -t && sudo systemctl reload nginx`. |
 | Backend won't start | `docker logs fabt-backend`; `docker tag fabt-backend:v0.73.2-lastgood fabt-backend:latest`; re-run §5.5. |
 | The Postgres log grows or shows something it should not | `ALTER SYSTEM RESET log_min_duration_statement; SELECT pg_reload_conf();` as the owner. Takes effect at once; the statistics can stay. |
+| A new alert fires at once | Read `/var/lib/fabt/metrics/sensitive-copies.prom`; follow `remove-sensitive-copies.md`. To take the rules out: `git checkout v0.73.2 -- deploy/prometheus/` is not needed; `sudo systemctl disable --now fabt-sensitive-copies.timer`, move `sensitive-copies.rules.yml` out of `deploy/prometheus/`, and reload Prometheus. |
 | A template link is broken | `mv ~/fabt-backups/website-infra-pre-v0.74.0 /var/www/findabed-docs/infra`. |
 | Full rollback | Retag both `-lastgood`; `git checkout v0.73.2`; re-run §5.5; put the templates back. The host nginx block can stay. No schema change to undo. |
 
@@ -236,7 +262,7 @@ Note the top entries in the execution record. File an issue for anything unexpec
 
 ## 8. Post-Deploy Housekeeping
 
-- [ ] `project_live_deployment_status.md` — v0.74.0; both image ids; bundle hash; HWM 105; 33 rules; 80 series.
+- [ ] `project_live_deployment_status.md` — v0.74.0; both image ids; bundle hash; HWM 105; 36 rules; 80 series; the new timer.
 - [ ] Execution record below.
-- [ ] At least 24 h after: remove the `v0.73.1` image tags. After a week: the v0.73.x dumps.
+- [ ] At least 24 h after: remove the `v0.73.1` image tags. After a week: the v0.73.x and v0.74.0 dumps (the dump alert fires at 10 days).
 - [ ] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
