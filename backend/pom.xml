@@ -381,7 +381,7 @@
                 <version>12.2.0</version>
                 <configuration>
                     <failBuildOnCVSS>7</failBuildOnCVSS>
-                    <suppressionFile>owasp-suppressions.xml</suppressionFile>
+                    <suppressionFile>${project.basedir}/owasp-suppressions.xml</suppressionFile>
                 </configuration>
             </plugin>
             <!--
