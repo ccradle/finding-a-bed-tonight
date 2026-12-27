@@ -176,7 +176,7 @@ public class WebhookDeliveryService {
 
     /**
      * Sends an event to the subscriptions of the CoC it belongs to. Events that require DV access
-     * are never sent: a subscription has no DV access of its own, and any signed-in user can create one.
+     * are never sent: a subscription has no DV access of its own.
      */
     @EventListener
     public void onDomainEvent(DomainEvent event) {

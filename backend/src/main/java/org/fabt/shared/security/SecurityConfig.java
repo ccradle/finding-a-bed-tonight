@@ -272,8 +272,8 @@ public class SecurityConfig {
                         // SSE notifications — any authenticated role (token via query param)
                         .requestMatchers("/api/v1/notifications/stream").authenticated()
 
-                        // Subscriptions — any authenticated role
-                        .requestMatchers("/api/v1/subscriptions/**").authenticated()
+                        // Webhook subscriptions send CoC data to an outside address — COC_ADMIN only
+                        .requestMatchers("/api/v1/subscriptions/**").hasRole("COC_ADMIN")
 
                         // Error page must be accessible so @ResponseStatus exceptions
                         // render the correct status code (not 401). See Spring Boot #33341.
