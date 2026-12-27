@@ -103,6 +103,7 @@ class AuditEventCoverageTest extends BaseIntegrationTest {
         TenantContext.runWithContext(authHelper.getTestTenantId(), true, () -> {
             dvShelterId = createDvShelter(padminHeaders);
         });
+        authHelper.assignCoordinator(coordinator.getId(), dvShelterId);
     }
 
     @Test

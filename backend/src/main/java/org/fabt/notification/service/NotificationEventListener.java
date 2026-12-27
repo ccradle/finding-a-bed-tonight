@@ -72,23 +72,34 @@ public class NotificationEventListener {
         String referralId = (String) payload.get("token_id");
         String shelterId = (String) payload.get("shelter_id");
 
-        // Find all DV coordinators in the tenant
+        // The shelter's coordinators, chosen when the referral was created (the CoC admins when the
+        // shelter has none). An event without the list tells the CoC admins, never every coordinator.
         TenantContext.runWithContext(tenantId, true, () -> {
-            List<User> dvCoordinators = userService.findDvCoordinators(tenantId);
-            if (dvCoordinators.isEmpty()) {
-                log.warn("No DV coordinators found for tenant {} — referral {} will have no notification recipients",
-                        tenantId, referralId);
+            List<UUID> recipientIds = responderIds(payload);
+            if (recipientIds == null) {
+                log.warn("Referral {} carries no responder list; notifying the CoC admins", referralId);
+                recipientIds = userService.findActiveUserIdsByRole(tenantId, "COC_ADMIN");
+            }
+            if (recipientIds.isEmpty()) {
+                log.warn("Referral {} in tenant {} has no notification recipients", referralId, tenantId);
                 return;
             }
 
             String notifPayload = toJson(Map.of("referralId", referralId, "shelterId", shelterId));
-            List<UUID> recipientIds = dvCoordinators.stream().map(User::getId).toList();
             notificationPersistenceService.sendToAll(recipientIds,
                     "referral.requested", "ACTION_REQUIRED", notifPayload);
 
-            log.info("Referral notification sent to {} DV coordinators for referral {}",
+            log.info("Referral notification sent to {} people for referral {}",
                     recipientIds.size(), referralId);
         });
+    }
+
+    /** The {@code responder_user_ids} of a referral event, or null when it has none. */
+    static List<UUID> responderIds(Map<String, Object> payload) {
+        if (!(payload.get("responder_user_ids") instanceof List<?> ids)) {
+            return null;
+        }
+        return ids.stream().map(id -> UUID.fromString(String.valueOf(id))).toList();
     }
 
     /**

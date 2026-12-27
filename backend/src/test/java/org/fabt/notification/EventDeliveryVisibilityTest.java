@@ -174,7 +174,8 @@ class EventDeliveryVisibilityTest extends BaseIntegrationTest {
     @Test
     @DisplayName("Replay: reconnecting brings back only what was sent to that person")
     void replayIsPerPerson() throws Exception {
-        List<String> coordinator = listen(user(tenant, "dv-coord", suffix, "COORDINATOR", true), null);
+        User shelterCoordinator = user(tenant, "dv-coord", suffix, "COORDINATOR", true);
+        List<String> coordinator = listen(shelterCoordinator, null);
         List<String> before = listen(workerWithDv, null);
         reportBeds(ordinary, 1);
         waitFor(before, ordinary);
@@ -183,7 +184,8 @@ class EventDeliveryVisibilityTest extends BaseIntegrationTest {
         String referral = UUID.randomUUID().toString();
 
         // The worker stays connected, so a replay that sent other people's events would show here.
-        publish("dv-referral.requested", Map.of("token_id", referral, "urgency", "URGENT"));
+        publish("dv-referral.requested", Map.of("token_id", referral, "urgency", "URGENT",
+                "responder_user_ids", List.of(shelterCoordinator.getId().toString())));
         reportBeds(ordinary, 6);
         await().atMost(Duration.ofSeconds(10)).until(() -> text(coordinator).contains(referral));
         await().atMost(Duration.ofSeconds(10)).until(() -> text(before).contains("\"bedsAvailable\":4"));

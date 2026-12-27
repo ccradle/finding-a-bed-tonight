@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 - The tenant exit export writes named columns only. It leaves out sign-in secrets and their hashes, webhook secrets, stored HMIS vendor keys and values encrypted with a key the tenant does not hold. A test fails when a table gains a column that nobody has decided about. The tenant lifecycle feature stays off by default.
+### Changed
+- A new DV referral notifies the coordinators assigned to that shelter who have DV access, not every DV coordinator in the CoC (#375). When the shelter has none, the CoC admins are notified at once. Reminders follow the same rule.
+- Referrals follow shelter assignment throughout: a coordinator works with the referrals of the shelters they are assigned to, and CoC admins with all of them. Handing a referral to a named person requires that person to be a CoC admin or assigned to the shelter.
 
 ## [v0.74.0] — 2026-12-27 — Larger shelter imports; steadier bed search; honest HMIS history; tighter event delivery
 

@@ -89,6 +89,8 @@ class ReassignTest extends BaseIntegrationTest {
         TenantContext.runWithContext(authHelper.getTestTenantId(), true, () -> {
             dvShelterId = createDvShelter(padminHeaders);
         });
+        // A named person must be able to answer the referral, so the target is assigned too.
+        authHelper.assignCoordinator(specificTargetUser.getId(), dvShelterId);
 
         // Wire the DV coordinator as an assigned coordinator for this shelter
         // so the COORDINATOR_GROUP fan-out has a non-empty recipient list.
@@ -197,6 +199,35 @@ class ReassignTest extends BaseIntegrationTest {
 
         assertThat(findAudit("DV_REFERRAL_REASSIGNED", tokenId)).hasSize(1);
         assertThat(readChainBroken(tokenId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("SPECIFIC_USER reassign to a coordinator of another shelter is refused")
+    void specificUserMustBeAbleToAnswer() {
+        UUID tokenId = createPendingReferral();
+        var elsewhere = authHelper.setupUserWithDvAccess(
+                "reassign-elsewhere@test.fabt.org", "Coordinator Elsewhere", new String[]{"COORDINATOR"});
+
+        String body = String.format("""
+                {"targetType":"SPECIFIC_USER","targetUserId":"%s","reason":"wrong person"}
+                """, elsewhere.getId());
+        ResponseEntity<String> resp = restTemplate.exchange(
+                "/api/v1/dv-referrals/" + tokenId + "/reassign",
+                HttpMethod.POST,
+                new HttpEntity<>(body, jsonHeaders(cocAdminHeaders)),
+                String.class);
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(resp.getBody()).contains("not assigned to this shelter");
+        assertThat(countNotifications(elsewhere.getId(), "referral.reassigned", tokenId)).isEqualTo(0);
+
+        // a CoC admin can be named
+        String toAdmin = String.format("""
+                {"targetType":"SPECIFIC_USER","targetUserId":"%s","reason":"admin takes it"}
+                """, cocAdmin.getId());
+        assertThat(restTemplate.exchange("/api/v1/dv-referrals/" + tokenId + "/reassign", HttpMethod.POST,
+                new HttpEntity<>(toAdmin, jsonHeaders(cocAdminHeaders)), String.class).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
     }
 
     @Test

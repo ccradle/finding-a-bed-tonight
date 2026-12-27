@@ -106,6 +106,7 @@ class ReferralEscalationIntegrationTest extends BaseIntegrationTest {
         TenantContext.runWithContext(authHelper.getTestTenantId(), true, () -> {
             dvShelterId = createDvShelter(adminHeaders);
         });
+        authHelper.assignCoordinator(dvCoordinator.getId(), dvShelterId);
     }
 
     @Test

@@ -300,7 +300,7 @@ public class NotificationService {
     }
 
     /**
-     * dv-referral.requested → DV-authorized coordinators in same tenant.
+     * dv-referral.requested → the shelter's coordinators (the CoC admins when it has none).
      * Payload: referralId, urgency, populationType (no client PII).
      */
     private void notifyReferralRequest(DomainEvent event) {
@@ -311,8 +311,10 @@ public class NotificationService {
         ssePayload.put("referralId", payload.get("token_id"));
         ssePayload.put("urgency", payload.get("urgency"));
 
+        // Only the people chosen when the referral was created; nobody when the event names none.
+        List<UUID> responders = NotificationEventListener.responderIds(payload);
         sendToAudience("dv-referral.requested", ssePayload, tenantId,
-                entry -> entry.dvAccess() && hasRole(entry.roles(), "COORDINATOR"));
+                entry -> entry.dvAccess() && responders != null && responders.contains(entry.userId()));
     }
 
     /**
