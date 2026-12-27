@@ -1,0 +1,11 @@
+# Keeps the pinned GitHub build steps current: one pull request a month with the new commit and version.
+# npm and Maven security alerts are handled separately and do not need an entry here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
