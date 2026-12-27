@@ -198,6 +198,7 @@ public class AvailabilityService {
         payload.put("tenant_id", tenantId.toString());
         payload.put("coc_id", tenantId.toString());
         payload.put("shelter_name", shelter.getName());
+        payload.put(DomainEvent.DV_SHELTER, shelter.isDvShelter());
         payload.put("population_type", populationType);
         payload.put("beds_available", bedsAvailable);
         payload.put("beds_available_previous", bedsAvailablePrevious);

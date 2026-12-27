@@ -296,7 +296,7 @@ class WebhookManagementTest extends BaseIntegrationTest {
         userB.setEmail("admin-b-" + suffix + "@test.fabt.org");
         userB.setPasswordHash(passwordService.hash("TestPass123!"));
         userB.setDisplayName("Tenant B Admin");
-        userB.setRoles(new String[]{"PLATFORM_ADMIN"});
+        userB.setRoles(new String[]{"COC_ADMIN"});
         userB.setStatus("ACTIVE");
         userB.setCreatedAt(java.time.Instant.now());
         userB.setUpdatedAt(java.time.Instant.now());
@@ -331,7 +331,7 @@ class WebhookManagementTest extends BaseIntegrationTest {
         userB.setEmail("admin-c-" + suffix + "@test.fabt.org");
         userB.setPasswordHash(passwordService.hash("TestPass123!"));
         userB.setDisplayName("Tenant C Admin");
-        userB.setRoles(new String[]{"PLATFORM_ADMIN"});
+        userB.setRoles(new String[]{"COC_ADMIN"});
         userB.setStatus("ACTIVE");
         userB.setCreatedAt(java.time.Instant.now());
         userB.setUpdatedAt(java.time.Instant.now());

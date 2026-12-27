@@ -1,5 +1,6 @@
 package org.fabt.subscription;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -124,8 +125,8 @@ class SubscriptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void test_outreachWorkerCanCreateSubscription() {
-        // Any authenticated user can create subscriptions (per SecurityConfig)
+    void test_onlyAdminsCanUseSubscriptions() {
+        // A webhook sends CoC data to an outside address, so only admins may create or list them
         HttpHeaders headers = authHelper.outreachWorkerHeaders();
 
         String body = """
@@ -137,14 +138,14 @@ class SubscriptionIntegrationTest extends BaseIntegrationTest {
                 }
                 """;
 
-        ResponseEntity<SubscriptionResponse> response = restTemplate.exchange(
-                "/api/v1/subscriptions",
-                HttpMethod.POST,
-                new HttpEntity<>(body, headers),
-                SubscriptionResponse.class
-        );
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        for (HttpHeaders notAdmin : List.of(headers, authHelper.coordinatorHeaders())) {
+            assertThat(restTemplate.exchange("/api/v1/subscriptions", HttpMethod.POST,
+                    new HttpEntity<>(body, notAdmin), String.class).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(restTemplate.exchange("/api/v1/subscriptions", HttpMethod.GET,
+                    new HttpEntity<>(notAdmin), String.class).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+        }
     }
 
     @Test
