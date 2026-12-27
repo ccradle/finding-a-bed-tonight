@@ -161,6 +161,8 @@ until curl -fsS http://localhost:9091/actuator/health 2>/dev/null | grep -q '"st
 docker exec fabt-frontend nginx -t 2>&1 | tail -1                          # syntax is ok
 ```
 
+**Keep `--no-deps` and the two service names.** Since the Docker upgrade of 2026-12-27 (Compose 5.8.1), a plain `up` recreates all nine containers once, Postgres included. That is harmless but a longer outage, and it is not part of this release.
+
 ### 5.6. Let the app serve the CSV templates
 Host nginx serves files from the website folder first, so the hand-copied templates would hide the app's. Move them aside (the folder holds only those two files):
 ```bash
