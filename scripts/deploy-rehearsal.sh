@@ -1669,7 +1669,7 @@ S824_BAD="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$NGX/api/v1/notifica
 [[ "$S824_BAD" == "400" ]] && ok "  an unknown field is refused" || fail "STEP_8.24_BAD" "an unknown field: expected 400, got $S824_BAD"
 # Two streams for the same person. Each is cut by curl after 6 seconds (exit 28); a stream the server closed early exits 0 or 18.
 for n in 1 2; do
-    ( curl -sN -m 6 -o "$ARTIFACT_DIR/step-8.24.stream$n" -H "Authorization: Bearer $S824_TOKEN" -H 'X-Real-IP: 203.0.113.24' "$NGX/api/v1/notifications/stream"; echo $? > "$ARTIFACT_DIR/step-8.24.exit$n" ) &
+    ( curl -sN -m 6 -o "$ARTIFACT_DIR/step-8.24.stream$n" -H "Authorization: Bearer $S824_TOKEN" -H 'X-Real-IP: 203.0.113.24' "$NGX/api/v1/notifications/stream" && rc=0 || rc=$?; echo "$rc" > "$ARTIFACT_DIR/step-8.24.exit$n" ) &
     S824_PID[$n]=$!
     sleep 1
 done
