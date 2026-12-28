@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.75.0] — 2026-12-28 — Referrals follow shelter assignment; live updates in every window; chat searches from a place
+
+DV referrals go to the coordinators assigned to the shelter, and only they and CoC admins can open and answer them. Live updates keep working when the same person has several windows open, and end when that person's access changes. Chat can search from a ZIP code, a town or the device's location, recognises more messages from people in danger, and always shows 911 and the hotline. No migration and no new setting. Everyone signs in again once.
+
+**Before upgrading your own installation**, check that each DV shelter has at least one assigned coordinator with DV access. A DV shelter without one sends its referrals to the CoC admins.
+
+**Not yet reviewed:** the chat's new danger wordings and Spanish text have not been read by a DV advocate or a native Spanish speaker (#396).
+
 ### Fixed
 - Live updates keep working in every window. The same person can have the app open in several windows or on several devices (up to 10 streams; one more closes the oldest, which reconnects later). The page also reconnects when the server ends a stream normally; before, it showed "Reconnecting to live updates…" and never did (#404, #381).
 - After someone accepts, declines or cancels, their notifications about that referral or hold are marked as handled however many notifications they have. Before, a person with 50 or more critical notifications kept seeing them as unread (#403). One request replaces up to six.
