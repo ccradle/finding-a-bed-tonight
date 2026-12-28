@@ -348,6 +348,7 @@
   "referral.shelterClosedGuidance": "This shelter is no longer available. Contact your administrator for next steps.",
   "referral.timeUnknown": "Time unknown",
   "referral.myReferralsLoadError": "Could not load your DV referrals. Check your connection and try again.",
+  "referral.sentConfirm": "Screening request sent to {shelter}. Do not send anyone until it is accepted.",
   "referral.myReferralsRetry": "Retry",
   "coord.activeHolds": "Active Holds",
   "coord.noHolds": "No active holds",

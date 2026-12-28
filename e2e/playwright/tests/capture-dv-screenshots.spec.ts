@@ -79,7 +79,7 @@ test.describe('DV Referral Screenshot Capture', () => {
       // Expand My Referrals
       const myReferrals = adminPage.locator('button', { hasText: /My DV Referrals/i });
       if (await myReferrals.count() > 0) {
-        await myReferrals.click();
+        if ((await myReferrals.getAttribute('aria-expanded')) !== 'true') await myReferrals.click();
         await adminPage.waitForTimeout(500);
       }
     }
@@ -152,7 +152,7 @@ test.describe('DV Referral Screenshot Capture', () => {
     await adminPage.waitForTimeout(2000);
     const myReferrals = adminPage.locator('button', { hasText: /My DV Referrals/i });
     if (await myReferrals.count() > 0) {
-      await myReferrals.click();
+      if ((await myReferrals.getAttribute('aria-expanded')) !== 'true') await myReferrals.click();
       await adminPage.waitForTimeout(500);
     }
     await adminPage.screenshot({ path: path.join(DEMO_DIR, 'dv-06-warm-handoff.png'), fullPage: true });
