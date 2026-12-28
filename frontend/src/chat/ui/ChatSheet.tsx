@@ -17,7 +17,9 @@ import { text, weight } from '../../theme/typography';
 const MOBILE_BREAKPOINT = 768;
 
 /** The numbers in the danger line. The padding makes a full-height target without making the line taller, so the text box stays on a small screen. */
-const dangerLink = { padding: '14px 0', whiteSpace: 'nowrap', color: color.primaryText, fontWeight: weight.semibold } as const;
+// 16px above and below: the text is at least 12px tall in any font, so the tap area is at least 44px (WCAG 2.5.5).
+// Padding on an inline link does not move the lines around it.
+const dangerLink = { padding: '16px 0', whiteSpace: 'nowrap', color: color.primaryText, fontWeight: weight.semibold } as const;
 
 /**
  * The chat sheet (tasks 6.1, 6.7, 6.8, 6.10; design D12/D13).
