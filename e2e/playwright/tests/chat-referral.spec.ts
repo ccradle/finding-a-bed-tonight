@@ -1,4 +1,4 @@
-import type { Request } from '@playwright/test';
+import type { CDPSession, Request } from '@playwright/test';
 import { test, expect, type Page } from '../fixtures/auth.fixture';
 import AxeBuilder from '@axe-core/playwright';
 import { animationsSettled } from '../helpers/settle';
@@ -30,6 +30,51 @@ async function say(page: Page, text: string) {
 const lastBot = (page: Page) => page.getByTestId('chat-msg-bot').last();
 // answer buttons sit in the bar under the conversation, not inside the message
 const pick = (page: Page, name: string) => page.getByTestId('chat-composer-chips').getByRole('button', { name, exact: true }).click();
+
+const within = <T>(work: Promise<T>, ms: number): Promise<T> =>
+  Promise.race([work, new Promise<T>((_, no) => { setTimeout(() => no(new Error(`no answer in ${ms} ms`)), ms); })]);
+
+type Watch = CDPSession | undefined;
+/**
+ * #370: twice a test here stalled with the page answering nothing after the request was answered, as a page
+ * does when its script never returns. Call this before the step that stalled: script can be paused later only
+ * if the debugger was switched on while the page still answered.
+ */
+async function watch(page: Page): Promise<Watch> {
+  try {
+    const cdp = await within(page.context().newCDPSession(page), 5_000);
+    await within(cdp.send('Debugger.enable'), 5_000);
+    return cdp;
+  } catch { return undefined; }
+}
+
+/**
+ * A check waits 5 seconds at most, so one with no answer after 10 means the page is stuck. Then its script
+ * is paused, and where it stands is attached to the test and printed, so the next time names the code.
+ */
+async function answered(cdp: Watch, check: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stuck = new Promise<'stuck'>((yes) => { timer = setTimeout(() => yes('stuck'), 10_000); });
+  const first = await Promise.race([check.then(() => 'done' as const, () => 'done' as const), stuck]);
+  clearTimeout(timer);
+  if (first === 'stuck') {
+    const lines: string[] = [];
+    try {
+      if (!cdp) throw new Error('the debugger was not on');
+      const paused = new Promise<{ callFrames: Array<{ functionName: string; url: string; location: { lineNumber: number; columnNumber?: number } }> }>((yes) => { cdp.once('Debugger.paused', yes); });
+      await within(cdp.send('Debugger.pause'), 5_000);
+      const { callFrames } = await within(paused, 5_000);
+      for (const f of callFrames.slice(0, 40)) lines.push(`${f.functionName || '(anonymous)'} ${f.url.replace(/^.*\//, '')}:${f.location.lineNumber + 1}:${(f.location.columnNumber ?? 0) + 1}`);
+      await within(cdp.send('Debugger.resume'), 5_000).catch(() => undefined);
+    } catch (err) {
+      lines.push(`the page's script could not be paused, so it may not be running script at all: ${String(err)}`);
+    }
+    const body = lines.join('\n');
+    console.log(`[#370] the page gave no answer for 10 seconds. Its script stands at:\n${body}`);
+    await test.info().attach('page-stack-when-stuck', { body, contentType: 'text/plain' });
+  }
+  return check;
+}
 
 /** Search in chat, ask for a screening request, and choose "Answer here". Returns what was sent anywhere. */
 async function start(page: Page, sent: Row[], status = 201) {
@@ -83,8 +128,9 @@ test.describe('a screening request answered in chat', () => {
     }
     await page.emulateMedia({ colorScheme: 'light' });
 
+    const stuck = await watch(page);
     await page.getByTestId('chat-confirm').last().click();
-    await expect(lastBot(page)).toContainText('Screening request sent to Protected Shelter. Do not send anyone until it is accepted.');
+    await answered(stuck, expect(lastBot(page)).toContainText('Screening request sent to Protected Shelter. Do not send anyone until it is accepted.'));
     expect(sent).toEqual([{ shelterId: ID(2), householdSize: 3, populationType: 'SINGLE_ADULT', urgency: 'URGENT', specialNeeds: '', callbackNumber: NUMBER }]);
 
     const log = page.getByTestId('chat-log');
@@ -137,8 +183,9 @@ test.describe('a screening request answered in chat', () => {
     await pick(page, '1');
     await pick(page, 'Standard');
     await say(page, NUMBER);
+    const stuck = await watch(page);
     await page.getByTestId('chat-confirm').last().click();
-    await expect(lastBot(page)).toContainText('The screening request was not sent.');
+    await answered(stuck, expect(lastBot(page)).toContainText('The screening request was not sent.'));
     await expect(page.getByTestId('chat-log')).not.toContainText(NUMBER);
     expect(sent).toHaveLength(1);
   });
