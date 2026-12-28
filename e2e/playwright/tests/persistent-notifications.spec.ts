@@ -576,7 +576,7 @@ test.describe('Persistent Notifications', () => {
 
       // The page shows the toast first and marks the notification read after it. Closing the browser
       // on the toast could cancel that call, so wait for its answer.
-      const markedRead = bobPage.waitForResponse((r) => /\/api\/v1\/notifications\/[^/]+\/read$/.test(r.url()) && r.request().method() === 'PATCH');
+      const markedRead = bobPage.waitForResponse((r) => r.url().endsWith('/api/v1/notifications/mark') && r.request().method() === 'POST');
       await bobPage.goto(`/coordinator?referralId=${referralId}`);
 
       // Stale toast appears when useDeepLink transitions to 'stale' (either
@@ -620,7 +620,7 @@ test.describe('Persistent Notifications', () => {
       // toBeTruthy/toBeFalsy captures both shapes correctly; a literal
       // `toBeNull()` would false-fail on the `undefined` shape.
       expect(bobNotifForReferral!.readAt, 'Bob\'s notification must be marked read by the stale-fallback').toBeTruthy();
-      expect(bobNotifForReferral!.actedAt, 'Bob\'s notification MUST NOT be marked acted — stale-fallback uses /read, not /acted').toBeFalsy();
+      expect(bobNotifForReferral!.actedAt, 'Bob\'s notification MUST NOT be marked acted — the stale outcome marks it read only').toBeFalsy();
 
       // Alice's notification should be acted (accept + markNotificationsActedByPayload
       // on the frontend). But the API accept we used here doesn't go through the

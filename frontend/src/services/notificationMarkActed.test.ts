@@ -1,105 +1,55 @@
-import { describe, it, expect } from 'vitest';
-import { matchByPayload, type RawNotification } from './notificationMarkActed';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-/**
- * Unit tests for the pure match helper that powers
- * {@link markNotificationsActedByPayload}. The network-layer fetch + PATCH
- * loop is intentionally NOT tested here — it's a thin call-and-Promise.all
- * shape that is covered end-to-end by Phase 4 Playwright test 11.7
- * (markActed on accept). These tests pin the match determinism: raw-row
- * payload shape, exact-equality match, and the malformed-payload guards.
- */
+const post = vi.fn();
+vi.mock('./api', () => ({ api: { post: (...args: unknown[]) => post(...args) } }));
+vi.mock('../hooks/useNotifications', () => ({ FABT_NOTIFICATIONS_ACTED: 'fabt-notifications-acted' }));
 
-function row(id: string, type: string, payload: Record<string, unknown>): RawNotification {
-  return {
-    id,
-    type,
-    severity: 'ACTION_REQUIRED',
-    payload: JSON.stringify(payload),
-    readAt: null,
-    actedAt: null,
-    createdAt: new Date().toISOString(),
-  };
-}
+import { markNotificationsActedByPayload } from './notificationMarkActed';
 
-describe('matchByPayload', () => {
-  it('returns an empty array when payloadValue is empty', () => {
-    expect(matchByPayload([row('n1', 'referral.requested', { referralId: 'ref-1' })], 'referralId', ''))
-      .toEqual([]);
+// Unit tests run without a browser; the helper only needs something to dispatch events on.
+vi.stubGlobal('window', new EventTarget());
+
+/** #403: one server call marks the caller's own notifications; the page no longer searches a page of 50. */
+describe('markNotificationsActedByPayload', () => {
+  beforeEach(() => post.mockReset());
+
+  it('sends the field, the id and the outcome in one request and returns the count', async () => {
+    post.mockResolvedValue({ ids: ['n1', 'n2'] });
+    const count = await markNotificationsActedByPayload('referralId', 'ref-1', 'acted');
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('/api/v1/notifications/mark', { field: 'referralId', value: 'ref-1', outcome: 'acted' });
+    expect(count).toBe(2);
   });
 
-  it('returns an empty array when no rows match', () => {
-    const rows = [row('n1', 'referral.requested', { referralId: 'ref-other' })];
-    expect(matchByPayload(rows, 'referralId', 'ref-wanted')).toEqual([]);
+  it('tells the bell which notifications were acted on', async () => {
+    post.mockResolvedValue({ ids: ['n1'] });
+    const seen: string[][] = [];
+    const listener = (e: Event) => seen.push((e as CustomEvent<{ ids: string[] }>).detail.ids);
+    window.addEventListener('fabt-notifications-acted', listener);
+    try {
+      await markNotificationsActedByPayload('reservationId', 'res-1', 'acted');
+    } finally {
+      window.removeEventListener('fabt-notifications-acted', listener);
+    }
+    expect(seen).toEqual([['n1']]);
   });
 
-  it('matches a single row on exact value equality', () => {
-    const matching = row('n1', 'referral.requested', { referralId: 'ref-X' });
-    const other = row('n2', 'referral.requested', { referralId: 'ref-Y' });
-    expect(matchByPayload([matching, other], 'referralId', 'ref-X')).toEqual([matching]);
+  it('does not tell the bell for a stale outcome or when nothing changed', async () => {
+    const listener = vi.fn();
+    window.addEventListener('fabt-notifications-acted', listener);
+    try {
+      post.mockResolvedValue({ ids: ['n1'] });
+      await markNotificationsActedByPayload('referralId', 'ref-1', 'stale');
+      post.mockResolvedValue({ ids: [] });
+      expect(await markNotificationsActedByPayload('referralId', 'ref-2', 'acted')).toBe(0);
+    } finally {
+      window.removeEventListener('fabt-notifications-acted', listener);
+    }
+    expect(listener).not.toHaveBeenCalled();
   });
 
-  it('matches multiple rows carrying the same referralId (request + escalations)', () => {
-    // The canonical scenario from the measurement gate: 1 referral.requested
-    // + 4 escalations = 5 matches per referralId. markActed fans out to all.
-    const request = row('n1', 'referral.requested', { referralId: 'ref-X' });
-    const esc1 = row('n2', 'escalation.1h', { referralId: 'ref-X' });
-    const esc2 = row('n3', 'escalation.2h', { referralId: 'ref-X' });
-    const other = row('n4', 'referral.requested', { referralId: 'ref-other' });
-    const result = matchByPayload([request, esc1, esc2, other], 'referralId', 'ref-X');
-    expect(result).toHaveLength(3);
-    expect(result.map((r) => r.id).sort()).toEqual(['n1', 'n2', 'n3']);
-  });
-
-  it('does NOT match partial-string values (exact equality only)', () => {
-    // Defense against substring-match bugs: if the field is 'ref-X-prefix',
-    // asking for 'ref-X' must return zero matches.
-    const r = row('n1', 'referral.requested', { referralId: 'ref-X-prefix' });
-    expect(matchByPayload([r], 'referralId', 'ref-X')).toEqual([]);
-  });
-
-  it('skips rows whose payload lacks the field entirely', () => {
-    const r = row('n1', 'referral.requested', { otherField: 'whatever' });
-    expect(matchByPayload([r], 'referralId', 'ref-X')).toEqual([]);
-  });
-
-  it('handles reservationId field for hold-cancellation deep-links', () => {
-    const r = row('n1', 'HOLD_CANCELLED_SHELTER_DEACTIVATED', {
-      reservationId: 'res-42',
-      shelterId: 'sh-7',
-    });
-    expect(matchByPayload([r], 'reservationId', 'res-42')).toEqual([r]);
-    expect(matchByPayload([r], 'reservationId', 'res-wrong')).toEqual([]);
-  });
-
-  it('handles shelterId field for shelter-deactivation deep-links', () => {
-    const r = row('n1', 'SHELTER_DEACTIVATED', { shelterId: 'sh-7' });
-    expect(matchByPayload([r], 'shelterId', 'sh-7')).toEqual([r]);
-  });
-
-  it('ignores non-string payload field values (defensive against schema drift)', () => {
-    const r = row('n1', 'referral.requested', { referralId: 12345 });
-    expect(matchByPayload([r], 'referralId', '12345')).toEqual([]);
-  });
-
-  it('survives malformed payload JSON without throwing', () => {
-    const broken: RawNotification = {
-      id: 'n1',
-      type: 'referral.requested',
-      severity: 'ACTION_REQUIRED',
-      payload: '{not valid json',
-      readAt: null,
-      actedAt: null,
-      createdAt: new Date().toISOString(),
-    };
-    expect(matchByPayload([broken], 'referralId', 'ref-X')).toEqual([]);
-  });
-
-  it('rejects payloads that parse to null, arrays, or scalars', () => {
-    const nullPayload: RawNotification = { ...row('n1', 'x', {}), payload: 'null' };
-    const arrayPayload: RawNotification = { ...row('n2', 'x', {}), payload: '[1,2,3]' };
-    const stringPayload: RawNotification = { ...row('n3', 'x', {}), payload: '"hello"' };
-    expect(matchByPayload([nullPayload, arrayPayload, stringPayload], 'referralId', 'ref-X'))
-      .toEqual([]);
+  it('makes no request without an id', async () => {
+    expect(await markNotificationsActedByPayload('shelterId', '', 'acted')).toBe(0);
+    expect(post).not.toHaveBeenCalled();
   });
 });

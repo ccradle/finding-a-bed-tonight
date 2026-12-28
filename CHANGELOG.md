@@ -9,10 +9,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - Live updates keep working in every window. The same person can have the app open in several windows or on several devices (up to 10 streams; one more closes the oldest, which reconnects later). The page also reconnects when the server ends a stream normally; before, it showed "Reconnecting to live updates…" and never did (#404, #381).
+- After someone accepts, declines or cancels, their notifications about that referral or hold are marked as handled however many notifications they have. Before, a person with 50 or more critical notifications kept seeing them as unread (#403). One request replaces up to six.
 - Chat recognises more messages from people in danger, in English and Spanish, including ones that name no violence. A word list does not reach every way of saying this.
 
 ### Added
 - Chat always shows a line with 911 and the National Domestic Violence Hotline.
+- Chat searches from a place: "beds near 27601", "near Durham" or "near me" lists shelters nearest first, with the same distance rules as the search page. Nothing is hidden by distance, and DV shelters carry no distance.
 
 ### Security
 - A person's live update streams end when their roles or DV access change, when their password or authenticator changes, and when they are deactivated. The page reconnects with the current sign-in.

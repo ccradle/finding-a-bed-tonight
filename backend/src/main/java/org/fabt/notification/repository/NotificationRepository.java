@@ -43,6 +43,14 @@ public interface NotificationRepository extends CrudRepository<Notification, UUI
     @Query("UPDATE notification SET acted_at = NOW(), read_at = COALESCE(read_at, NOW()) WHERE id = :id AND recipient_id = :recipientId")
     int markActed(@Param("id") UUID id, @Param("recipientId") UUID recipientId);
 
+    /** One person's notifications about one referral, hold or shelter that are not yet acted on. */
+    @Query("SELECT * FROM notification WHERE recipient_id = :recipientId AND acted_at IS NULL AND ((:field = 'referralId' AND payload ->> 'referralId' = :value) OR (:field = 'reservationId' AND payload ->> 'reservationId' = :value) OR (:field = 'shelterId' AND payload ->> 'shelterId' = :value))")
+    List<Notification> findUnactedBySubject(@Param("recipientId") UUID recipientId, @Param("field") String field, @Param("value") String value);
+
+    /** One person's unread notifications about one referral, hold or shelter. */
+    @Query("SELECT * FROM notification WHERE recipient_id = :recipientId AND read_at IS NULL AND ((:field = 'referralId' AND payload ->> 'referralId' = :value) OR (:field = 'reservationId' AND payload ->> 'reservationId' = :value) OR (:field = 'shelterId' AND payload ->> 'shelterId' = :value))")
+    List<Notification> findUnreadBySubject(@Param("recipientId") UUID recipientId, @Param("field") String field, @Param("value") String value);
+
     @Modifying
     @Transactional
     @Query("UPDATE notification SET read_at = NOW() WHERE recipient_id = :recipientId AND read_at IS NULL AND severity != 'CRITICAL'")
