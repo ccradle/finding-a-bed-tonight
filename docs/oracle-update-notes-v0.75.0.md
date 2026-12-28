@@ -89,8 +89,8 @@ If the two DV numbers differ, the deploy can still go ahead: those shelters' ref
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, green, on the release code**, including the new Step 8.24. Run it again if the release code changes.
-- [ ] **Every DV shelter has an assigned DV coordinator**, or the operator knows which do not (§2).
+- [x] **Rehearsal within 72 h, green, on the release code**, including the new Step 8.24: PASS 2026-12-28 01:48Z (`logs/rehearsal-v0.75.0-run2-20261228T0148Z.log`). Run 1 stopped at a mistake in the new step's own script, which was fixed. Run it again if the release code changes.
+- [x] **Every DV shelter has an assigned DV coordinator**, or the operator knows which do not (§2): 5 of 5 on 2026-12-28 01:30Z. Read again at deploy time.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.75.0`, CHANGELOG `[v0.75.0]` with its date, this runbook.
