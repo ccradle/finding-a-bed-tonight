@@ -4,7 +4,8 @@ FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
 
 # Copy the pre-built JAR (built by CI or local mvn package)
-COPY backend/target/*.jar app.jar
+# Readable whatever the builder's umask: the app runs as fabt, and a JAR built under umask 077 could not be opened (2026-12-28).
+COPY --chmod=644 backend/target/*.jar app.jar
 
 # Non-root user
 RUN addgroup -S fabt && adduser -S fabt -G fabt

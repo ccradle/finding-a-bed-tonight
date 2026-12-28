@@ -277,9 +277,14 @@ if [[ "$SKIP_BUILD" != "1" ]]; then
     ok "Backend JAR built"
 
     log "  Building backend Docker image (no-cache — per feedback_prod_docker_build_pattern.md)..."
+    # As a deploy shell with umask 077 leaves it (v0.75.0, first attempt): the image must still be able to read it.
+    chmod 600 "$REPO_ROOT"/backend/target/*.jar
     docker build --no-cache -f "$REPO_ROOT/infra/docker/Dockerfile.backend" -t fabt-backend:rehearsal "$REPO_ROOT" \
         2>&1 | tee -a "$ARTIFACT_DIR/docker-build-backend.log"
     ok "Backend image built: fabt-backend:rehearsal"
+    chmod 644 "$REPO_ROOT"/backend/target/*.jar
+    docker run --rm --entrypoint sh fabt-backend:rehearsal -c 'test -r app.jar' \
+        && ok "  the image's user can read app.jar" || fail "STEP_5_JAR_READABLE" "the backend image's user cannot read app.jar"
 
     log "  Building frontend Docker image (no-cache)..."
     docker build --no-cache -f "$REPO_ROOT/infra/docker/Dockerfile.frontend" -t fabt-frontend:rehearsal "$REPO_ROOT" \
