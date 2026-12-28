@@ -16,6 +16,9 @@ import { text, weight } from '../../theme/typography';
 
 const MOBILE_BREAKPOINT = 768;
 
+/** The numbers in the danger line. The padding makes a full-height target without making the line taller, so the text box stays on a small screen. */
+const dangerLink = { padding: '14px 0', whiteSpace: 'nowrap', color: color.primaryText, fontWeight: weight.semibold } as const;
+
 /**
  * The chat sheet (tasks 6.1, 6.7, 6.8, 6.10; design D12/D13).
  *
@@ -149,7 +152,9 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
 
   const panel: React.CSSProperties = isMobile
     ? {
-        position: 'fixed', left: 0, right: 0, bottom: 0, maxHeight: '85%', height: 'auto',
+        position: 'fixed', left: 0, right: 0, bottom: 0, height: 'auto',
+        // On a very short screen 85% leaves the conversation too little room under the danger line.
+        maxHeight: 'max(85%, min(100%, 464px))',
         borderRadius: '16px 16px 0 0', transform: shown ? 'translateY(0)' : 'translateY(100%)',
       }
     : {
@@ -194,6 +199,15 @@ export default function ChatSheet({ open, onClose, returnFocusTo }: {
             <span aria-hidden="true">×</span>
           </button>
         </header>
+
+        {/* Always shown: the safety check reads words, and does not know every way a person says they are in danger.
+            It is not part of the conversation, so no message is needed to see it. */}
+        <p data-testid="chat-danger-line" style={{ margin: 0, padding: '6px 16px', borderBottom: `1px solid ${color.border}`, fontSize: text.sm, lineHeight: 1.5, color: color.text }}>
+          {intl.formatMessage({ id: 'chat.danger.line' }, {
+            a: (parts) => <a key="911" href="tel:911" data-testid="chat-danger-911" style={dangerLink}>{parts}</a>,
+            b: (parts) => <a key="hotline" href="tel:18007997233" data-testid="chat-danger-hotline" style={dangerLink}>{parts}</a>,
+          })}
+        </p>
 
         <div
           ref={logRef}
