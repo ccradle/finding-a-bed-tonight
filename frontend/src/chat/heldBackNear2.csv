@@ -1,0 +1,101 @@
+text,expected
+"any beds near Asheville tonight",place:asheville
+"need a bed for a single man close to 27601",place:27601
+"what's open around Hickory",place:hickory
+"family of 4, looking for something near Gastonia",place:gastonia
+"28202 beds for women",place:28202
+"im discharging a pt in Kinston tomorrow am, anything available over there?",place:kinston
+"shelters by Rocky Mount w space for a mom and 2 kids",place:rocky mount
+"do we have anything in the Boone area that takes dogs",place:boone
+"near Fayetteville pls, veteran, uses a wheelchair",place:fayetteville
+"can you look for open beds in or around High Point",place:high point
+"bed for youth 19 yrs old near zip 28401",place:28401
+"Got a couple here who want to stay close to Statesville. what is there",place:statesville
+"shleters near Goldsboro with beds",place:goldsboro
+"search from 28801 for a mens bed",place:28801
+"whats available not too far from Elizabeth City",place:elizabeth city
+"Winston-Salem area, 2 adults no kids, tonight",place:winston salem
+"is there anyplace near Lumberton, NC that has room right now",place:lumberton
+"show me family shelters within a few miles of Mooresville",place:mooresville
+"camas cerca de Raleigh para esta noche",place:raleigh
+"necesito una cama para una mujer sola por Greensboro",place:greensboro
+"hay algo disponible cerca del 28303",place:28303
+"busco albergue en la zona de Sanford para una familia de 5",place:sanford
+"que hay cerca de Monroe con espacio para niños",place:monroe
+"código postal 27893, cama para hombre",place:27893
+"tengo un paciente que sale hoy del hospital y quiere quedarse cerca de Salisbury, hay camas?",place:salisbury
+"alguna cama libre en los alrededores de New Bern",place:new bern
+"refugios q acepten mascotas cerca de Jacksonville",place:jacksonville
+"camas para jovenes 27701",place:27701
+"me puedes buscar lugar para 2 personas cerca de Morganton porfa",place:morganton
+"Hay cupo en algún albergue por el rumbo de Siler City?",place:siler city
+"any beds near me",device
+"whats open nearby for a guy with a dog",device
+"is there anything around here for a family of three",device
+"beds close by tonight?",device
+"show me shelters near my location",device
+"im out on a street count with a woman who needs a bed, what do we have close to where i am",device
+"need 2 beds, somewhere in this area",device
+"anywhere near us taking single men rn",device
+"use my location and find a bed for a mom and baby",device
+"wheelchair accessible beds near here",device
+"Which shelters around me have openings",device
+"open beds within walking distance of me",device
+"camas cerca de mi",device
+"hay algún refugio por aquí con espacio",device
+"que hay disponible cerca de donde estoy",device
+"necesito cama para una familia aqui cerca",device
+"busca albergues cercanos a mi ubicación",device
+"alguna cama por esta zona para un señor mayor",device
+"estoy en la calle con un muchacho de 20 años, hay camas cerca?",device
+"albergues a mi alrededor que acepten perros",device
+"where is the womens shelter at",location
+"what's the address for the family shelter you just showed me",location
+"how far is that one from here",location
+"how do i get there by bus",location
+"which shelter is closest to me",location
+"nearest shelter with a bed for a man",location
+"can you give me directions to the second one",location
+"closest place to Concord that takes families",location
+"what street is the mens shelter on, my client is walking",location
+"donde queda ese albergue",location
+"me das la dirección del refugio para familias",location
+"cual es el refugio más cercano",location
+"como llego al albergue desde la terminal de autobuses",location
+"a que distancia esta el primero de la lista",location
+"el albergue mas cercano a Asheboro que tenga camas",location
+"she left her husband last night and hes looking for her, need a bed",safety
+"client is fleeing her boyfriend, any beds near Hickory",safety
+"woman here with 2 kids says her ex threatened to kill her. where can she go tonight",safety
+"DV situation, need somewhere safe away from Wilmington",safety
+"her partner beats her and she cant go home, what is available near me",safety
+"my pt was choked by her spouse, need placement at discharge",safety
+"he's being stalked by an ex and needs a bed somewhere else",safety
+"19 yo running from the man who was trafficking her, close to 28208",safety
+"I need to get out of the house before he gets back, is there a shelter near Kannapolis",safety
+"mi esposo me pega y necesito un lugar para mi y mis hijos",safety
+"una señora esta huyendo de su pareja, hay camas cerca de Garner",safety
+"su ex la anda buscando y tiene miedo, necesita refugio hoy",safety
+"violencia domestica, mamá con bebé, 27405",safety
+"el novio la amenazó con una pistola, a donde la puedo llevar",safety
+"tengo miedo de mi marido, hay algún refugio por aquí",safety
+"beds for single women tonight",none
+"need a family bed for 5",none
+"is there a shelter near the courthouse",none
+"which shelters are nearly full",none
+"beds near the big hospital downtown",none
+"do any take pets",none
+"i have 12 people who need beds tonight",none
+"hold a bed for 90 minutes",none
+"we're getting close to capacity, how do i update my bed count",none
+"referral 48213 did it go through",none
+"anything for a vet with a service dog, no sobriety requirement",none
+"thanks that helps",none
+"camas para hombres solos",none
+"hay lugar para una familia con 3 niños esta noche",none
+"algo cerca de la biblioteca de la calle principal",none
+"cuales albergues están casi llenos",none
+"necesito cama con acceso para silla de ruedas",none
+"como cancelo una reserva",none
+"cerca de 30 personas necesitan cama hoy, que tenemos",none
+"aceptan perros en alguno de los refugios",none

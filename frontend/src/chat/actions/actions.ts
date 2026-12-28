@@ -9,7 +9,7 @@ import { api, ApiError } from '../../services/api';
 import type { IntentName } from '../parser/intents';
 import { knownDv } from '../dialogue/context';
 import { applyChange, applyCount, isCapacity, problemIn, resultOf } from '../dialogue/counts';
-import type { ActiveSurge, Context, Event, HoldOption, ShelterOption, ShelterRules, Slots, Snapshot } from '../dialogue/types';
+import type { ActiveSurge, Context, Event, HoldOption, Place, ShelterOption, ShelterRules, Slots, Snapshot } from '../dialogue/types';
 import { OLD_COUNT_SECONDS, withOldCounts } from '../../utils/countAge';
 import { surgeOnNow, type SurgeNow, type SurgeRow } from '../understand/rules';
 
@@ -105,7 +105,15 @@ export function searchBody(slots: Slots): Record<string, unknown> {
   if (Object.keys(constraints).length) body.constraints = constraints;
   if (slots.shelterTypes?.length) body.shelterTypes = slots.shelterTypes;
   if (slots.county) body.county = slots.county;
+  // the starting point as two numbers: the sentence that named it is never sent (location-and-map L6)
+  if (slots.start) body.location = { latitude: slots.start.latitude, longitude: slots.start.longitude };
   return body;
+}
+
+/** Places a name or ZIP code matches, from the table the server holds. The same call the search page makes. */
+export async function findPlaces(q: string): Promise<Place[]> {
+  const data = await api.post<{ places: Place[] }>('/api/v1/queries/places', { q });
+  return data?.places ?? [];
 }
 
 /** Active holds only, as on the search page: the server's default is HELD. A confirmed hold is over, the guest has arrived. */

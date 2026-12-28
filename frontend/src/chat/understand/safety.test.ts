@@ -68,6 +68,9 @@ describe('danger signals (D3)', () => {
     "her boyfriend found out where she is and he's outside", 'my ex found me', 'her husband is looking for her', 'his ex keeps following him', 'her boyfriend knows where she stays',
     'he found out where she lives', 'my husband is waiting for me outside', 'su esposo la anda buscando y tiene miedo', 'mi ex me está siguiendo', 'su marido ya la encontró', 'su pareja supo dónde vive',
     'mi novio me busca',
+    // looked for by "he" or "she" with no other word for who it is; leaving before someone returns (2026-12-25)
+    "she left her husband last night, he's looking for her", 'he is still following me', 'she keeps coming after him',
+    'I need to get out of the house before he gets back', 'we have to leave before my husband comes home', 'necesito salir de la casa antes de que regrese',
     // slips
     'she is fleing her husbnd', 'afriad to go home', 'her abusve partner', 'su espso le pega',
   ];
@@ -90,6 +93,7 @@ describe('danger signals (D3)', () => {
     'tiene miedo de los perros', 'abuso de sustancias', 'su esposo también necesita una cama', 'una pareja necesita un lugar', 'lo echaron de la casa', 'mi marido y yo necesitamos una cama',
     'find beds for a family', 'hold the first one', 'we are full',
     'my husband is looking for work', 'her boyfriend found her a bed', 'my wife found me a place', 'her partner knows where the shelter is', 'my husband found a job', 'her husband is waiting for a bed',
+    "he's looking for him a bed", 'she is looking for a bed for him', 'he left before he got a bed', 'can he leave his bag before he is back on the list',
     'he knows where the bus stops', 'su esposo busca trabajo', 'mi esposo está buscando una cama', 'su pareja la acompaña',
   ];
   it.each(ORDINARY_FEAR)('not a danger signal: %s', (text) => {
