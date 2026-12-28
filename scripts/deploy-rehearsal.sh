@@ -1656,6 +1656,30 @@ VIS_UTIL="$(rehearsal_psql "select count(*) from pg_stat_statements where query 
 VIS_APP="$(rehearsal_psql "select has_table_privilege('fabt_app', 'pg_stat_statements', 'select')" | tr -d '[:space:]')"
 [[ "$VIS_APP" == "f" ]] && ok "  the application's role cannot" || fail "STEP_8.23_APP" "fabt_app can read pg_stat_statements"
 
+# ── Step 8.24: one call marks a person's notifications; two streams for one person both stay open; the chat shows 911 (v0.75) ──
+log "=== Step 8.24: notification mark call, two live streams, chat danger line ==="
+S824_TOKEN="$(curl -sS -X POST "$NGX/api/v1/auth/login" -H 'X-Real-IP: 203.0.113.24' -H 'Content-Type: application/json' \
+    -d '{"tenantSlug":"dev-coc","email":"dv-outreach@dev.fabt.org","password":"admin123"}' | jq -r '.accessToken // empty')"
+[[ -n "$S824_TOKEN" ]] || fail "STEP_8.24_LOGIN" "could not sign in the DV outreach worker"
+# Through nginx, as the demo site is reached: the demo guard must let this call through. No notification matches, so nothing changes.
+S824_MARK="$(curl -sS -w ' %{http_code}' -X POST "$NGX/api/v1/notifications/mark" -H "Authorization: Bearer $S824_TOKEN" -H 'X-Real-IP: 203.0.113.24' -H 'Content-Type: application/json' \
+    -d '{"field":"referralId","value":"00000000-0000-4000-8000-000000000824","outcome":"acted"}' | tr -d '[:space:]')"
+[[ "$S824_MARK" == '{"ids":[]}200' ]] && ok "  the mark call answers through nginx" || fail "STEP_8.24_MARK" "expected {\"ids\":[]} and 200, got $S824_MARK"
+S824_BAD="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$NGX/api/v1/notifications/mark" -H "Authorization: Bearer $S824_TOKEN" -H 'X-Real-IP: 203.0.113.24' -H 'Content-Type: application/json' -d '{"field":"userId","value":"x"}')"
+[[ "$S824_BAD" == "400" ]] && ok "  an unknown field is refused" || fail "STEP_8.24_BAD" "an unknown field: expected 400, got $S824_BAD"
+# Two streams for the same person. Each is cut by curl after 6 seconds (exit 28); a stream the server closed early exits 0 or 18.
+for n in 1 2; do
+    ( curl -sN -m 6 -o "$ARTIFACT_DIR/step-8.24.stream$n" -H "Authorization: Bearer $S824_TOKEN" -H 'X-Real-IP: 203.0.113.24' "$NGX/api/v1/notifications/stream" && rc=0 || rc=$?; echo "$rc" > "$ARTIFACT_DIR/step-8.24.exit$n" ) &
+    S824_PID[$n]=$!
+    sleep 1
+done
+wait "${S824_PID[1]}" "${S824_PID[2]}" || true
+S824_EXITS="$(cat "$ARTIFACT_DIR/step-8.24.exit1" "$ARTIFACT_DIR/step-8.24.exit2" | tr '\n' ' ')"
+[[ "$S824_EXITS" == "28 28 " ]] && ok "  both streams stayed open" || fail "STEP_8.24_STREAMS" "expected both streams open until cut (28 28), got $S824_EXITS"
+grep -q 'replaced' "$ARTIFACT_DIR/step-8.24.stream1" && fail "STEP_8.24_REPLACED" "the first stream was told it was replaced" || ok "  the first was not replaced by the second"
+S824_LINE="$(docker exec "$FE_CONTAINER" sh -c 'grep -rl tel:18007997233 /usr/share/nginx/html | wc -l' | tr -d '[:space:]')"
+[[ "${S824_LINE:-0}" -ge 1 ]] && ok "  the served chat has the 911 and hotline line" || fail "STEP_8.24_LINE" "the served files do not contain the hotline link"
+
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
 # Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI
