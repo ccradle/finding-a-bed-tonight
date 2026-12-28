@@ -24,6 +24,7 @@ const LOCATION_PHRASES = new RegExp('\\b(?:' + [
   'how (?:do|can|could|would|should|did|does|will) (?:i|we|you|they|he|she|someone|one|a person|people) (?:get|go|walk|drive) (?:to|there|over)',
   'how to (?:get|go|walk|drive) (?:to|there)', 'way to (?:the|get)', 'get there', 'route to', 'bus (?:to|route|line|stop)', 'which bus',
   'como (?:llego|llegamos|llegar|llega|llegan|se llega|voy|vamos|ir)', 'ruta (?:a|al|para)', 'que autobus', 'que camion',
+  'long (?:drive|walk|ride)', '(?:tarda|tardo|tardamos) en llegar',
   // distance
   'closest', 'nearest', 'closer', 'nearer', 'how (?:far|close|near)', 'walking distance', 'distance', '(?:miles|minutes|blocks|far) (?:from|away|to)', 'next to what', 'near what',
   'mas (?:cerca|cercano|cercana|cercanos|cercanas|proximo|proxima)', 'que tan (?:lejos|cerca)', 'a que distancia', 'distancia', 'cuanto (?:queda|esta) de', 'a cuantas? (?:millas|cuadras|minutos)',
@@ -49,7 +50,15 @@ const LOCATION_KNOWN: ReadonlySet<string> = new Set([
   ...LOCATION_WORDS, 'where', 'street', 'streets', 'closest', 'nearest', 'distance', 'donde', 'calle', 'calles', 'distancia', 'cerca', 'queda',
 ]);
 
-function locationIn(text: string): boolean {
+/**
+ * The user's own place, given as where a search should start (location-and-map L6): a ZIP code they type, or
+ * "my location". These say where the user is, never where a shelter is, so they are taken out before the check.
+ * "what zip is it in" and "its location" keep their words and stay location questions.
+ */
+const OWN_PLACE = /\b(?:(?:zip code|zipcode|zip) \d{5}|(?:my|our) (?:location|area)|(?:mi|nuestra) ubicacion)\b/g;
+
+function locationIn(whole: string): boolean {
+  const text = whole.replace(OWN_PLACE, ' ');
   if (new RegExp(`\\b(?:${LOCATION_WORDS.join('|')})\\b`).test(text)) return true;
   if (STREET.test(text.replace(STREET_EVERYDAY, ' '))) return true;
   if (LOCATION_PHRASES.test(text)) return true;
