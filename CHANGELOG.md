@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - Live updates keep working in every window. The same person can have the app open in several windows or on several devices (up to 10 streams; one more closes the oldest, which reconnects later). The page also reconnects when the server ends a stream normally; before, it showed "Reconnecting to live updates…" and never did (#404, #381).
+- After someone accepts, declines or cancels, their notifications about that referral or hold are marked as handled however many notifications they have. Before, a person with 50 or more critical notifications kept seeing them as unread (#403). One request replaces up to six.
 
 ### Security
 - A person's live update streams end when their roles or DV access change, when their password or authenticator changes, and when they are deactivated. The page reconnects with the current sign-in.
