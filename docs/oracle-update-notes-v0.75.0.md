@@ -211,4 +211,13 @@ The new mark call searches a person's notifications by what they are about. Note
 
 ## 9. Execution record
 
-_To be filled in at deploy time._
+**2026-12-28, 22:16Z to 22:27Z. Two attempts. The first failed and the site was down from 22:17:50Z to 22:21:58Z (about 4 minutes); the second went as written.** Sign-in notice waived by the operator. Users were signed out twice: at the rollback and at the second attempt.
+
+- Before: `v0.74.0`, HWM 105, 36 rules, 0 alerts, 0 errors in 24 h, backup success 1, 5 of 5 DV shelters with an assigned DV coordinator, 0 pending referrals. Dump taken (43 tables).
+- **First attempt, 22:16:38Z.** The dump command set `umask 077` and the deploy script was started from the same shell, so `mvn package` wrote the JAR with mode 600. The backend image runs as `fabt`, could not read it (`Error: Unable to access jarfile app.jar`) and restarted in a loop; the frontend then failed with `host not found in upstream "backend"`. The script had also left out the template's step that reads the JAR inside the image, which would have stopped it before the recreate.
+- **Rollback, 22:21Z.** Both `-lastgood` images retagged `latest`, same compose command; backend UP at 22:21:58Z on `0.74.0`. 0 errors, 0 alerts.
+- **Second attempt, 22:24:58Z to 22:26:28Z**, with the operator's new go. The script set `umask 022`, repaired the checkout's permissions, rebuilt both images, and checked that each image can read its files before the recreate. Backend UP about 17 s after the recreate.
+- After: backend `0.75.0`, images `fabt-backend:v0.75.0` `810f5ca5f3f2` and `fabt-frontend:v0.75.0` `b6caf422fa12`, bundle `index-Dh1ExQ-k.js`, 9 containers, HWM 105, 36 rules, all healthy, 0 alerts, 0 errors, backup success 1. The served chat has the hotline link (2 files; 0 before).
+- §6.2 smoke: 23 passed on the first attempt (`logs/post-deploy-smoke-v0.75.0.log`).
+- Follow-up in the same pull request as this record: `Dockerfile.backend` copies the JAR with mode 644, the rehearsal builds from a mode-600 JAR and checks the image can read it, and the runbook template says to take the dump in its own command.
+- Open: §6.3 behaviour checks by the operator; §6.4 slowest queries the day after; §8 housekeeping.

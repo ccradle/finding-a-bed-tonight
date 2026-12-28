@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- The backend image can read its application file whatever file permissions the build machine uses. A build under a restrictive setting produced an image that could not start.
+
 ## [v0.75.0] — 2026-12-28 — Referrals follow shelter assignment; live updates in every window; chat searches from a place
 
 DV referrals go to the coordinators assigned to the shelter, and only they and CoC admins can open and answer them. Live updates keep working when the same person has several windows open, and end when that person's access changes. Chat can search from a ZIP code, a town or the device's location, recognises more messages from people in danger, and always shows 911 and the hotline. No migration and no new setting. Everyone signs in again once.

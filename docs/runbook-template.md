@@ -112,7 +112,7 @@ criterion — do not proceed if a gate fails.
 - [ ] **Env-var trailing-space lint** — `grep -nE "^FABT_[A-Z_]*= " ~/fabt-secrets/.env.prod` must return NO output. A trailing space after `=` breaks `source <(grep ...)` at render time. (v0.49 issue #1)
 - [ ] **mvn clean** — run `mvn -B -DskipTests -f backend/pom.xml clean package -q` (the repository root has no `pom.xml`); verify exactly one JAR, `*-X.Y.Z.jar`, in `backend/target/` before `docker build`. v0.58.0 built an image tagged with the new version around the old JAR. (`feedback_deploy_old_jars.md`)
 - [ ] **Container UID vs perms** — any config file bind-mounted into a container must be readable by the container's UID. Alertmanager runs as UID 65534 (`nobody`): needs `chmod 644`. Backend runs as UID 1000. (`project_live_deployment_status.md` v0.49 issue #2)
-- [ ] **pg_dump backup** — `docker exec finding-a-bed-tonight-postgres-1 pg_dump -U fabt -d fabt -Fc > ~/fabt-backups/fabt-pre-vX.Y.Z-$(date -u +%Y%m%d-%H%M%S).dump`
+- [ ] **pg_dump backup** — `docker exec finding-a-bed-tonight-postgres-1 pg_dump -U fabt -d fabt -Fc > ~/fabt-backups/fabt-pre-vX.Y.Z-$(date -u +%Y%m%d-%H%M%S).dump` Take it in its own SSH command. If it sets `umask 077`, a deploy script started from the same shell builds files the containers cannot read; the script itself starts with `umask 022`.
 - [ ] **CI green** — `gh run list --branch main --limit 3` — all runs green. (`feedback_release_after_scans.md`)
 - [ ] **Git tag + GitHub release published** — `git tag vX.Y.Z && git push origin vX.Y.Z`, then `gh release create vX.Y.Z --generate-notes` (or via the GitHub UI). Verify with `gh release view vX.Y.Z`. The deploy MUST checkout the tag, not main HEAD — `git pull origin main` couples the deployed commit to whatever happens to be on main when SSH runs, breaking the audit trail between the tag, the GitHub release page, and the running JAR. Tagging also satisfies the `rehearsal-green-within-72h` process gate in `deploy/release-gate-pins.txt`.
 - [ ] **SSH access confirmed** — open an SSH session to the VM before starting. Do not assume it will be reachable mid-deploy. (`feedback_no_ssh_tunnels.md`)
@@ -153,7 +153,7 @@ Use `feedback_prod_docker_build_pattern.md` for the canonical build sequence:
 1. `mvn -B -DskipTests -f backend/pom.xml clean package -q; echo "maven exit $?"` — must be 0. Do not pipe it into `tail`, which hides a failure.
 2. `ls backend/target/*.jar` — exactly one, `*-X.Y.Z.jar`. Otherwise STOP.
 3. `docker build --no-cache -f infra/docker/Dockerfile.backend -t fabt-backend:vNEW -t fabt-backend:latest .`
-4. `sha256sum backend/target/*.jar` equals `docker run --rm --entrypoint sha256sum fabt-backend:latest /app/app.jar`. Otherwise STOP.
+4. `sha256sum backend/target/*.jar` equals `docker run --rm --entrypoint sha256sum fabt-backend:latest /app/app.jar`. Otherwise STOP. **Keep this step in any script made from this list**: it also proves the image's user can read the JAR. The first v0.75.0 attempt left it out and took the site down for 4 minutes.
 5. `docker build --no-cache -f infra/docker/Dockerfile.frontend -t fabt-frontend:vNEW -t fabt-frontend:latest .` (skip if no frontend change)
 6. `unset $(compgen -e | grep -E '^(FABT_|POSTGRES_|SPRING_)'); env | grep -cE '^(FABT_|POSTGRES_|SPRING_)'` — must be 0. An exported variable beats `--env-file`.
 7. `docker compose <FULL_CHAIN> --env-file ~/fabt-secrets/.env.prod --profile alerting up -d --force-recreate backend frontend`
