@@ -45,6 +45,7 @@ public class PasswordResetService {
     private final PasswordResetTokenPersister tokenPersister;
     private final LoginThrottleService loginThrottleService;
     private final RefreshTokenService refreshTokenService;
+    private final org.fabt.notification.service.NotificationService notificationService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public PasswordResetService(UserRepository userRepository,
@@ -54,7 +55,9 @@ public class PasswordResetService {
                                 JdbcTemplate jdbcTemplate,
                                 PasswordResetTokenPersister tokenPersister,
                                 LoginThrottleService loginThrottleService,
-                                RefreshTokenService refreshTokenService) {
+                                RefreshTokenService refreshTokenService,
+                                org.fabt.notification.service.NotificationService notificationService) {
+        this.notificationService = notificationService;
         this.userRepository = userRepository;
         this.tenantService = tenantService;
         this.passwordService = passwordService;
@@ -185,6 +188,7 @@ public class PasswordResetService {
         user.setPasswordChangedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
+        notificationService.completeEmitterAfterCommit(user.getId());
         // auth-brute-force-and-refresh-rotation D4: a completed reset clears the
         // per-account throttle and revokes every refresh family (plain statements;
         // no TenantContext.callWithContext here — ArchUnit B11).

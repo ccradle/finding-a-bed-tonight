@@ -95,6 +95,11 @@ export const FABT_NOTIFICATIONS_ACTED = 'fabt:notifications-acted';
  * - After REST baseline is set, buffered events are reconciled.
  * - SSE events that arrive AFTER REST baseline increment/decrement.
  */
+/** Wait before reconnecting after the server ended the stream normally. */
+export const STREAM_CLOSED_RETRY_MS = 5000;
+/** Wait before reconnecting after the server replaced this stream with a newer window's. */
+export const STREAM_REPLACED_RETRY_MS = 60000;
+
 export function useNotifications(): UseNotificationsReturn {
   const { token, isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -327,6 +332,9 @@ export function useNotifications(): UseNotificationsReturn {
 
     const abortController = new AbortController();
     abortRef.current = abortController;
+    // Why the stream last ended: the server ended it ('closed'), or ended it because this
+    // person opened more windows than the server keeps streams for ('replaced').
+    let ended: 'closed' | 'replaced' | null = null;
 
     const baseUrl = import.meta.env.VITE_API_URL || '';
     const url = `${baseUrl}/api/v1/notifications/stream`;
@@ -352,6 +360,11 @@ export function useNotifications(): UseNotificationsReturn {
 
         switch (ev.event) {
           case 'connected':
+            break;
+
+          // The server is about to end this stream in favour of a newer window (#404).
+          case 'replaced':
+            ended = 'replaced';
             break;
 
           case 'heartbeat':
@@ -438,6 +451,14 @@ export function useNotifications(): UseNotificationsReturn {
 
       onerror() {
         setConnected(false);
+        if (ended) {
+          // The server ended the stream normally (a restart, an access change, or too many
+          // windows). Reconnect after the delay the server advertises; wait longer when
+          // replaced, so windows beyond the limit take turns slowly, not every few seconds.
+          const delay = ended === 'replaced' ? STREAM_REPLACED_RETRY_MS : STREAM_CLOSED_RETRY_MS;
+          ended = null;
+          return delay + delay * 0.2 * Math.random();
+        }
         retryCountRef.current++;
         const baseDelay = Math.min(1000 * Math.pow(2, retryCountRef.current - 1), 30000);
         const jitter = baseDelay * 0.3 * Math.random();
@@ -446,6 +467,10 @@ export function useNotifications(): UseNotificationsReturn {
 
       onclose() {
         setConnected(false);
+        // fetchEventSource only retries after an error. Without this a stream the server ended
+        // stayed closed until the page was reloaded (#404).
+        ended = ended ?? 'closed';
+        throw new Error('stream ended by the server');
       },
     });
 

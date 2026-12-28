@@ -57,7 +57,7 @@ public abstract class FabtSimulation extends Simulation {
 
     /**
      * Signs in separate outreach workers, creating the ones that are missing. Live update tests need
-     * them because the server keeps one stream per user: a second stream closes the first.
+     * them because the server limits the streams one user may hold and closes the oldest beyond that.
      */
     protected static List<String> outreachWorkerTokens(int count) {
         return IntStream.rangeClosed(1, count).parallel().mapToObj(i -> {

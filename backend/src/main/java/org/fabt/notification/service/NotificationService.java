@@ -23,11 +23,15 @@ import jakarta.annotation.PreDestroy;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * Manages SSE connections and dispatches domain events to connected clients.
- * Each authenticated user gets one SseEmitter keyed by userId.
+ * A user may hold several streams at once (two windows, a phone and a computer), up to
+ * {@link #MAX_STREAMS_PER_USER}; opening one more closes that user's oldest. Each stream carries
+ * the access details of the sign-in that opened it, and every event is checked against them.
  *
  * Spring #33421: onCompletion/onTimeout/onError callbacks registered to prevent deadlock.
  * No server-side timeout (-1L) — dead connections detected by 20-second heartbeat failures.
@@ -41,7 +45,12 @@ public class NotificationService {
     private static final int MAX_BUFFER_SIZE = 100;
     private static final long MAX_BUFFER_AGE_MS = 5 * 60 * 1000L; // 5 minutes
 
-    private final ConcurrentHashMap<UUID, EmitterEntry> emitters = new ConcurrentHashMap<>();
+    /** The most streams one user may hold. One more closes that user's oldest. */
+    public static final int MAX_STREAMS_PER_USER = 10;
+
+    /** Each user's open streams, oldest first. The lists are immutable and replaced whole. */
+    private final ConcurrentHashMap<UUID, List<EmitterEntry>> emitters = new ConcurrentHashMap<>();
+    private final AtomicLong connectionCounter = new AtomicLong(0);
     private final ConcurrentLinkedDeque<BufferedEvent> eventBuffer = new ConcurrentLinkedDeque<>();
     private final AtomicInteger activeConnections = new AtomicInteger(0);
     private final AtomicLong eventIdCounter = new AtomicLong(0);
@@ -84,33 +93,61 @@ public class NotificationService {
             UUID userId,
             UUID tenantId,
             String[] roles,
-            boolean dvAccess
+            boolean dvAccess,
+            long connectionId
     ) {}
+
+    /** Adds a stream and returns the streams of that user it pushed over the limit. */
+    private List<EmitterEntry> add(EmitterEntry entry) {
+        List<EmitterEntry> evicted = new ArrayList<>();
+        emitters.compute(entry.userId(), (id, current) -> {
+            List<EmitterEntry> next = new ArrayList<>(current == null ? List.of() : current);
+            next.add(entry);
+            while (next.size() > MAX_STREAMS_PER_USER) {
+                evicted.add(next.remove(0));
+            }
+            return List.copyOf(next);
+        });
+        activeConnections.addAndGet(1 - evicted.size());
+        return evicted;
+    }
+
+    /** Removes one stream. False when it was already gone, so a second caller does nothing. */
+    private boolean remove(EmitterEntry entry) {
+        boolean[] removed = {false};
+        emitters.computeIfPresent(entry.userId(), (id, current) -> {
+            if (!current.contains(entry)) return current;
+            removed[0] = true;
+            List<EmitterEntry> next = current.stream().filter(e -> !e.equals(entry)).toList();
+            return next.isEmpty() ? null : next;
+        });
+        if (removed[0]) activeConnections.decrementAndGet();
+        return removed[0];
+    }
+
+    /** The open streams of one user, oldest first. */
+    public List<EmitterEntry> streamsOf(UUID userId) {
+        return emitters.getOrDefault(userId, List.of());
+    }
+
+    private List<EmitterEntry> allStreams() {
+        return emitters.values().stream().flatMap(List::stream).toList();
+    }
 
     /**
      * Register a new SSE connection for an authenticated user.
      * @param lastEventId if present, replay missed events from buffer after this ID
      */
     public SseEmitter register(UUID userId, UUID tenantId, String[] roles, boolean dvAccess, Long lastEventId) {
-        // Close any existing emitter for this user (reconnection case)
-        EmitterEntry existing = emitters.remove(userId);
-        if (existing != null) {
-            existing.emitter().complete();
-            activeConnections.decrementAndGet();
-        }
-
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
-        EmitterEntry myEntry = new EmitterEntry(emitter, userId, tenantId, roles, dvAccess);
+        EmitterEntry myEntry = new EmitterEntry(emitter, userId, tenantId, roles, dvAccess,
+                connectionCounter.incrementAndGet());
 
         // Spring #33421/#33340: register all three callbacks to prevent deadlock and
-        // leaks. Each callback dispatches into removeEmitterIfMatches(userId, myEntry),
-        // which uses ConcurrentHashMap.remove(key, value) so a STALE callback (firing
-        // after a newer emitter has been registered for the same userId on reconnect)
-        // is a no-op rather than evicting the newer entry. This was the root cause of
-        // the SseCatchupDeliversUnreadNotifications flake: emitter1.complete()
-        // scheduled onCompletion async; before it fired, register() re-entered and
-        // put emitter2 under the same key; emitter1's stale callback then removed
-        // emitter2 by key, breaking catch-up delivery.
+        // leaks. Each callback removes its own stream and no other, so a callback that
+        // fires late (after the same user has opened another stream) cannot evict the
+        // newer one. That was the root cause of the SseCatchupDeliversUnreadNotifications
+        // flake.
         emitter.onCompletion(() -> removeEmitterIfMatches(userId, myEntry));
         emitter.onTimeout(() -> {
             log.warn("SSE emitter timed out for user {}", userId);
@@ -121,8 +158,18 @@ public class NotificationService {
             removeEmitterIfMatches(userId, myEntry);
         });
 
-        emitters.put(userId, myEntry);
-        activeConnections.incrementAndGet();
+        for (EmitterEntry oldest : add(myEntry)) {
+            // Tell the page it was replaced, so it waits longer before reconnecting and a
+            // person with more windows than the limit does not have them close each other
+            // every few seconds. No id: the page's place in the stream stays where it was.
+            try {
+                oldest.emitter().send(SseEmitter.event().name("replaced").data("{}"));
+            } catch (IOException | IllegalStateException e) {
+                log.debug("Could not tell the oldest stream of user {} it was replaced", userId);
+            }
+            try { oldest.emitter().complete(); } catch (Exception ignored) { /* already completed */ }
+            log.debug("User {} is over {} streams; closed the oldest", userId, MAX_STREAMS_PER_USER);
+        }
 
         // Send initial connection event with retry field and monotonic id
         try {
@@ -145,44 +192,54 @@ public class NotificationService {
     }
 
     /**
-     * Value-conditional cleanup. Removes the emitter entry for {@code userId}
-     * iff the currently-registered entry equals {@code expectedEntry}. A stale
-     * callback (e.g. emitter1.onCompletion firing after register() has put
-     * emitter2 under the same key) is a no-op. Idempotent: if multiple
-     * lifecycle callbacks (onCompletion + onTimeout + onError) fire for the
-     * same emitter, only the first decrements the active-connections gauge.
+     * Removes one stream of {@code userId}, and only that one. Idempotent: if several lifecycle
+     * callbacks (onCompletion + onTimeout + onError) fire for the same stream, only the first
+     * changes the active-connections gauge.
      *
-     * <p>Public for {@link org.fabt.notification.SseStabilityTest} (sibling
-     * package) to exercise the stale-callback path deterministically without
-     * depending on Spring's async DeferredResult callback scheduling. Not
-     * intended for any production caller — production code reaches this only
-     * via the lifecycle callbacks wired in {@link #register}.</p>
+     * <p>Public for {@link org.fabt.notification.SseStabilityTest} (sibling package). Production
+     * code reaches this only via the lifecycle callbacks wired in {@link #register}.</p>
      */
     public boolean removeEmitterIfMatches(UUID userId, EmitterEntry expectedEntry) {
-        if (emitters.remove(userId, expectedEntry)) {
-            activeConnections.decrementAndGet();
+        if (remove(expectedEntry)) {
             log.debug("SSE emitter removed for user {}", userId);
             return true;
         }
-        log.debug("Stale SSE cleanup for user {} ignored — newer emitter is registered", userId);
+        log.debug("SSE cleanup for user {} ignored — that stream is already gone", userId);
         return false;
     }
 
     /**
-     * Complete a specific user's emitter. Used when a user is deactivated
-     * to immediately disconnect their SSE notification stream.
+     * Closes every stream of one user. Used when the user is deactivated or their roles or DV
+     * access change: a stream keeps the access details it was opened with, so it must not
+     * outlive them. The page reconnects with its current sign-in, if that is still valid.
      */
     public void completeEmitter(UUID userId) {
-        EmitterEntry entry = emitters.remove(userId);
-        if (entry != null) {
+        for (EmitterEntry entry : streamsOf(userId)) {
+            if (!remove(entry)) continue;
             try {
                 entry.emitter().complete();
-                activeConnections.decrementAndGet();
-                log.debug("SSE emitter completed for deactivated user {}", userId);
+                log.debug("SSE emitter completed for user {}", userId);
             } catch (Exception e) {
                 log.debug("Error completing emitter for user {}: {}", userId, e.getMessage());
             }
         }
+    }
+
+    /**
+     * {@link #completeEmitter} once the current transaction has committed, or at once when there
+     * is none. Closing earlier would let a page reconnect with a sign-in that is about to end.
+     */
+    public void completeEmitterAfterCommit(UUID userId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            completeEmitter(userId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                completeEmitter(userId);
+            }
+        });
     }
 
     /**
@@ -193,7 +250,7 @@ public class NotificationService {
     public void completeAll() {
         // Remove from map FIRST, then complete — prevents heartbeat scheduler
         // from seeing completed emitters during the cleanup window
-        var snapshot = new java.util.ArrayList<>(emitters.values());
+        var snapshot = allStreams();
         int count = snapshot.size();
         emitters.clear();
         activeConnections.set(0);
@@ -244,7 +301,8 @@ public class NotificationService {
      */
     @Scheduled(fixedRate = 20_000)
     public void sendHeartbeat() {
-        emitters.forEach((userId, entry) -> {
+        for (EmitterEntry entry : allStreams()) {
+            UUID userId = entry.userId();
             try {
                 entry.emitter().send(SseEmitter.event()
                         .id(String.valueOf(eventIdCounter.incrementAndGet()))
@@ -259,18 +317,14 @@ public class NotificationService {
                 log.info("Heartbeat write failed for user {}: {} — client disconnected, removing emitter",
                         userId, e.getClass().getSimpleName());
                 // Remove from map FIRST to prevent onError callback race (Design D1)
-                if (emitters.remove(userId) != null) {
-                    activeConnections.decrementAndGet();
-                }
+                remove(entry);
                 try { entry.emitter().complete(); } catch (Exception ignored) { /* already completed */ }
             } catch (IllegalStateException e) {
                 sseSendFailures().increment();
                 log.warn("Heartbeat skipped for user {} (emitter already completed): {}", userId, e.getMessage());
-                if (emitters.remove(userId) != null) {
-                    activeConnections.decrementAndGet();
-                }
+                remove(entry);
             }
-        });
+        }
     }
 
     /**
@@ -460,8 +514,8 @@ public class NotificationService {
      * Called by NotificationPersistenceService after DB write. Non-fatal if user is not connected.
      */
     public void pushNotification(UUID recipientId, org.fabt.notification.domain.Notification notification) {
-        EmitterEntry entry = emitters.get(recipientId);
-        if (entry == null) {
+        List<EmitterEntry> streams = streamsOf(recipientId);
+        if (streams.isEmpty()) {
             return; // User not connected — notification will be delivered via catch-up on next login
         }
         long eventId = eventIdCounter.incrementAndGet();
@@ -472,7 +526,9 @@ public class NotificationService {
                 "payload", notification.getPayloadValue(),
                 "createdAt", notification.getCreatedAt().toString()
         );
-        sendEvent(entry, "notification", data, eventId);
+        for (EmitterEntry entry : streams) {
+            sendEvent(entry, "notification", data, eventId);
+        }
     }
 
     /**
@@ -495,16 +551,12 @@ public class NotificationService {
                 log.info("SSE event write failed for user {}: {} — client disconnected, removing emitter",
                         entry.userId(), e.getClass().getSimpleName());
                 // Remove from map FIRST to prevent onError callback race (Design D1)
-                if (emitters.remove(entry.userId()) != null) {
-                    activeConnections.decrementAndGet();
-                }
+                remove(entry);
                 try { entry.emitter().complete(); } catch (Exception ignored) { /* already completed */ }
             } catch (IllegalStateException e) {
                 sseSendFailures().increment();
                 log.warn("SSE event skipped for user {} (emitter already completed): {}", entry.userId(), e.getMessage());
-                if (emitters.remove(entry.userId()) != null) {
-                    activeConnections.decrementAndGet();
-                }
+                remove(entry);
             }
         });
     }
@@ -517,11 +569,11 @@ public class NotificationService {
                                 Predicate<EmitterEntry> audience) {
         long eventId = eventIdCounter.incrementAndGet();
         bufferEvent(eventId, eventType, data, tenantId, audience);
-        emitters.forEach((userId, entry) -> {
+        for (EmitterEntry entry : allStreams()) {
             if (entry.tenantId().equals(tenantId) && audience.test(entry)) {
                 sendEvent(entry, eventType, data, eventId);
             }
-        });
+        }
     }
 
     private Counter sseSendFailures() {

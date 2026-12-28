@@ -4,12 +4,11 @@ import { newIsolatedUserPage } from '../helpers/test-users';
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:8081';
 
-// One SSE emitter per user: NotificationService.register() completes any
-// existing emitter for the same userId (reconnection case), so a second page
-// logged in as the same account — another worker running sse-connectivity or
-// any outreach spec as the shared seed user — displaces this one and the
-// "Reconnecting" banner appears. Seen the first time the spec ran in CI behind
-// nginx (#227). Each connection test therefore gets its own fresh user.
+// The server keeps a limited number of streams per user and closes the oldest
+// beyond that (NotificationService.MAX_STREAMS_PER_USER). Other workers signed
+// in as the shared seed user could push this page's stream over the limit and
+// show the "Reconnecting" banner, so each connection test gets its own fresh
+// user. (Before #404 the limit was one, first seen in CI behind nginx, #227.)
 const SSE_USER = { roles: ['OUTREACH_WORKER'], label: 'ssegate' };
 
 /**

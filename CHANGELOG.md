@@ -8,9 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- Live updates keep working in every window. The same person can have the app open in several windows or on several devices (up to 10 streams; one more closes the oldest, which reconnects later). The page also reconnects when the server ends a stream normally; before, it showed "Reconnecting to live updates…" and never did (#404, #381).
 - After someone accepts, declines or cancels, their notifications about that referral or hold are marked as handled however many notifications they have. Before, a person with 50 or more critical notifications kept seeing them as unread (#403). One request replaces up to six.
 
 ### Security
+- A person's live update streams end when their roles or DV access change, when their password or authenticator changes, and when they are deactivated. The page reconnects with the current sign-in.
 - The tenant exit export writes named columns only. It leaves out sign-in secrets and their hashes, webhook secrets, stored HMIS vendor keys and values encrypted with a key the tenant does not hold. A test fails when a table gains a column that nobody has decided about. The tenant lifecycle feature stays off by default.
 
 ### Changed
