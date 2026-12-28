@@ -11,7 +11,8 @@ import type { Lang } from './parser/intents';
 import { POPULATION_LABEL_KEYS } from './lexicon/lexicon';
 import { initialState, reduce } from './dialogue/reducer';
 import type { Context, DialogueState, Effect, Event } from './dialogue/types';
-import { fetchActiveSurge, fetchSurgeNow, fetchMyHolds, fetchMyShelters, fetchSnapshots, runAction } from './actions/actions';
+import { askDeviceLocation } from '../utils/deviceLocation';
+import { fetchActiveSurge, fetchSurgeNow, findPlaces, fetchMyHolds, fetchMyShelters, fetchSnapshots, runAction } from './actions/actions';
 import { reportTurn, toTurnReport } from './telemetry';
 
 /**
@@ -75,6 +76,18 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
         void fetchSurgeNow()
           .then((surge): Event => ({ type: 'surgeNow', surge }), (): Event => ({ type: 'surgeNow', surge: null, failed: true }))
           .then((ev) => { setBusy(false); dispatchRef.current(ev); });
+      } else if (ef.type === 'findPlace') {
+        setBusy(true);
+        void findPlaces(ef.q)
+          .then((places): Event => ({ type: 'places', key: ef.key, places }), (): Event => ({ type: 'places', key: ef.key, places: [], failed: true }))
+          .then((ev) => { setBusy(false); dispatchRef.current(ev); });
+      } else if (ef.type === 'locate') {
+        // reached only from the Use my location button (location-and-map L4)
+        setBusy(true);
+        void askDeviceLocation().then((point) => {
+          setBusy(false);
+          dispatchRef.current({ type: 'located', key: ef.key, point, at: new Date().toISOString() });
+        });
       } else if (ef.type === 'execute') {
         setBusy(true);
         void runAction(ef.intent, ef.slots, stateRef.current.ctx).then((ev) => {

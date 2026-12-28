@@ -3,6 +3,7 @@
  * `DialogueState`; the reducer never touches the network, the DOM or i18n. Replies
  * are message keys plus values; chips carry the event they dispatch.
  */
+import type { Near } from '../understand/question';
 import type { IntentName, Lang, CountChange } from '../parser/intents';
 import type { ParsedIntent, ParsedSlots } from '../parser/parser';
 import type { Period } from '../parser/recognizers';
@@ -69,6 +70,12 @@ export interface Slots extends ParsedSlots {
   surgeChecked?: boolean;
   surgeId?: string;
   since?: string;
+  /** where the list should start from, as it was typed: the device, or a place still to be looked up (location-and-map L6) */
+  near?: Near;
+  /** the starting point once it is known. Held with the conversation, in memory only: never stored, logged or put in a link. */
+  start?: StartAt;
+  /** the starting point could not be found: said before the count, and the list is not in order of distance */
+  nearNote?: 'none' | 'error' | 'noDevice';
   /** question search (chat-natural-questions D5 to D7) */
   alsoPopulations?: string[];
   /** the search came from a typed question: its reply says what was searched (D7) */
@@ -84,6 +91,11 @@ export interface Slots extends ParsedSlots {
   countAge?: number | null;
 }
 
+/** `at`: when the device was read; absent for a place that was looked up. */
+export interface StartAt { label: string; at?: string; latitude: number; longitude: number }
+/** A place as the server's table returns it. */
+export interface Place { kind?: string; name: string; latitude: number; longitude: number }
+
 export type SlotName = 'shelter' | 'population' | 'reservation' | 'counts' | 'county' | 'period' | 'reason' | 'until' | 'note' | 'household' | 'urgency' | 'callback';
 
 export type Phase =
@@ -95,6 +107,8 @@ export type Phase =
   | { kind: 'loadingCounts'; intent: IntentName; slots: Slots }
   /** looking up whether a surge is active, before a surge is started or ended */
   | { kind: 'loadingSurge'; intent: IntentName; slots: Slots }
+  /** looking up a place, or waiting for the device, before a search; `key` ties the answer to this request */
+  | { kind: 'locating'; intent: IntentName; slots: Slots; key: string }
   | { kind: 'confirming'; intent: IntentName; slots: Slots }
   | { kind: 'executing'; intent: IntentName; slots: Slots }
   | { kind: 'result'; intent: IntentName };
@@ -128,6 +142,10 @@ export type Chip =
   /** repeat a search that found nothing, with one filter dropped */
   /** after a reply about something chat cannot judge: run the search that the sentence asked for */
   | { kind: 'searchAnyway'; slots: Slots; text: Text }
+  /** the only way chat asks the device where it is: a press of this button (location-and-map L4) */
+  | { kind: 'useLocation'; slots: Slots; text: Text }
+  /** one of several places a name matched */
+  | { kind: 'place'; place: Place; slots: Slots; text: Text }
   | { kind: 'search'; drop: 'county' | 'population' | 'shelterTypes' | 'features'; slots: Slots; text: Text };
 
 /** Fixed replies that are not the result of an action (chat-natural-questions D2, D3, D13 to D16). */
@@ -143,6 +161,8 @@ export type Note =
   | { kind: 'used'; populations: string[]; county?: string; features: string[]; types?: string[] }
   | { kind: 'unused'; words: string[]; /** the search found nothing */ empty?: true }
   | { kind: 'total'; population: string; n: number; atLeast: boolean }
+  /** what the list is ordered from */
+  | { kind: 'near'; label: string; at?: string }
   | { kind: 'text'; text: Text };
 
 export interface Message {
@@ -216,6 +236,8 @@ export type Event =
   /** the answer to "is a surge on?"; `failed` when it could not be read */
   | { type: 'surgeNow'; surge: SurgeNow | null; failed?: boolean }
   | { type: 'countsFailed'; shelterId: string }
+  | { type: 'places'; key: string; places: Place[]; failed?: boolean }
+  | { type: 'located'; key: string; point: { latitude: number; longitude: number } | null; at: string }
   /** `demo`: the server's own sentence when the demo site blocks a change */
   | { type: 'failed'; status?: number; retryAfterSeconds?: number; demo?: string; /** counts read again after a refused count change */ current?: Record<string, Snapshot>; /** an earlier part of the same change was applied */ partial?: boolean };
 
@@ -224,6 +246,8 @@ export type Effect =
   | { type: 'loadCounts'; shelterId: string }
   | { type: 'loadSurge' }
   | { type: 'checkSurge' }
+  | { type: 'findPlace'; key: string; q: string }
+  | { type: 'locate'; key: string }
   | { type: 'openForm'; url: string }
   | { type: 'metric'; intent: IntentName | 'none'; outcome: 'matched' | 'partial' | 'miss' | 'fallback' };
 

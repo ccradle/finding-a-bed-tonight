@@ -363,6 +363,10 @@ function NoteLine({ note }: { note: Note }) {
     }
     case 'unused': line = intl.formatMessage({ id: note.empty ? 'chat.reply.unusedEmpty' : 'chat.reply.unused' }, { words: list(note.words.map((w) => `"${w}"`)) }); break;
     case 'total': line = intl.formatMessage({ id: 'chat.reply.total' }, { n: note.n, atLeast: note.atLeast ? 'yes' : 'no', group: intl.formatMessage({ id: `chat.population.${note.population}` }) }); break;
+    case 'near': line = note.at
+      ? intl.formatMessage({ id: 'search.near.chosenDevice' }, { time: intl.formatTime(new Date(note.at)) })
+      : intl.formatMessage({ id: 'search.near.chosen' }, { place: note.label });
+      break;
     default: line = tx(note.text);
   }
   return <div data-testid={`chat-note-${note.kind}`}>{line}</div>;
