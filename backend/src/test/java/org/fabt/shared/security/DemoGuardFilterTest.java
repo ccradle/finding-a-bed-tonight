@@ -81,6 +81,19 @@ class DemoGuardFilterTest {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    @Test
+    void post_notification_link_click_metric_allowed() throws ServletException, IOException {
+        // #418: opening a notification's link reports {type, outcome}; both are limited to
+        // fixed lists by the controller. Refused, the click metric stayed at zero on the demo.
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/metrics/notification-deeplink-click");
+
+        filter.doFilterInternal(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     // --- Destructive operations blocked ---
 
     @Test

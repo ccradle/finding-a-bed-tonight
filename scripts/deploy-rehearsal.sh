@@ -1685,6 +1685,20 @@ grep -q 'replaced' "$ARTIFACT_DIR/step-8.24.stream1" && fail "STEP_8.24_REPLACED
 S824_LINE="$(docker exec "$FE_CONTAINER" sh -c 'grep -rl tel:18007997233 /usr/share/nginx/html | wc -l' | tr -d '[:space:]')"
 [[ "${S824_LINE:-0}" -ge 1 ]] && ok "  the served chat has the 911 and hotline line" || fail "STEP_8.24_LINE" "the served files do not contain the hotline link"
 
+# ── Step 8.25: a notification link click is counted through the demo guard, only for known kinds; the served app says "My Requests" (v0.76) ──
+log "=== Step 8.25: notification click count through the demo guard, My Requests label ==="
+s825_click() { curl -s -o /dev/null -w '%{http_code}' -X POST "$NGX/api/v1/metrics/notification-deeplink-click" -H "Authorization: Bearer $S824_TOKEN" -H 'X-Real-IP: 203.0.113.25' -H 'Content-Type: application/json' -d "$1"; }
+S825_OK="$(s825_click '{"type":"referral-deeplink","outcome":"success"}')"
+[[ "$S825_OK" == "204" ]] && ok "  a click is counted through nginx" || fail "STEP_8.25_CLICK" "expected 204 (403 means the demo guard refused it), got $S825_OK"
+S825_BAD="$(s825_click '{"type":"rehearsal-made-up-kind","outcome":"success"}')"
+[[ "$S825_BAD" == "400" ]] && ok "  an unknown kind of link is refused" || fail "STEP_8.25_KIND" "an unknown kind: expected 400, got $S825_BAD"
+curl -sf http://localhost:19091/actuator/prometheus > "$ARTIFACT_DIR/step-8.25.metrics" 2>/dev/null || true
+grep -q '^fabt_notification_deeplink_click_count_total{.*type="referral-deeplink"' "$ARTIFACT_DIR/step-8.25.metrics" && ok "  the count is in the metrics" || fail "STEP_8.25_METRIC" "no fabt_notification_deeplink_click_count_total series for referral-deeplink"
+grep -q 'rehearsal-made-up-kind' "$ARTIFACT_DIR/step-8.25.metrics" && fail "STEP_8.25_SERIES" "the refused kind appears in the metrics" || ok "  the refused kind created no series"
+S825_EN="$(docker exec "$FE_CONTAINER" sh -c 'grep -rl "My Requests" /usr/share/nginx/html/assets | wc -l' | tr -d '[:space:]')"
+S825_ES="$(docker exec "$FE_CONTAINER" sh -c 'grep -rl "Mis solicitudes" /usr/share/nginx/html/assets | wc -l' | tr -d '[:space:]')"
+[[ "${S825_EN:-0}" -ge 1 && "${S825_ES:-0}" -ge 1 ]] && ok "  the served app has the My Requests label in both languages" || fail "STEP_8.25_LABEL" "label files: en=$S825_EN es=$S825_ES"
+
 # ── Step 8.17: off-VM backup + restore drill (db-backup-offsite-restore-drill / #244) ──
 # Runs BEFORE 8.13 (which leaves tenant_dek rows at a generation the env file no longer holds).
 # Exercises scripts/ops/db-backup.sh against the rehearsal postgres with --dry-upload (no OCI
