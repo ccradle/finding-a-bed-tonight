@@ -220,4 +220,5 @@ The new mark call searches a person's notifications by what they are about. Note
 - After: backend `0.75.0`, images `fabt-backend:v0.75.0` `810f5ca5f3f2` and `fabt-frontend:v0.75.0` `b6caf422fa12`, bundle `index-Dh1ExQ-k.js`, 9 containers, HWM 105, 36 rules, all healthy, 0 alerts, 0 errors, backup success 1. The served chat has the hotline link (2 files; 0 before).
 - §6.2 smoke: 23 passed on the first attempt (`logs/post-deploy-smoke-v0.75.0.log`).
 - Follow-up in the same pull request as this record: `Dockerfile.backend` copies the JAR with mode 644, the rehearsal builds from a mode-600 JAR and checks the image can read it, and the runbook template says to take the dump in its own command.
-- Open: §6.3 behaviour checks by the operator; §6.4 slowest queries the day after; §8 housekeeping.
+- §6.4, 2026-12-29 22:40Z: no application statement averages over 8 ms; the slowest entries are the nightly backup's table copies. The new mark call is not among the top entries. 0 errors and 0 failed requests in the first 24 h.
+- Open: §6.3 behaviour checks by the operator; §8 housekeeping.
