@@ -61,8 +61,8 @@ test.describe('DV Opaque Referral', () => {
       expect(createResponse.status(), 'POST /api/v1/dv-referrals').toBe(201);
 
       const referralsToggle = adminPage.locator('button', { hasText: /My DV Referrals/i });
-      await expect(referralsToggle).toBeVisible();
-      await referralsToggle.click();
+      // #419: the list opens by itself after a request is sent.
+      await expect(referralsToggle).toHaveAttribute('aria-expanded', 'true');
       await expect(adminPage.getByTestId('my-referrals')).toBeVisible();
     } finally {
       await retireTestShelter(adminToken, shelterId);

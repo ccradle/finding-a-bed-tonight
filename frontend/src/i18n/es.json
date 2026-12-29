@@ -348,6 +348,7 @@
   "referral.shelterClosedGuidance": "Este refugio ya no está disponible. Comuníquese con su administrador para los siguientes pasos.",
   "referral.timeUnknown": "Hora desconocida",
   "referral.myReferralsLoadError": "No se pudieron cargar sus referencias de violencia doméstica. Verifique su conexión e intente de nuevo.",
+  "referral.sentConfirm": "Solicitud de evaluación enviada a {shelter}. No envíe a nadie hasta que sea aceptada.",
   "referral.myReferralsRetry": "Reintentar",
   "coord.activeHolds": "Reservaciones Activas",
   "coord.noHolds": "Sin reservaciones activas",

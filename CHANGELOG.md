@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Search page: "My DV Referrals" now sits above the results, next to the holds, and opens by itself when a screening request is sent or answered. Sending a request from the form now says so, with a reminder not to send anyone until it is accepted (#419).
+
 ### Fixed
 - The backend image can read its application file whatever file permissions the build machine uses. A build under a restrictive setting produced an image that could not start.
 

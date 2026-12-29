@@ -156,9 +156,18 @@ test.describe('DV Outreach Worker', () => {
     // S5 fix: assert visibility instead of conditionally skipping (feedback_never_skip_silently)
     const referralsToggle = dvOutreachPage.locator('button', { hasText: /My DV Referrals/i });
     await expect(referralsToggle).toBeVisible({ timeout: 5000 });
-    await referralsToggle.click();
+    // #419: the worker is told it was sent, and warned not to send anyone yet.
+    const sent = dvOutreachPage.getByTestId('referral-sent');
+    await expect(sent).toHaveAttribute('role', 'status');
+    await expect(sent).toContainText(`Screening request sent to ${shelterName}`);
+    await expect(sent).toContainText('Do not send anyone until it is accepted');
+    // #419: the list opens by itself, and sits above the results, not below them.
+    await expect(referralsToggle).toHaveAttribute('aria-expanded', 'true');
     const panel = dvOutreachPage.getByTestId('my-referrals');
     await expect(panel).toBeVisible();
+    const toggleTop = (await referralsToggle.boundingBox())!.y;
+    const resultsTop = (await dvOutreachPage.getByTestId('search-results-region').boundingBox())!.y;
+    expect(toggleTop, 'My DV Referrals is above the results').toBeLessThan(resultsTop);
 
     // S7 fix: verify ARIA list semantics (Tomás Herrera — screen readers
     // announce "list, N items" on focus). role="list" is on the panel itself.
