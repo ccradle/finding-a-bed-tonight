@@ -1167,7 +1167,8 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 # failure mode: any other status → rollback immediately and reopen tasks 8.5/8.6.
 
 # 7. Metrics registered in Prometheus scrape
-curl -s https://findabed.org/actuator/prometheus | grep -E "fabt_notification_(deeplink_click|time_to_action|stale_referral)" | head
+# on the server: the metrics address is not public
+curl -s http://localhost:9091/actuator/prometheus | grep -E "fabt_notification_(deeplink_click|time_to_action|stale_referral)" | head
 # expected: at least one matching metric line per metric name.
 # NOTE (Micrometer lazy registration): if this returns empty, the metrics have
 # not yet been emitted. Fire one bell-click in the manual UI section below,

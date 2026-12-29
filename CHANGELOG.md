@@ -15,6 +15,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Search page: "My DV Referrals" now sits above the results, next to the holds, and opens by itself when a screening request is sent or answered. Sending a request from the form now says so, with a reminder not to send anyone until it is accepted (#419).
 
 ### Fixed
+- Demo site: opening a notification's link is counted again. The demo guard refused the count, so the click metric stayed at zero there (#418).
+- The click count accepts only the four kinds of link the app sends. Before, any signed-in person could send any text as the kind, and each new text became a new metric series.
 - The backend image can read its application file whatever file permissions the build machine uses. A build under a restrictive setting produced an image that could not start.
 
 ## [v0.75.0] — 2026-12-28 — Referrals follow shelter assignment; live updates in every window; chat searches from a place

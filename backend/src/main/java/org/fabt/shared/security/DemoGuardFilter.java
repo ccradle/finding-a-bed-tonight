@@ -91,7 +91,11 @@ public class DemoGuardFilter extends OncePerRequestFilter {
             // strings validated against the intent catalogue; it only increments a
             // Micrometer counter. No persistence, no tenant data, nothing to abuse
             // beyond the rate limit the host nginx already applies to /api/.
-            new AllowedMutation("POST", "/api/v1/metrics/chat-turn")
+            new AllowedMutation("POST", "/api/v1/metrics/chat-turn"),
+            // Notification link click count (#418): the body is two strings, each
+            // limited to a fixed list by the controller; it only increments a
+            // counter. Refusing it kept the click metric at zero on the demo site.
+            new AllowedMutation("POST", "/api/v1/metrics/notification-deeplink-click")
             // Webhook subscription create/delete intentionally NOT allowlisted —
             // creates a persistent (365-day default expiry) outbound-dial
             // configuration the demo backend will then attempt for every

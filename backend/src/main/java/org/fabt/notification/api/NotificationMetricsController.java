@@ -78,13 +78,13 @@ public class NotificationMetricsController {
     }
 
     /**
-     * Request body for {@link #reportDeepLinkClick}. {@code outcome} is
-     * regex-validated so typos in the client don't pollute Prometheus
-     * with unbounded label values — only the three expected values are
-     * accepted.
+     * Request body for {@link #reportDeepLinkClick}. Both fields become
+     * Prometheus label values, so both are limited to the values the
+     * frontend sends: a caller cannot create a new series by sending a
+     * new string (#418). A new kind of link needs its name added here.
      */
     public record DeepLinkClickReport(
-            @NotBlank String type,
+            @NotBlank @Pattern(regexp = "referral-deeplink|shelter-deeplink|reservation-deeplink|admin-escalation-deeplink") String type,
             @NotBlank @Pattern(regexp = "success|stale|offline") String outcome
     ) {}
 }

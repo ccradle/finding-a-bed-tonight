@@ -403,7 +403,8 @@ export function OutreachSearch() {
       setMyReferrals(data || []);
       setReferralListError(null);
     } catch (err) {
-      // Expected for users without DV access — keep panel hidden without alarming copy.
+      // A role that may not list referrals is refused (403); a worker without DV access gets an
+      // empty list (200). Either way the panel stays hidden, without alarming copy.
       if (err instanceof ApiError && err.status === 403) {
         setMyReferrals([]);
         setReferralListError(null);
