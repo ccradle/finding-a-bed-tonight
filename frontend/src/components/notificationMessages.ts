@@ -349,8 +349,13 @@ export function getNavigationPath(
         ? `/outreach/my-holds?reservationId=${reservationId}`
         : '/outreach';
 
+    // The answer to the worker's own screening request: its row on My Requests.
     case 'dv-referral.responded':
     case 'referral.responded':
+      return referralId
+        ? `/outreach/my-holds?referralId=${referralId}`
+        : '/outreach/my-holds';
+
     case 'availability.updated':
       return '/outreach';
 

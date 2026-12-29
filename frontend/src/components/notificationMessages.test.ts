@@ -256,6 +256,15 @@ describe('getNavigationPath — role-aware deep-link routing', () => {
     expect(getNavigationPath(n, ['OUTREACH_WORKER'])).toBe('/outreach/my-holds?reservationId=res-789');
   });
 
+  it('an answered screening request opens its row on My Requests (my-requests-page)', () => {
+    for (const type of ['referral.responded', 'dv-referral.responded']) {
+      const n = persistentNotification(type, { status: 'ACCEPTED', referralId: 'ref-123' });
+      expect(getNavigationPath(n, ['OUTREACH_WORKER'])).toBe('/outreach/my-holds?referralId=ref-123');
+    }
+    const bare = persistentNotification('referral.responded', { status: 'REJECTED' });
+    expect(getNavigationPath(bare, ['OUTREACH_WORKER'])).toBe('/outreach/my-holds');
+  });
+
   it('escalation.1h with NO referralId in payload → role-based default fallback', () => {
     // D6: pre-change notifications without identifiers must not break.
     const n = liveNotification('escalation.1h', {});

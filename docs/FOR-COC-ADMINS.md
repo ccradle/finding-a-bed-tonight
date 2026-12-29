@@ -63,7 +63,7 @@ Overdue and Unbacked are diagnostic only. There is no button for them because th
 When you release a hold:
 
 - The hold is cancelled and the bed returns to the search results right away.
-- The person who placed it gets a notification with your reason, and their **My Past Holds** page shows "Released by your CoC admin" with the reason, so they know they did not cancel it themselves.
+- The person who placed it gets a notification with your reason, and their **My Requests** page shows "Released by your CoC admin" with the reason, so they know they did not cancel it themselves.
 - For **Release all**, the shelter's coordinators also receive one summary.
 - An audit record is written with who released it, why, and the state of the hold at the time.
 
