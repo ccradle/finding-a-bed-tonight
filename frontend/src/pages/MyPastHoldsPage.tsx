@@ -10,6 +10,9 @@ import { text, weight } from '../theme/typography';
 import { color } from '../theme/colors';
 import { getPopulationTypeLabel } from '../utils/populationTypeLabels';
 import { isActive, statusLabelId, statusBadgeColors } from './myPastHoldsHelpers';
+import { useMyScreeningRequests } from '../hooks/useMyScreeningRequests';
+import { ScreeningRequestRow } from '../components/ScreeningRequestRow';
+import { screeningShelterName, screeningStatusLabel } from '../components/screeningRequest';
 
 /**
  * My Past Holds page (notification-deep-linking Phase 3 tasks 6.1–6.3).
@@ -90,6 +93,28 @@ export function MyPastHoldsPage() {
   // Probe fires only when the current 14/60-day fetch comes back empty,
   // so it's a single extra API call exactly once per session.
   const [hasAnyReservation, setHasAnyReservation] = useState<boolean | null>(null);
+  // my-requests-page: the person's own DV screening requests. `screening.allowed`
+  // is false when the server refuses (no DV access); then nothing about them is rendered.
+  const screening = useMyScreeningRequests();
+  const [highlightedRequestId, setHighlightedRequestId] = useState<string | null>(null);
+  const [screeningAnnouncement, setScreeningAnnouncement] = useState('');
+  const seenStatusRef = useRef<Map<string, string> | null>(null);
+
+  // Say it once when an answer arrives while the page is open.
+  useEffect(() => {
+    if (screening.allowed !== true) return;
+    const now = new Map(screening.requests.map((q) => [q.id, q.status]));
+    const before = seenStatusRef.current;
+    seenStatusRef.current = now;
+    if (!before) return;
+    const changed = screening.requests.find((q) => before.has(q.id) && before.get(q.id) !== q.status);
+    if (changed) {
+      setScreeningAnnouncement(intl.formatMessage(
+        { id: 'myRequests.screening.changed' },
+        { shelter: screeningShelterName(changed, intl), status: screeningStatusLabel(changed.status, intl) },
+      ));
+    }
+  }, [screening.requests, screening.allowed, intl]);
 
   const fetchReservations = useCallback(async () => {
     setLoading(true);
@@ -179,13 +204,16 @@ export function MyPastHoldsPage() {
   ): boolean => {
     if (loading) return false;
     const reservationId = resolved.intent.reservationId;
-    // Defensive guard: /outreach/my-holds only accepts reservationId
-    // deep-links. A referralId or shelterId intent reaching this page is
-    // a URL-routing bug — return false so the hook's awaiting-target
-    // deadline surfaces it as a stale toast rather than silent 'done'.
+    const referralId = resolved.intent.referralId;
+    // my-requests-page: an answered screening request links here too. Without DV
+    // access, or once the server has removed it, it never becomes ready and the
+    // hook's deadline shows the "no longer available" message.
+    if (referralId) return screening.allowed === true && screening.requests.some((q) => q.id === referralId);
+    // A shelterId intent reaching this page is a URL-routing bug: never ready,
+    // so the deadline surfaces it as a stale toast rather than a silent 'done'.
     if (!reservationId) return false;
     return reservations.some((r) => r.id === reservationId);
-  }, [loading, reservations]);
+  }, [loading, reservations, screening.allowed, screening.requests]);
 
   const { state: dlState } = useDeepLink<Reservation>({
     searchParams,
@@ -203,6 +231,19 @@ export function MyPastHoldsPage() {
     if (lastHandledDlKindRef.current === dlState.kind) return;
     lastHandledDlKindRef.current = dlState.kind;
     if (dlState.kind === 'done') {
+      const referralId = dlState.resolved.intent.referralId;
+      if (referralId) {
+        reportDeepLinkClick('referral-deeplink', classifyDeepLinkOutcome('done', undefined, false));
+        setHighlightedRequestId(referralId);
+        // After the highlight has rendered: the row only takes focus once it is marked.
+        requestAnimationFrame(() => {
+          const row = document.querySelector<HTMLElement>(`[data-testid="referral-${referralId}"]`);
+          const call = document.querySelector<HTMLElement>(`[data-testid="referral-call-${referralId}"]`);
+          row?.scrollIntoView({ block: 'center' });
+          (call ?? row)?.focus();
+        });
+        return;
+      }
       const reservationId = dlState.resolved.intent.reservationId;
       if (!reservationId) return;
       // Phase 4 task 9a.1 — report the deep-link outcome to the metrics
@@ -230,13 +271,16 @@ export function MyPastHoldsPage() {
       reportDeepLinkClick('reservation-deeplink', classifyDeepLinkOutcome('stale', dlState.reason, isOffline));
       const toastKey = isOffline && dlState.reason === 'error'
         ? 'myHolds.deepLink.offline'
-        : 'myHolds.deepLink.stale';
+        : dlState.intent.referralId ? 'myRequests.screening.stale' : 'myHolds.deepLink.stale';
       setDeepLinkToast(intl.formatMessage({ id: toastKey }));
       // Phase 3 D3 + Phase 4 task 11.13 fix — mark the notification READ
       // via the stale-fallback (see CoordinatorDashboard.tsx for the full
       // rationale; same contract across all 3 deep-link hosts).
       if (dlState.intent.reservationId) {
         markNotificationsActedByPayload('reservationId', dlState.intent.reservationId, 'stale').catch(() => { /* best-effort */ });
+      }
+      if (dlState.intent.referralId) {
+        markNotificationsActedByPayload('referralId', dlState.intent.referralId, 'stale').catch(() => { /* best-effort */ });
       }
       const t = setTimeout(() => setDeepLinkToast(null), 5000);
       return () => clearTimeout(t);
@@ -281,6 +325,41 @@ export function MyPastHoldsPage() {
 
   const active = reservations.filter((r) => isActive(r.status));
   const recent = reservations.filter((r) => !isActive(r.status));
+
+  // Pending first, then answered; the server keeps answered ones for about a day.
+  const requestsOrdered = [...screening.requests].sort(
+    (a, b) => Number(b.status === 'PENDING') - Number(a.status === 'PENDING'),
+  );
+  const acceptedCount = screening.requests.filter((q) => q.status === 'ACCEPTED').length;
+  // What the person has to do something about: call in an accepted request, confirm or release a held bed.
+  const needAction = acceptedCount + active.length;
+
+  const screeningSection = screening.allowed === true ? (
+    <section data-testid="my-requests-screening-section" style={{ marginBottom: 20 }}>
+      <h2
+        style={{
+          fontSize: text.sm, fontWeight: weight.bold, color: color.primaryText,
+          margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em',
+        }}
+      >
+        <FormattedMessage id="myRequests.screening.heading" values={{ count: screening.requests.length }} />
+      </h2>
+      {requestsOrdered.length === 0 ? (
+        <p data-testid="my-requests-screening-empty"
+          style={{ margin: 0, padding: 16, color: color.textTertiary, fontSize: text.sm, border: `1px dashed ${color.border}`, borderRadius: 12 }}>
+          <FormattedMessage id="myRequests.screening.empty" />
+        </p>
+      ) : (
+        <div role="list" data-testid="my-requests-screening-list"
+          aria-label={intl.formatMessage({ id: 'myRequests.screening.heading' }, { count: screening.requests.length })}
+          style={{ backgroundColor: color.bg, border: `1px solid ${color.border}`, borderRadius: 12, overflow: 'hidden' }}>
+          {requestsOrdered.map((q) => (
+            <ScreeningRequestRow key={q.id} request={q} highlighted={highlightedRequestId === q.id} />
+          ))}
+        </div>
+      )}
+    </section>
+  ) : null;
 
   const renderRow = (r: Reservation) => {
     const badge = statusBadgeColors(r.status);
@@ -461,6 +540,12 @@ export function MyPastHoldsPage() {
           style={{ margin: 0, fontSize: text['2xl'], fontWeight: weight.extrabold, letterSpacing: '-0.03em' }}
         >
           <FormattedMessage id="myHolds.title" />
+          {needAction > 0 && (
+            <span data-testid="my-requests-action-count"
+              style={{ marginLeft: 10, padding: '2px 10px', borderRadius: 999, fontSize: text.sm, fontWeight: weight.bold, verticalAlign: 'middle', backgroundColor: color.bg, color: color.text }}>
+              <FormattedMessage id="myRequests.needAction" values={{ count: needAction }} />
+            </span>
+          )}
         </h1>
         <p style={{ margin: '6px 0 0', fontSize: text.base, color: color.headerText }}>
           <FormattedMessage id="myHolds.subtitle" values={{ days: windowDays }} />
@@ -486,6 +571,15 @@ export function MyPastHoldsPage() {
           {deepLinkToast}
         </div>
       )}
+
+      {/* always mounted, so an answer is announced when it arrives and not on every refresh */}
+      <p role="status" data-testid="my-requests-screening-announce"
+        style={{ position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }}>
+        {screeningAnnouncement}
+      </p>
+
+      {/* an accepted request is the one time-critical thing here: it goes first */}
+      {acceptedCount > 0 && screeningSection}
 
       {error && (
         <div
@@ -601,6 +695,8 @@ export function MyPastHoldsPage() {
           </div>
         </section>
       )}
+
+      {acceptedCount === 0 && screeningSection && <div style={{ marginTop: 20 }}>{screeningSection}</div>}
 
       {/* Phase 3 task 6.6 — "Show older" button extends the window from 14
           to 60 days. Hidden once the user has opted into the extended view

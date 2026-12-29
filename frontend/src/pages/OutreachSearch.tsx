@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { FormattedMessage, useIntl, type IntlShape } from 'react-intl';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { FormattedMessage, useIntl } from 'react-intl';
 import { api, ApiError } from '../services/api';
 import { enqueueAction, type ReplayResult } from '../services/offlineQueue';
 import { markNotificationsActedByPayload } from '../services/notificationMarkActed';
@@ -16,6 +16,8 @@ import { getPopulationTypeLabel } from '../utils/populationTypeLabels';
 import { directionsUrl } from '../utils/directionsUrl';
 import { SSE_REFERRAL_UPDATE, SSE_AVAILABILITY_UPDATE } from '../hooks/useNotifications';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { ScreeningRequestRow } from '../components/ScreeningRequestRow';
+import type { ScreeningRequest } from '../components/screeningRequest';
 import { useAuth } from '../auth/useAuth';
 import { useActiveCounties } from '../hooks/useActiveCounties';
 import { groupedRefresh } from '../utils/groupedRefresh';
@@ -95,44 +97,7 @@ interface BedSearchResult {
   requiresVerificationCall: boolean;
 }
 
-interface ReferralToken {
-  id: string;
-  shelterId: string;
-  /** Snapshotted at token creation — survives shelter rename/offline refresh (Darius persona). */
-  shelterName?: string;
-  status: string;
-  urgency: string;
-  householdSize: number;
-  populationType: string;
-  createdAt: string;
-  expiresAt: string;
-  remainingSeconds: number | null;
-  rejectionReason: string | null;
-  shelterPhone: string | null;
-}
-
-function formatReferralListTime(iso: string, intl: IntlShape): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return intl.formatTime(d, { hour: 'numeric', minute: '2-digit' });
-}
-
-function referralStatusLabel(status: string, intl: IntlShape): string {
-  switch (status) {
-    case 'ACCEPTED':
-      return intl.formatMessage({ id: 'referral.statusAccepted' });
-    case 'REJECTED':
-      return intl.formatMessage({ id: 'referral.statusRejected' });
-    case 'PENDING':
-      return intl.formatMessage({ id: 'referral.statusPending' });
-    case 'EXPIRED':
-      return intl.formatMessage({ id: 'referral.expired' });
-    case 'SHELTER_CLOSED':
-      return intl.formatMessage({ id: 'referral.statusShelterClosed' });
-    default:
-      return status;
-  }
-}
+type ReferralToken = ScreeningRequest;
 
 interface BedSearchResponse {
   results: BedSearchResult[];
@@ -1171,93 +1136,11 @@ export function OutreachSearch() {
           </button>
           {showReferrals && (
             <div data-testid="my-referrals" role="list" aria-label={intl.formatMessage({ id: 'referral.myReferrals' })} style={{ border: `2px solid ${color.border}`, borderTop: 'none', borderRadius: '0 0 12px 12px', padding: '12px 16px' }}>
-              {myReferrals.map((ref) => {
-                const populationLabel = getPopulationTypeLabel(ref.populationType, intl);
-                const timeStr = formatReferralListTime(ref.createdAt, intl)
-                  || intl.formatMessage({ id: 'referral.timeUnknown' });
-                const statusHuman = referralStatusLabel(ref.status, intl);
-                const shelterDisp = (ref.shelterName && ref.shelterName.trim())
-                  ? ref.shelterName.trim()
-                  : intl.formatMessage({ id: 'referral.shelterUnknown' });
-                const headline = intl.formatMessage(
-                  { id: 'referral.myReferralHeadline' },
-                  { status: statusHuman, shelter: shelterDisp, population: populationLabel, time: timeStr }
-                );
-                const aria = intl.formatMessage(
-                  { id: 'referral.listItemAriaLabel' },
-                  { status: statusHuman, shelter: shelterDisp, population: populationLabel, time: timeStr }
-                );
-                const badgeBg = ref.status === 'ACCEPTED' ? color.successBg
-                  : ref.status === 'REJECTED' || ref.status === 'EXPIRED' ? color.errorBg
-                  : ref.status === 'SHELTER_CLOSED' ? color.errorBg
-                  : color.warningBg;
-                const badgeFg = ref.status === 'ACCEPTED' ? color.success
-                  : ref.status === 'REJECTED' || ref.status === 'EXPIRED' || ref.status === 'SHELTER_CLOSED' ? color.error
-                  : color.warning;
-                // Tooltip: expiry time + remaining (Devon Kessler: "created for identity,
-                // expiry on hover"). Follows the DataAge.tsx native title= pattern.
-                const expiryTooltip = ref.expiresAt
-                  ? intl.formatMessage(
-                      { id: 'referral.expiryTooltip' },
-                      {
-                        expiresAt: new Date(ref.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-                        remaining: ref.remainingSeconds != null && ref.remainingSeconds > 0
-                          ? Math.ceil(ref.remainingSeconds / 60).toString()
-                          : '0',
-                      }
-                    )
-                  : undefined;
-
-                return (
-                <div key={ref.id} data-testid={`referral-${ref.id}`} role="listitem" aria-label={aria} style={{
-                  padding: '10px 0', borderBottom: `1px solid ${color.borderLight}`,
-                  display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8,
-                }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <span
-                      data-testid={`referral-primary-line-${ref.id}`}
-                      title={expiryTooltip}
-                      style={{ fontSize: text.sm, fontWeight: weight.semibold, color: color.text, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: expiryTooltip ? 'help' : undefined }}
-                    >
-                      {headline}
-                    </span>
-                    <span style={{ fontSize: text['2xs'], color: color.textTertiary, marginTop: 2, display: 'block' }}>
-                      {populationLabel} — <FormattedMessage id="referral.householdCount" values={{ count: ref.householdSize }} />
-                    </span>
-                    <div style={{ fontSize: text['2xs'], color: color.textTertiary, marginTop: 4 }}>
-                      {ref.status === 'SHELTER_CLOSED' && (
-                        <span data-testid={`referral-shelter-closed-${ref.id}`} style={{ color: color.error, display: 'block' }}>
-                          <FormattedMessage id="referral.shelterClosedGuidance" />
-                        </span>
-                      )}
-                      {ref.status === 'ACCEPTED' && ref.shelterPhone && (
-                        <span data-testid={`referral-phone-${ref.id}`} style={{ color: color.success, fontWeight: weight.bold }}>
-                          <FormattedMessage id="referral.callShelter" /> {ref.shelterPhone}
-                        </span>
-                      )}
-                      {ref.status === 'REJECTED' && ref.rejectionReason && (
-                        <span style={{ color: color.error }}>
-                          <FormattedMessage id="referral.declined" />: {ref.rejectionReason}
-                        </span>
-                      )}
-                      {ref.status === 'PENDING' && ref.remainingSeconds != null && (
-                        <span style={{ color: color.warning }}>
-                          <FormattedMessage id="referral.waiting" /> — {Math.floor(ref.remainingSeconds / 60)}m remaining
-                        </span>
-                      )}
-                      {ref.status === 'EXPIRED' && (
-                        <span style={{ color: color.error }}><FormattedMessage id="referral.expired" /></span>
-                      )}
-                    </div>
-                  </div>
-                  <span style={{
-                    padding: '3px 8px', borderRadius: 6, fontSize: text['2xs'], fontWeight: weight.bold, flexShrink: 0,
-                    backgroundColor: badgeBg,
-                    color: badgeFg,
-                  }}>{statusHuman}</span>
-                </div>
-                );
-              })}
+              {myReferrals.map((ref) => <ScreeningRequestRow key={ref.id} request={ref} />)}
+              <Link to="/outreach/my-holds" data-testid="my-referrals-see-all"
+                style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: color.primaryText, fontSize: text.sm, fontWeight: weight.semibold }}>
+                <FormattedMessage id="referral.seeAll" />
+              </Link>
             </div>
           )}
         </div>

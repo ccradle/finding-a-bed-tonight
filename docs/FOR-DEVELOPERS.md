@@ -1952,7 +1952,7 @@ finding-a-bed-tonight/
 - [x] `NotificationService`: ConcurrentHashMap per-user emitters, domain event listener, tenant-scoped filtering
 - [x] `SseTokenFilter`: JWT extraction from query parameter (EventSource API limitation)
 - [x] Event types: `dv-referral.responded` (outreach workers), `dv-referral.requested` (DV coordinators), `availability.updated` (all users in tenant)
-- [x] Bed Maintenance (#101, v0.63.0): `bed_hold.released_by_admin` (ACTION_REQUIRED to the hold's creator, carries the admin's reason, deep-links to My Past Holds) and `bed_hold.released_by_admin.summary` (one INFO per release call to tenant coordinators, creators excluded)
+- [x] Bed Maintenance (#101, v0.63.0): `bed_hold.released_by_admin` (ACTION_REQUIRED to the hold's creator, carries the admin's reason, deep-links to My Requests, formerly My Past Holds) and `bed_hold.released_by_admin.summary` (one INFO per release call to tenant coordinators, creators excluded)
 - [x] DV safety: referral response SSE payloads contain status only, never shelter name or address
 - [x] 30-second keepalive heartbeat (SSE comment), prevents proxy/LB idle timeout
 - [x] Metrics: `fabt.sse.connections.active` gauge, `fabt.sse.events.sent.count` counter (tagged by eventType)

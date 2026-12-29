@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { screeningStatusLabel } from '../../components/screeningRequest';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import type { Chip, Message, HoldOption } from '../dialogue/types';
@@ -231,17 +233,23 @@ export function ResultCards({ message, onChip, onNavigate, screeningTarget }: {
     const rows = r as ReferralToken[];
     if (rows.length === 0) return null;
     return (
-      <ul data-testid="chat-results-referrals" style={listStyle}>
-        {rows.map((t) => (
-          <li key={t.id} style={cardStyle}>
-            <div style={{ fontWeight: weight.semibold, color: color.text }}>{t.shelterName ?? ''}</div>
-            <div style={{ fontSize: text.sm, color: color.textSecondary, marginTop: 4, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <span>{intl.formatMessage({ id: 'chat.card.status' }, { status: t.status })}</span>
-              {t.expiresAt ? <span>{intl.formatMessage({ id: 'chat.card.expires' }, { time: intl.formatTime(new Date(t.expiresAt), { hour: 'numeric', minute: '2-digit' }) })}</span> : null}
-            </div>
-          </li>
-        ))}
-      </ul>
+      <>
+        <ul data-testid="chat-results-referrals" style={listStyle}>
+          {rows.map((t) => (
+            <li key={t.id} style={cardStyle}>
+              <div style={{ fontWeight: weight.semibold, color: color.text }}>{t.shelterName ?? ''}</div>
+              <div style={{ fontSize: text.sm, color: color.textSecondary, marginTop: 4, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <span>{intl.formatMessage({ id: 'chat.card.status' }, { status: screeningStatusLabel(t.status, intl) })}</span>
+                {t.expiresAt ? <span>{intl.formatMessage({ id: 'chat.card.expires' }, { time: intl.formatTime(new Date(t.expiresAt), { hour: 'numeric', minute: '2-digit' }) })}</span> : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Link to="/outreach/my-holds" data-testid="chat-results-referrals-page"
+          style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: color.primaryText, fontWeight: weight.semibold }}>
+          {intl.formatMessage({ id: 'referral.seeAll' })}
+        </Link>
+      </>
     );
   }
 

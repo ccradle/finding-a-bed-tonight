@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- **"My Holds" is now "My Requests".** The page lists a worker's bed holds and, for people with DV access, their own screening requests: pending ones, then answered ones for as long as the server keeps them (about a day). An accepted request goes to the top with the intake phone as a link to call. The address of the page has not changed, so older notification links still work.
+- A notification that a screening request was answered opens that request on My Requests. It used to open the bed search.
+- People without DV access see no trace of screening requests on the page.
+- The chat's list of your requests shows the status in your language and links to My Requests.
 - Search page: "My DV Referrals" now sits above the results, next to the holds, and opens by itself when a screening request is sent or answered. Sending a request from the form now says so, with a reminder not to send anyone until it is accepted (#419).
 
 ### Fixed
