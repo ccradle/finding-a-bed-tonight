@@ -20,6 +20,7 @@ import org.fabt.analytics.repository.DailyUtilizationSummaryRepository;
 import org.fabt.analytics.repository.DailyUtilizationSummaryRepository.UtilizationSummaryRow;
 import org.fabt.shared.cache.CacheNames;
 import org.fabt.shared.cache.TenantScopedCacheService;
+import org.fabt.shared.dv.DvAggregatePolicy;
 import org.fabt.shared.web.TenantContext;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,9 +38,6 @@ import org.springframework.stereotype.Service;
 public class AnalyticsService {
 
     private static final Duration CACHE_TTL = Duration.ofMinutes(5);
-    private static final int DV_MIN_CELL_SIZE = 5;
-    private static final int DV_MIN_SHELTER_COUNT = 3;
-
     private final DailyUtilizationSummaryRepository summaryRepository;
     private final BedSearchLogRepository searchLogRepository;
     private final JdbcTemplate analyticsJdbc;
@@ -166,7 +164,7 @@ public class AnalyticsService {
     }
 
     /**
-     * Aggregated DV shelter stats with minimum cell size 5 suppression (Design D4).
+     * Combined DV shelter figures, held back when {@link DvAggregatePolicy} says they are too small.
      */
     public Map<String, Object> getDvSummary(UUID tenantId) throws Exception {
         String cacheKey = "latest";
@@ -180,7 +178,7 @@ public class AnalyticsService {
             // Aggregated DV bed counts — never individual shelters
             Map<String, Object> dvStats = analyticsJdbc.queryForMap(
                     """
-                    SELECT COUNT(DISTINCT ba.shelter_id) AS dv_shelter_count,
+                    SELECT COUNT(DISTINCT ba.shelter_id) FILTER (WHERE ba.beds_total > 0) AS dv_shelter_count,
                            COALESCE(SUM(ba.beds_total), 0) AS dv_total_beds,
                            COALESCE(SUM(ba.beds_occupied), 0) AS dv_occupied,
                            COALESCE(SUM(ba.beds_total - ba.beds_occupied - ba.beds_on_hold), 0) AS dv_available
@@ -197,25 +195,20 @@ public class AnalyticsService {
 
             Map<String, Object> result = new HashMap<>(dvStats);
 
-            // Dual threshold suppression (Design D18):
-            // 1. Minimum distinct shelters — prevents "aggregate = individual" when CoC has 1 DV shelter
-            // 2. Minimum bed count — prevents small-n inference from tiny aggregates
+            // The small-count rule (#259). dv_shelter_count is the number of DV shelters with
+            // beds in the figure: a shelter flagged DV that reports no beds is not part of it.
             long dvShelterCount = ((Number) dvStats.getOrDefault("dv_shelter_count", 0L)).longValue();
             long dvTotalBeds = ((Number) dvStats.getOrDefault("dv_total_beds", 0L)).longValue();
-            if (dvShelterCount < DV_MIN_SHELTER_COUNT) {
-                result.put("suppressed", true);
-                result.put("reason", "Insufficient DV shelters for safe aggregation");
+            long dvOccupied = ((Number) dvStats.getOrDefault("dv_occupied", 0L)).longValue();
+            DvAggregatePolicy.Decision decision =
+                    DvAggregatePolicy.forOccupancy(dvShelterCount, dvTotalBeds, dvOccupied);
+            result.put("suppressed", !decision.publish());
+            if (!decision.publish()) {
+                result.put("reason", decision.reason());
+                // all three go together: any two of them give the third
                 result.remove("dv_total_beds");
                 result.remove("dv_occupied");
                 result.remove("dv_available");
-            } else if (dvTotalBeds < DV_MIN_CELL_SIZE) {
-                result.put("suppressed", true);
-                result.put("reason", "Below minimum cell size of " + DV_MIN_CELL_SIZE);
-                result.remove("dv_total_beds");
-                result.remove("dv_occupied");
-                result.remove("dv_available");
-            } else {
-                result.put("suppressed", false);
             }
 
             cacheService.put(CacheNames.ANALYTICS_DV_SUMMARY, cacheKey, result, CACHE_TTL);

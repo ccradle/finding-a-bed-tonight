@@ -425,6 +425,104 @@ class AnalyticsIntegrationTest extends BaseIntegrationTest {
                 "DV summary should NOT be suppressed when >= 3 DV shelters");
     }
 
+    // #259: a DV shelter that reports no beds is not part of the figure and must not count
+    // toward the three-shelter minimum
+    @Test
+    void dvSummary_suppressedWhenThreeDvSheltersAreFlaggedButOnlyOneHasBeds() {
+        TenantContext.runWithContext(tenantId, true, () -> {
+            removeAllDvShelters();
+            createDvShelterWithBeds("DV With Beds", 20, 12);
+            createDvShelterWithBeds("DV Empty One", 0, 0);
+            createDvShelterWithBeds("DV Empty Two", 0, 0);
+        });
+
+        Map<String, Object> body = dvSummaryFor("dv-259-contributing@test.fabt.org");
+
+        assertEquals(true, body.get("suppressed"),
+                "one shelter's figures must not be published as a combined figure: " + body);
+        assertEquals("Insufficient DV shelters for safe aggregation", body.get("reason"));
+        assertEquals(1, ((Number) body.get("dv_shelter_count")).intValue(),
+                "the count is of shelters with beds in the figure");
+        assertNull(body.get("dv_total_beds"));
+        assertNull(body.get("dv_occupied"));
+        assertNull(body.get("dv_available"));
+    }
+
+    // #259: a count of people between 1 and 4 is never published, nor the numbers it could be
+    // worked out from
+    @Test
+    void dvSummary_suppressedWhenFewerThanFivePeopleAreInDvShelters() {
+        TenantContext.runWithContext(tenantId, true, () -> {
+            removeAllDvShelters();
+            createDvShelterWithBeds("DV Low A", 10, 2);
+            createDvShelterWithBeds("DV Low B", 10, 1);
+            createDvShelterWithBeds("DV Low C", 10, 1);
+        });
+
+        Map<String, Object> body = dvSummaryFor("dv-259-people@test.fabt.org");
+
+        assertEquals(true, body.get("suppressed"), "four people is a small count: " + body);
+        assertEquals("Occupied count below minimum cell size of 5", body.get("reason"));
+        assertNull(body.get("dv_total_beds"));
+        assertNull(body.get("dv_occupied"));
+        assertNull(body.get("dv_available"));
+    }
+
+    @Test
+    void dvSummary_publishedWhenThreeSheltersHaveBedsAndFivePeople() {
+        TenantContext.runWithContext(tenantId, true, () -> {
+            removeAllDvShelters();
+            createDvShelterWithBeds("DV Ok A", 10, 2);
+            createDvShelterWithBeds("DV Ok B", 10, 2);
+            createDvShelterWithBeds("DV Ok C", 10, 1);
+        });
+
+        Map<String, Object> body = dvSummaryFor("dv-259-ok@test.fabt.org");
+
+        assertEquals(false, body.get("suppressed"), String.valueOf(body));
+        assertNull(body.get("reason"));
+        assertEquals(3, ((Number) body.get("dv_shelter_count")).intValue());
+        assertEquals(30, ((Number) body.get("dv_total_beds")).intValue());
+        assertEquals(5, ((Number) body.get("dv_occupied")).intValue());
+    }
+
+    private void removeAllDvShelters() {
+        jdbcTemplate.update(
+                "DELETE FROM bed_availability WHERE shelter_id IN (SELECT id FROM shelter WHERE tenant_id = ? AND dv_shelter = true)",
+                tenantId);
+        jdbcTemplate.update(
+                "DELETE FROM shelter_constraints WHERE shelter_id IN (SELECT id FROM shelter WHERE tenant_id = ? AND dv_shelter = true)",
+                tenantId);
+        jdbcTemplate.update("DELETE FROM shelter WHERE tenant_id = ? AND dv_shelter = true", tenantId);
+    }
+
+    private void createDvShelterWithBeds(String name, int bedsTotal, int bedsOccupied) {
+        UUID shelterId = org.fabt.shelter.fixtures.TestShelterFixture.insertShelterWithAddress(
+                jdbcTemplate, tenantId, name, true,
+                "100 Main St", "Raleigh", "NC", "27601", 35.78, -78.64);
+        jdbcTemplate.update(
+                "INSERT INTO shelter_constraints (shelter_id, population_types_served) VALUES (?, ARRAY['DV_SURVIVOR']::text[])",
+                shelterId);
+        jdbcTemplate.update(
+                "INSERT INTO bed_availability (shelter_id, tenant_id, population_type, beds_total, beds_occupied, beds_on_hold) "
+                        + "VALUES (?, ?, 'DV_SURVIVOR', ?, ?, 0)",
+                shelterId, tenantId, bedsTotal, bedsOccupied);
+    }
+
+    private Map<String, Object> dvSummaryFor(String email) {
+        TenantContext.runWithContext(tenantId, true, () ->
+                cacheService.evict(CacheNames.ANALYTICS_DV_SUMMARY, "latest"));
+        var dvAdmin = authHelper.setupUserWithDvAccess(email, "DV 259 Admin", new String[]{"COC_ADMIN"});
+        ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
+                "/api/v1/analytics/dv-summary",
+                HttpMethod.GET,
+                new HttpEntity<>(authHelper.headersForUser(dvAdmin)),
+                new ParameterizedTypeReference<>() {});
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        return response.getBody();
+    }
+
     // 16.17 HMIS transformer suppresses DV aggregate for single-shelter CoC
     @Test
     void hmisTransformer_suppressesDvAggregateForSingleShelterCoC() {
