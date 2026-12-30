@@ -90,15 +90,15 @@ docker logs fabt-backend --since 24h 2>&1 | grep -c 'Demo guard blocked: POST /a
 ## 4. Pre-Deploy Gates
 
 - [x] **Rehearsal within 72 h, green, on the release code**, including Step 5's image read check and the new Step 8.25: PASS 2026-12-29 23:50Z on the release branch with pom `0.76.0` (`logs/rehearsal-v0.76.0-run1-20261229T2350Z.log`, id 20261229-185032). Run it again if the release code changes.
-- [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
-- [ ] **Legal-language scan** — 0 flagged in tracked files.
-- [ ] **Release PR merged; CI green on main** — pom `0.76.0`, CHANGELOG `[v0.76.0]` with its date, this runbook.
-- [ ] **Re-login notice, or the operator's waiver.**
-- [ ] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
-- [ ] **Git tag + GitHub release** — notes lead with the My Requests page.
-- [ ] **SSH access confirmed.**
-- [ ] **VM: before-values** — bundle hash; errors in 24 h; active alerts; the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
+- [x] **Legal-language scan** — 0 flagged in tracked files.
+- [x] **Release PR merged; CI green on main** — pom `0.76.0`, CHANGELOG `[v0.76.0]` with its date, this runbook.
+- [x] **Re-login notice, or the operator's waiver.**
+- [x] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
+- [x] **Git tag + GitHub release** — notes lead with the My Requests page.
+- [x] **SSH access confirmed.**
+- [x] **VM: before-values** — bundle hash; errors in 24 h; active alerts; the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -204,14 +204,23 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## 8. Post-Deploy Housekeeping
 
-- [ ] `project_live_deployment_status.md` — v0.76.0; both image ids; bundle hash; HWM 105; 36 rules.
-- [ ] Execution record below.
+- [x] `project_live_deployment_status.md` — v0.76.0; both image ids; bundle hash; HWM 105; 36 rules.
+- [x] Execution record below.
 - [ ] At least 24 h after: remove the `v0.73.x` and `v0.74.0` image tags. After a week: the v0.75.0 and v0.76.0 dumps (the dump alert fires at 10 days).
 - [ ] Public site: recapture the DV walkthrough screenshots and update the "what's new" strip (my-requests-page tasks 6.2, 6.3).
-- [ ] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
+- [x] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
 
 ---
 
 ## 9. Execution record
 
-_To be filled in after the deploy._
+**2026-12-30, 02:00:17Z to 02:01:53Z. One attempt, as written. No downtime beyond the restart at 02:01:36Z.** Sign-in notice waived by the operator.
+
+- Gates: release PR #423 merged (`e01a56dc`); CI, E2E and push checks green on `main`; tag and GitHub release published before the deploy. Backup timer next due 03:20:41Z.
+- Before: `v0.75.0`, images `810f5ca5f3f2` and `b6caf422fa12`, bundle `index-Dh1ExQ-k.js`, 9 containers, HWM 105, 36 rules, 0 alerts, 0 errors in 24 h, umask 0002, 0 exported settings. Dump taken in its own command (43 tables).
+- Deploy: the script was copied to the VM, checksum compared, and started detached in a new command. Window was exactly `infra/docker/Dockerfile.backend`; 0 unreadable files; one JAR `finding-a-bed-tonight-0.76.0.jar`; both images read their own files and the backend image holds the JAR just built. Backend UP 17 seconds after the recreate.
+- After (§6.1): backend `0.76.0`, public version `0.76`, images `fabt-backend:v0.76.0` `e4d47ff94534` and `fabt-frontend:v0.76.0` `d44eeb902495`, bundle `index-BBX4gJWq.js`, 9 containers, HWM 105, 36 rules all healthy, 0 targets down, backup success 1, 0 alerts, 0 errors, JAR mode `-rw-r--r--`, "My Requests" and "Mis solicitudes" in the served files, click endpoint 401 when not signed in. The 11 startup warnings are the known ones (security ignore patterns, out-of-order mode, deployment tier, object storage client, one meter).
+- §6.2 smoke: **the first run failed 1 of 23**; the second run passed 23 of 23 on the first attempt (`logs/post-deploy-smoke-v0.76.0.log`, `-run2.log`). In the first run, test 8 timed out after 15 s because the main script file had not finished downloading in the browser. The server answered the page request in that second and shows no request for the script file then, so the file was being served from the CDN's cache; the server log has no 5xx. The same file downloaded in 0.25 s a few minutes later. The slow leg was between the CDN and the laptop; the cause of the slowness itself was not found.
+- 02:14Z: 0 errors, 0 alerts, 0 click counts blocked by the demo guard, no 5xx.
+- Rollback tags: `v0.75.0-lastgood` for both images.
+- Open: §6.3 behaviour checks by the operator; §8 housekeeping; my-requests-page tasks 6.2 and 6.3.
