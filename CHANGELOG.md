@@ -18,6 +18,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
   A CoC with three or more DV shelters reporting beds and five or more people in them sees no change. The minimums are fixed at 3 shelters and 5 beds or people; a per-CoC setting is not part of this change.
 
+- **Chat could show a shelter or county under the wrong name (#325).** A shelter named after a group the application knows, such as `VETERAN`, was shown in chat replies as "Veterans", and one named like one of the application's own message keys was shown as that message. Names are now always shown exactly as they were entered. Nothing was sent or run; only the name shown was wrong.
+
 ## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
 
 An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.
