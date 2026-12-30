@@ -57,7 +57,8 @@ async function searchable(page: Page, rows: Row[]): Promise<Row[]> {
   return sent;
 }
 async function withShelters(page: Page, list: unknown[]) {
-  await page.route('**/api/v1/shelters', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: list }) : route.fallback()));
+  // the whole list (admin reports) and the list a person may update (`?mine=true`, #357)
+  await page.route(/\/api\/v1\/shelters(\?mine=true)?$/, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: list }) : route.fallback()));
 }
 
 test.describe('chat: everyday questions', () => {

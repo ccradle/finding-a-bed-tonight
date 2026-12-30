@@ -78,7 +78,10 @@ test.describe('chat usability', () => {
       await say(page, 'two more arrived, families');
       return page.locator('[data-testid^="chat-chip-slot-shelter-"]').count();
     }, { timeout: 15_000 }).toBeGreaterThan(1);
-    await page.getByTestId('chat-chips').getByRole('button', { name: 'Crabtree Valley Family Haven' }).click();
+    // one of the shelters this coordinator is assigned to. The test used to pick one they are not assigned to,
+    // which the chat offered by mistake and the stubbed save hid (#357).
+    await expect(page.getByTestId('chat-chips').getByRole('button', { name: 'Crabtree Valley Family Haven' })).toHaveCount(0);
+    await page.getByTestId('chat-chips').getByRole('button', { name: 'Safe Haven DV Shelter' }).click();
     await expect(page.getByTestId('chat-recap')).toContainText(/occupied becomes \d+/);
     const shown = Number((await page.getByTestId('chat-recap').innerText()).match(/becomes (\d+)/)![1]);
     await settled(page, () => page.getByTestId('chat-confirm').click());
