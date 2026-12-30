@@ -89,7 +89,7 @@ docker logs fabt-backend --since 24h 2>&1 | grep -c 'Demo guard blocked: POST /a
 
 ## 4. Pre-Deploy Gates
 
-- [x] **Rehearsal within 72 h, green, on the release code**, including Step 5's image read check and the new Step 8.25: PASS 2026-12-29 (`logs/rehearsal-v0.76-418-20261229T2241Z.log`, id 20261229-174102). Run it again if the release code changes.
+- [x] **Rehearsal within 72 h, green, on the release code**, including Step 5's image read check and the new Step 8.25: PASS 2026-12-29 23:50Z on the release branch with pom `0.76.0` (`logs/rehearsal-v0.76.0-run1-20261229T2350Z.log`, id 20261229-185032). Run it again if the release code changes.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.76.0`, CHANGELOG `[v0.76.0]` with its date, this runbook.
