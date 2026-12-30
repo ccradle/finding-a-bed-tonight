@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.fabt.availability.service.AvailabilityService;
 import org.fabt.availability.service.AvailabilityService.AvailabilitySnapshot;
+import org.fabt.shared.dv.DvAggregatePolicy;
 import org.fabt.shared.web.TenantContext;
 import org.fabt.shelter.domain.Shelter;
 import org.fabt.shelter.service.ShelterService;
@@ -23,7 +24,9 @@ import org.springframework.stereotype.Service;
  *   NOTE: PIT data is submitted via direct entry in HDX 2.0, not CSV upload.
  *   This PIT CSV is a working document for CoC administrators, not a HUD submission file.
  *
- * DV shelters are aggregated (Design D18) — suppressed if fewer than 3 distinct DV shelters.
+ * DV shelters are combined into one row, which is left out when {@link DvAggregatePolicy}
+ * says the figure is too small (fewer than 3 contributing shelters, fewer than 5 beds, or,
+ * for the PIT, a count of people between 1 and 4).
  * DV shelters use HMISParticipation=2 (Comparable Database) per HUD requirement.
  *
  * References:
@@ -47,9 +50,6 @@ public class HicPitExportService {
     private static final int TARGET_POP_NA = 4;
     private static final int HMIS_PARTICIPATING = 1;
     private static final int HMIS_COMPARABLE_DB = 2;
-
-    // DV aggregation thresholds (Design D18)
-    private static final int DV_MIN_SHELTER_COUNT = 3;
 
     private final ShelterService shelterService;
     private final AvailabilityService availabilityService;
@@ -93,14 +93,19 @@ public class HicPitExportService {
                         .toList();
 
                 if (shelter.isDvShelter()) {
-                    dvShelterCount++;
+                    int shelterBeds = 0;
                     for (AvailabilitySnapshot snap : shelterSnaps) {
                         if (snap.bedsTotal() > 0) {
+                            shelterBeds += snap.bedsTotal();
                             dvTotalBeds += snap.bedsTotal();
                             if ("VETERAN".equals(snap.populationType())) {
                                 dvVetBeds += snap.bedsTotal();
                             }
                         }
+                    }
+                    // only a shelter with beds in the row counts toward the minimum (#259)
+                    if (shelterBeds > 0) {
+                        dvShelterCount++;
                     }
                     if (dvEarliestStart == null || (shelter.getCreatedAt() != null
                             && shelter.getCreatedAt().isBefore(dvEarliestStart))) {
@@ -143,8 +148,8 @@ public class HicPitExportService {
                 }
             }
 
-            // DV aggregated row — suppressed if < DV_MIN_SHELTER_COUNT distinct shelters (Design D18)
-            if (dvTotalBeds > 0 && dvShelterCount >= DV_MIN_SHELTER_COUNT) {
+            // DV combined row — left out unless the small-count rule allows it
+            if (DvAggregatePolicy.forInventory(dvShelterCount, dvTotalBeds).publish()) {
                 String dvStartDate = dvEarliestStart != null
                         ? dvEarliestStart.toString().substring(0, 10) : date.toString();
                 int dvOtherBeds = dvTotalBeds - dvVetBeds;
@@ -188,6 +193,7 @@ public class HicPitExportService {
 
             java.util.Map<Integer, Integer> countsByHouseholdType = new java.util.LinkedHashMap<>();
             int dvTotal = 0;
+            int dvBeds = 0;
             int dvShelterCount = 0;
 
             String cocCode = tenant.getSlug() != null ? tenant.getSlug() : tenantId.toString();
@@ -198,9 +204,15 @@ public class HicPitExportService {
                         .toList();
 
                 if (shelter.isDvShelter()) {
-                    dvShelterCount++;
+                    int shelterBeds = 0;
                     for (AvailabilitySnapshot snap : shelterSnaps) {
+                        shelterBeds += snap.bedsTotal();
+                        dvBeds += snap.bedsTotal();
                         dvTotal += snap.bedsOccupied();
+                    }
+                    // only a shelter with beds in the row counts toward the minimum (#259)
+                    if (shelterBeds > 0) {
+                        dvShelterCount++;
                     }
                 } else {
                     for (AvailabilitySnapshot snap : shelterSnaps) {
@@ -222,8 +234,8 @@ public class HicPitExportService {
                    .append(entry.getValue()).append('\n');
             }
 
-            // DV aggregated — suppressed if < DV_MIN_SHELTER_COUNT distinct shelters (Design D18)
-            if (dvTotal > 0 && dvShelterCount >= DV_MIN_SHELTER_COUNT) {
+            // DV combined row — a count of people, so 1 to 4 is never written (#259)
+            if (dvTotal > 0 && DvAggregatePolicy.forOccupancy(dvShelterCount, dvBeds, dvTotal).publish()) {
                 csv.append(escCsv(cocCode)).append(',')
                    .append(PROJECT_TYPE_ES_ENTRY_EXIT).append(',')
                    .append(HOUSEHOLD_WITH_ADULTS_AND_CHILDREN).append(',')

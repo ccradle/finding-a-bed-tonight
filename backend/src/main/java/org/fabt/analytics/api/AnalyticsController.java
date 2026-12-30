@@ -75,7 +75,9 @@ public class AnalyticsController {
     @GetMapping("/dv-summary")
     @PreAuthorize("hasRole('COC_ADMIN')")
     @Operation(summary = "DV shelter aggregate statistics",
-            description = "Aggregated DV shelter stats with minimum cell size 5 suppression. Requires dvAccess.")
+            description = "Combined DV shelter figures. Held back (suppressed=true, with a reason) unless at least "
+                    + "3 DV shelters contribute beds, the bed total is at least 5, and the occupied count is "
+                    + "0 or at least 5. Requires dvAccess.")
     public ResponseEntity<Map<String, Object>> getDvSummary() throws Exception {
         UUID tenantId = TenantContext.getTenantId();
         if (!TenantContext.getDvAccess()) {
@@ -96,7 +98,8 @@ public class AnalyticsController {
     @GetMapping("/hic")
     @PreAuthorize("hasRole('COC_ADMIN')")
     @Operation(summary = "HIC export (CSV)",
-            description = "Housing Inventory Count export in HUD format.")
+            description = "Housing Inventory Count export in HUD format. DV shelters are one combined row, "
+                    + "left out unless at least 3 DV shelters contribute beds and the bed total is at least 5.")
     public ResponseEntity<String> getHicExport(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) throws Exception {
         UUID tenantId = TenantContext.getTenantId();
@@ -111,7 +114,9 @@ public class AnalyticsController {
     @GetMapping("/pit")
     @PreAuthorize("hasRole('COC_ADMIN')")
     @Operation(summary = "PIT export (CSV)",
-            description = "Sheltered Point-in-Time count export in HUD format.")
+            description = "Sheltered Point-in-Time count export in HUD format. DV shelters are one combined row, "
+                    + "left out unless at least 3 DV shelters contribute beds, the bed total is at least 5 "
+                    + "and the count of people is at least 5.")
     public ResponseEntity<String> getPitExport(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) throws Exception {
         UUID tenantId = TenantContext.getTenantId();

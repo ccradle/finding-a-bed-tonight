@@ -107,21 +107,10 @@ class HmisBridgeIntegrationTest extends BaseIntegrationTest {
                 "DV aggregate must have positive bed count");
     }
 
-    @Test
-    void transformer_suppressesDvAggregate_whenFewerThanThreeDvShelters() throws Exception {
-        // D18: DV aggregate must be suppressed when < 3 DV shelters
-        // setUp creates only 1 DV shelter ("HMIS DV Shelter")
-        // Clean any extras from prior tests
-        List<HmisInventoryRecord> records = transformer.buildInventory(tenantId);
-
-        // Count how many DV shelters exist for this tenant — if prior tests added more,
-        // this test may see >= 3. The assertion checks the suppression logic is correct.
-        long dvShelterCount = records.stream().filter(HmisInventoryRecord::isDvAggregated).count();
-        // If suppressed, dvShelterCount == 0; if not, the CoC has >= 3 DV shelters from other tests
-        // This test is most meaningful when run in isolation or before the multi-shelter test above
-        assertTrue(dvShelterCount <= 1,
-                "DV aggregate should be at most 1 row (aggregated or suppressed)");
-    }
+    // When the combined DV record is held back is tested in HmisTransformerDvSmallCountTest,
+    // where each case states exactly which shelters exist. The test that stood here shared a
+    // tenant with the other tests and could only assert "at most one row", which is true
+    // whether the record is held back or not, so it could not fail (#259).
 
     @Test
     void transformer_dvRecords_neverShowIndividualShelter() throws Exception {

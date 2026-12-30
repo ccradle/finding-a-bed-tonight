@@ -405,6 +405,8 @@ Dead letter entries are visible in the Admin UI (HMIS Export tab) and can be ret
 
 DV shelter bed counts are **aggregated** before push — individual DV shelter occupancy is never sent to HMIS vendors. This prevents small-n inference that could identify survivors.
 
+The aggregate itself is held back when it is too small to protect anyone: it is sent only when at least 3 DV shelters have beds in it, the combined total is at least 5 beds, and the occupied count is 0 or at least 5. The same rule (`DvAggregatePolicy`) decides the DV row of the HIC and PIT exports and the analytics DV summary. If the preview shows no DV row for a CoC that has DV shelters, this rule is the reason; it is not a fault.
+
 ### Monitoring
 
 - **Grafana HMIS Bridge dashboard** (observability-dependent): push rate, failure rate, latency, circuit breaker state, dead letter count

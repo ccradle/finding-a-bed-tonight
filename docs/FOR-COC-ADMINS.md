@@ -123,7 +123,7 @@ The analytics module includes HIC/PIT data export aligned with the HUD Inventory
 
 **PIT export:** Working document for CoC administrators showing sheltered counts by household type. Note: PIT data is submitted via direct entry in HDX 2.0, not CSV upload. This CSV supports your preparation workflow.
 
-**DV shelters:** Aggregated in both exports per HUD guidance. Suppressed entirely if fewer than 3 DV shelters exist (small-cell protection). DV shelters report HMISParticipation=2 (Comparable Database).
+**DV shelters:** Combined into a single row in both exports, never listed one by one. The row is left out altogether unless at least 3 DV shelters have beds in it and the combined total is at least 5 beds; the PIT row, which is a count of people, is also left out when it would show 1 to 4 people (small-count protection). A DV shelter that is on file but reports no beds does not count toward the 3. DV shelters report HMISParticipation=2 (Comparable Database).
 
 **Important clarification:** The export is designed to support HUD reporting requirements. It has not been certified by HUD. You should review exported data against your existing submission process before relying on it as your sole source.
 
@@ -199,7 +199,7 @@ For the full technical and legal basis, see [DV-OPAQUE-REFERRAL.md](DV-OPAQUE-RE
 
 The HMIS bridge module prepares bed inventory and queues it for your HMIS vendor (Clarity or ClientTrack). It has not been tested with a real vendor yet, and delivery to WellSky is not implemented. Key points:
 
-- **DV shelter data is aggregated before transmission** -- individual DV shelter counts are combined into a single aggregate so no individual shelter is identifiable
+- **DV shelter data is aggregated before transmission** -- individual DV shelter counts are combined into a single aggregate so no individual shelter is identifiable. The aggregate is not sent at all unless at least 3 DV shelters have beds in it, it totals at least 5 beds, and its occupied count is 0 or at least 5
 - **Outbox pattern** -- data is queued reliably and retried on failure
 - **Audit trail** -- every push is logged for your records
 - **You control when data is pushed** -- manual trigger or scheduled
