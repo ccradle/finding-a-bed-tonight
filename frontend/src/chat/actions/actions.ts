@@ -122,9 +122,13 @@ export async function fetchMyHolds(): Promise<HoldOption[]> {
   return (rows ?? []).map(toHold);
 }
 
-/** Coordinator: shelters they may update (active only). */
+/**
+ * Shelters the signed-in person may update (active only). `mine=true` is the dashboard's call: a coordinator
+ * receives the assigned shelters and an administrator receives all. Without it the chat offered a coordinator
+ * every shelter and the server then refused the save (#357).
+ */
 export async function fetchMyShelters(): Promise<ShelterOption[]> {
-  const rows = await api.get<ShelterListItem[]>('/api/v1/shelters');
+  const rows = await api.get<ShelterListItem[]>('/api/v1/shelters?mine=true');
   return (rows ?? []).filter((r) => r.shelter.active !== false).map((r) => ({ id: r.shelter.id, name: r.shelter.name, dvShelter: r.shelter.dvShelter }));
 }
 

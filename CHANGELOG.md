@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Chat offered a coordinator every shelter.** A coordinator updating counts in chat was shown every shelter of the CoC, and the server then refused the save for any shelter they are not assigned to. The chat now asks for the same list as the dashboard: the assigned shelters for a coordinator, all of them for an administrator (#357).
+
 ## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
 
 An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.
