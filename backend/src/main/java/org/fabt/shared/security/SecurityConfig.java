@@ -84,10 +84,12 @@ public class SecurityConfig {
                         // X-Content-Type-Options and X-Frame-Options are Spring Security defaults.
                         // Add Referrer-Policy and Permissions-Policy for full scan coverage.
                         // Also set in nginx.conf (defense-in-depth).
+                        // The site's own pages may ask for location (bed search) and the microphone
+                        // (chat voice input, #342); embedded third-party content may not.
                         .referrerPolicy(referrer -> referrer
                                 .policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                         .permissionsPolicy(permissions -> permissions
-                                .policy("geolocation=(self), microphone=(), camera=()")))
+                                .policy("geolocation=(self), microphone=(self), camera=()")))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth

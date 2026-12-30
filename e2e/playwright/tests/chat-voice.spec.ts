@@ -58,6 +58,38 @@ test.describe('chat voice input', () => {
     expect(await page.evaluate(() => localStorage.getItem('fabt.chat.micNoticeShown'))).toBe('1');
   });
 
+  // #342. The other tests here replace the speech API with a stand-in, so they never met the
+  // page's Permissions-Policy header. These two tie the button to that header.
+  test('the page allows the microphone wherever the button is offered (#342)', async ({ outreachPage: page }) => {
+    await page.addInitScript(STUB('show my holds', true));
+    const response = await page.goto('/outreach');
+    const header = response?.headers()['permissions-policy'] ?? '';
+    expect(header, 'Permissions-Policy header on the page').toMatch(/microphone=\(self\)/);
+    const allowed = await page.evaluate(() => {
+      const d = document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } };
+      return d.featurePolicy ? d.featurePolicy.allowsFeature('microphone') : null;
+    });
+    expect(allowed, 'what the browser says the policy allows').toBe(true);
+    await openChat(page);
+    await expect(page.getByTestId('chat-mic')).toBeVisible();
+  });
+
+  test('no microphone control when the page policy forbids the microphone (#342)', async ({ outreachPage: page }) => {
+    await page.addInitScript(STUB('show my holds', true));
+    await page.route('**/outreach', async (route) => {
+      if (route.request().resourceType() !== 'document') return route.fallback();
+      const original = await route.fetch();
+      await route.fulfill({ response: original, headers: { ...original.headers(), 'permissions-policy': 'geolocation=(self), microphone=(), camera=()' } });
+    });
+    await page.goto('/outreach');
+    expect(await page.evaluate(() => (document as unknown as { featurePolicy: { allowsFeature(f: string): boolean } }).featurePolicy.allowsFeature('microphone'))).toBe(false);
+    await openChat(page);
+    await expect(page.getByTestId('chat-mic')).toHaveCount(0);
+    await page.getByTestId('chat-input').fill('show my holds');
+    await page.getByTestId('chat-send').click();
+    await expect(page.getByTestId('chat-msg-user').last()).toContainText('show my holds');
+  });
+
   test('no microphone control when the API is absent; typing is unaffected', async ({ outreachPage: page }) => {
     await page.addInitScript(REMOVE);
     await page.goto('/outreach');

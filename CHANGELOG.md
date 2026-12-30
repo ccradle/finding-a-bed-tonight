@@ -20,6 +20,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Chat could show a shelter or county under the wrong name (#325).** A shelter named after a group the application knows, such as `VETERAN`, was shown in chat replies as "Veterans", and one named like one of the application's own message keys was shown as that message. Names are now always shown exactly as they were entered. Nothing was sent or run; only the name shown was wrong.
 
+- **The chat's microphone button could never work (#342).** The site told browsers that no page may use the microphone, so pressing the button in chat failed every time. The site's own pages may now ask for the microphone (`Permissions-Policy: microphone=(self)`); content from any other site still may not, and the camera stays off for everyone. The browser still asks the person for permission first. If the microphone is ever forbidden again, the button is hidden instead of failing. The tests did not catch this because they replaced the browser's speech feature with a stand-in; they now check the header as well.
+
 ## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
 
 An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.
