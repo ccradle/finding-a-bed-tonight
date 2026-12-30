@@ -6,7 +6,7 @@ import { IntlMessageFormat } from 'intl-messageformat';
 import en from '../i18n/en.json';
 import es from '../i18n/es.json';
 import { api } from '../services/api';
-import { runAction, toShelterOption, type BedSearchRow } from './actions/actions';
+import { fetchMyShelters, runAction, toShelterOption, type BedSearchRow } from './actions/actions';
 import { buildGrammar } from './parser/parser';
 import { initialState, reduce } from './dialogue/reducer';
 import type { Context, Effect, Message, ShelterOption } from './dialogue/types';
@@ -325,6 +325,18 @@ describe('criminal-record searches say policies are self-reported (3.2)', () => 
       expect(JSON.stringify(talk(ctx(), [q, done([])]).last.before), q).toContain('chat.reply.recordEmpty');
     }
     expect(JSON.stringify(talk(ctx(), ['beds for a veteran', done([{ groups: [] }])]).last.before)).not.toContain('chat.reply.record');
+  });
+});
+
+describe('the shelters a person may update (#357)', () => {
+  it('asks the server for only those, as the dashboard does, and leaves closed shelters out', async () => {
+    mocked.get.mockResolvedValue([
+      { shelter: { id: 'a', name: 'A', dvShelter: false } },
+      { shelter: { id: 'd', name: 'D', dvShelter: false, active: false } },
+    ]);
+    const mine = await fetchMyShelters();
+    expect(mocked.get.mock.calls).toEqual([['/api/v1/shelters?mine=true']]);
+    expect(mine).toEqual([{ id: 'a', name: 'A', dvShelter: false }]);
   });
 });
 

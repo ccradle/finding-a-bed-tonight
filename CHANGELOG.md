@@ -7,6 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Chat offered a coordinator every shelter.** A coordinator updating counts in chat was shown every shelter of the CoC, and the server then refused the save for any shelter they are not assigned to. The chat now asks for the same list as the dashboard: the assigned shelters for a coordinator, all of them for an administrator (#357).
+
+- **Combined DV figures could still be too small to protect anyone (#259).** DV shelters are reported as one combined figure in the HMIS push and its preview, the HIC and PIT exports and the analytics DV summary, and that figure was held back only when a CoC had fewer than three shelters flagged DV. Three gaps are closed, with one rule (`DvAggregatePolicy`) now deciding all four outputs:
+  - a shelter flagged DV that reports no beds no longer counts toward the three, so one shelter's own figures can no longer go out as a "combined" figure;
+  - the five-bed minimum, which only the analytics summary applied, now applies to the HMIS push and the HIC and PIT exports as well;
+  - a count of people between 1 and 4 is never published. The HMIS record, the PIT row and the analytics summary are left out whole in that case, since a bed total beside a missing count would give the count away. Zero is allowed.
+
+  A CoC with three or more DV shelters reporting beds and five or more people in them sees no change. The minimums are fixed at 3 shelters and 5 beds or people; a per-CoC setting is not part of this change.
+
 ## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
 
 An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.

@@ -93,7 +93,9 @@ public class HmisExportController {
 
     @Operation(summary = "Preview HMIS export data",
             description = "Returns the bed inventory data that would be pushed. DV shelters shown as " +
-                    "aggregated row. Filterable by population type and DV/non-DV.")
+                    "one combined row, left out unless at least 3 DV shelters contribute beds, the bed " +
+                    "total is at least 5 and the occupied count is 0 or at least 5. " +
+                    "Filterable by population type and DV/non-DV.")
     @GetMapping("/preview")
     @PreAuthorize("hasRole('COC_ADMIN')")
     public ResponseEntity<List<HmisInventoryRecord>> getPreview(
