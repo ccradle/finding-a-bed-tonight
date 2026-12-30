@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
+
+An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.
+
+**Not yet reviewed:** the new wording on the page, in English and Spanish, has not been read by a DV advocate or a native Spanish speaker (#396).
+
 ### Changed
 - **"My Holds" is now "My Requests".** The page lists a worker's bed holds and, for people with DV access, their own screening requests: pending ones, then answered ones for as long as the server keeps them (about a day). An accepted request goes to the top with the intake phone as a link to call. The address of the page has not changed, so older notification links still work.
 - A notification that a screening request was answered opens that request on My Requests. It used to open the bed search.
