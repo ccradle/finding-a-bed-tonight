@@ -2,6 +2,8 @@
 
 Import shelters in bulk via the Admin panel → Imports → 211 CSV tab.
 
+**Who can import:** CoC admins. If DV shelter operations are switched on for your CoC, you also need DV access, because an import is compared with every shelter in the CoC. An admin without DV access is told so on the import page.
+
 ## Quick Start
 
 1. **Download** the [template CSV](../frontend/public/infra/templates/shelter-import-template.csv) or the [example CSV with sample data](../frontend/public/infra/templates/shelter-import-example.csv)

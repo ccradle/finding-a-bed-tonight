@@ -61,12 +61,14 @@ public class ImportController {
                     "any row-level errors. An import log entry is recorded for audit. Returns 400 " +
                     "if the file is empty or contains no importable organizations. Returns 500 if " +
                     "the file cannot be parsed as valid HSDS JSON. " +
-                    "Requires COC_ADMIN role."
+                    "Requires COC_ADMIN role. Where DV shelter operations are switched on for the CoC, importing and previewing also require DV access (403 otherwise)."
     )
     @PostMapping("/hsds")
     public ResponseEntity<ImportResultResponse> importHsds(
             @Parameter(description = "HSDS 3.0 JSON file containing organizations to import")
             @RequestParam("file") MultipartFile file) throws Exception {
+        // refused before the file is read (#344)
+        shelterImportService.requireImportAllowed();
         UUID tenantId = TenantContext.getTenantId();
         if (tenantId == null) {
             throw new IllegalStateException("Tenant context is not set");
@@ -95,12 +97,14 @@ public class ImportController {
                     "mapping before importing. The import is upsert-based. The response includes " +
                     "counts of created, updated, and skipped records, plus row-level errors. " +
                     "Returns 400 if the file is empty or contains no data rows. " +
-                    "Requires COC_ADMIN role."
+                    "Requires COC_ADMIN role. Where DV shelter operations are switched on for the CoC, importing and previewing also require DV access (403 otherwise)."
     )
     @PostMapping("/211")
     public ResponseEntity<ImportResultResponse> importTwoOneOne(
             @Parameter(description = "CSV file in 2-1-1 format containing shelter data to import")
             @RequestParam("file") MultipartFile file) throws Exception {
+        // refused before the file is read (#344)
+        shelterImportService.requireImportAllowed();
         UUID tenantId = TenantContext.getTenantId();
         if (tenantId == null) {
             throw new IllegalStateException("Tenant context is not set");
@@ -127,12 +131,14 @@ public class ImportController {
                     "columns map to which shelter fields and which columns will be ignored. Use this " +
                     "before calling POST /api/v1/import/211 to verify that the CSV format is " +
                     "compatible. This is a read-only, side-effect-free operation — no data is imported. " +
-                    "Requires COC_ADMIN role."
+                    "Requires COC_ADMIN role. Where DV shelter operations are switched on for the CoC, importing and previewing also require DV access (403 otherwise)."
     )
     @PostMapping("/211/preview")
     public ResponseEntity<ColumnMappingResponse> previewCsvMapping(
             @Parameter(description = "CSV file in 2-1-1 format to preview column mapping")
             @RequestParam("file") MultipartFile file) {
+        // refused before the file is read (#344)
+        shelterImportService.requireImportAllowed();
         validateCsvMimeType(file);
         String csvContent = readFileContent(file);
         TwoOneOneImportAdapter.PreviewResult preview = twoOneOneImportAdapter.previewFull(csvContent);
@@ -145,12 +151,14 @@ public class ImportController {
                     "updated, WITHOUT committing any changes. Shows per-row validation errors " +
                     "and DV flag change safety notices. Use this after column mapping preview " +
                     "and before the final POST /api/v1/import/211 commit. " +
-                    "Requires COC_ADMIN role."
+                    "Requires COC_ADMIN role. Where DV shelter operations are switched on for the CoC, importing and previewing also require DV access (403 otherwise)."
     )
     @PostMapping("/211/preview-import")
     public ResponseEntity<ImportResultResponse> previewImport(
             @Parameter(description = "CSV file in 2-1-1 format to preview import outcome")
             @RequestParam("file") MultipartFile file) {
+        // refused before the file is read (#344)
+        shelterImportService.requireImportAllowed();
         UUID tenantId = TenantContext.getTenantId();
         if (tenantId == null) {
             throw new IllegalStateException("Tenant context is not set");

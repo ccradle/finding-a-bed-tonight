@@ -66,7 +66,9 @@ export function HsdsImportPage() {
       });
       setResult(importResult);
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ApiError && err.status === 403) {
+        setError(intl.formatMessage({ id: 'import.needsDvAccess' }));
+      } else if (err instanceof ApiError) {
         setError(err.message);
       } else {
         setError(intl.formatMessage({ id: 'import.importError' }));
