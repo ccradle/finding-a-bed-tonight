@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.77.0] — 2026-12-31 — DV figures and DV shelters stay protected in reports, analytics and import; chat fixes
+
+Three changes tighten how DV shelters are protected. A combined DV figure is now held back everywhere when it is too small to protect anyone. Analytics never lists a DV shelter and never lets a total give away a figure that is being held back. Importing shelters needs DV access wherever DV shelter operations are on. The chat gets four fixes, among them a microphone button that can now work.
+
+**What changes for people using it:** an admin with DV access may see smaller capacity totals in analytics on days when the DV figure is held back. An admin without DV access can no longer import shelters in a CoC with DV shelter operations on, and is told why. Deploying restarts the application, so everyone signs in again once.
+
+**Not yet reviewed:** the new Spanish message on the import pages has not been read by a native Spanish speaker (#396).
+
 ### Fixed
 
 - **Chat offered a coordinator every shelter.** A coordinator updating counts in chat was shown every shelter of the CoC, and the server then refused the save for any shelter they are not assigned to. The chat now asks for the same list as the dashboard: the assigned shelters for a coordinator, all of them for an administrator (#357).
