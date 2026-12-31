@@ -83,6 +83,24 @@ public class ShelterImportService {
     }
 
     /**
+     * Shelter import and its preview match rows against every shelter of the CoC, DV shelters
+     * included, and update the ones that match. So where DV shelter operations are switched on,
+     * they are for an admin who has DV access (#344). An admin without it is refused before any
+     * file is read, with the ordinary "no permission" answer.
+     *
+     * <p>Where DV shelter operations are off, the CoC has no DV shelters and any CoC admin may import.
+     */
+    public void requireImportAllowed() {
+        UUID tenantId = TenantContext.getTenantId();
+        if (tenantId == null) {
+            throw new IllegalStateException("Tenant context is not set");
+        }
+        if (!TenantContext.getDvAccess() && shelterService.isDvPolicyEnabled(tenantId)) {
+            throw new org.springframework.security.access.AccessDeniedException("Shelter import needs DV access in this CoC");
+        }
+    }
+
+    /**
      * Import a list of shelter rows. Validates, deduplicates (by name + city within tenant),
      * creates or updates shelters, and logs the import.
      *
@@ -102,8 +120,9 @@ public class ShelterImportService {
     // are @Transactional themselves. Portfolio lessons #60, #62, #79. War room 2026-04-13.
     public ImportResult importShelters(String importType, String filename,
                                        List<ShelterImportRow> rows) throws Exception {
+        requireImportAllowed();
         UUID tenantId = org.fabt.shared.web.TenantContext.getTenantId();
-        // Always dvAccess=true for admin imports. The import endpoint is
+        // dvAccess=true for the import itself: the caller has DV access, or the CoC has no DV shelters. The import endpoint is
         // COC_ADMIN/PLATFORM_ADMIN only. Setting it here — BEFORE any connection
         // acquisition — ensures the DelegatingDataSource bakes the correct session
         // variable into every connection used within this scope.
@@ -199,6 +218,7 @@ public class ShelterImportService {
      * "Will update: N / Will create: M" before the user clicks Import.
      */
     public ImportResult previewImport(UUID tenantId, List<ShelterImportRow> rows) {
+        requireImportAllowed();
         // Always dvAccess=true — preview reads shelter data for dedup matching,
         // which includes DV shelters hidden by RLS without dvAccess.
         return TenantContext.callWithContext(tenantId, true, () -> {

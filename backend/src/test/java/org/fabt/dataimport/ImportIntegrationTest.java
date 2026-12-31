@@ -73,6 +73,15 @@ class ImportIntegrationTest extends BaseIntegrationTest {
             Shelter Three,500 Third St,Raleigh,NC,27605,919-555-0500
             """;
 
+    /**
+     * The test CoC has DV shelter operations switched on, so importing needs an admin
+     * with DV access (#344). ImportDvAccessTest covers the admin without it.
+     */
+    private HttpHeaders importerHeaders() {
+        return authHelper.headersForUser(authHelper.setupUserWithDvAccess(
+                "import-admin@test.fabt.org", "Import Admin", new String[]{"COC_ADMIN"}));
+    }
+
     @BeforeEach
     void setUp() {
         authHelper.setupTestTenant();
@@ -112,7 +121,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_hsdsImport_createsNewShelters() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         HttpEntity<MultiValueMap<String, Object>> request =
                 buildMultipartRequest(headers, TEST_HSDS_JSON, "shelters.json");
 
@@ -132,7 +141,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_hsdsImport_duplicateDetection() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
 
         // Use unique names to avoid interference from other tests
         String uniqueHsds = TEST_HSDS_JSON
@@ -176,7 +185,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_withStandardColumns() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         HttpEntity<MultiValueMap<String, Object>> request =
                 buildMultipartRequest(headers, TEST_211_CSV, "standard-211.csv");
 
@@ -197,7 +206,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_withNonStandardColumns() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         HttpEntity<MultiValueMap<String, Object>> request =
                 buildMultipartRequest(headers, TEST_211_CSV_NONSTANDARD, "nonstandard-211.csv");
 
@@ -217,7 +226,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Preview() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
 
         // Preview now accepts a file upload (POST) matching the frontend contract
         String csvContent = "agency_name,address,city,zip\nTest Shelter,123 Main,Raleigh,27601\n";
@@ -249,7 +258,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_importHistory() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
 
         // Perform an import so there is at least one history entry
         HttpEntity<MultiValueMap<String, Object>> importRequest =
@@ -306,7 +315,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_withUtf8Bom() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
 
         // UTF-8 BOM (EF BB BF) prepended to CSV content — Excel on Windows does this
         String csvWithBom = "\uFEFFagency_name,street_address,address_city,address_state,postal_code,telephone\n"
@@ -332,7 +341,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_withEscapedQuotes() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
 
         // CSV with escaped quotes inside quoted field (RFC 4180)
         String csvWithQuotes = "name,address,city,state,zip\n"
@@ -357,7 +366,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_invalidCoordinates_setToNull() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
 
         // Latitude outside -90..90, longitude outside -180..180
         String csvBadCoords = "name,address,city,state,zip,latitude,longitude\n"
@@ -387,7 +396,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_importHistory_isTenantScoped() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
 
         // Do an import to ensure at least one history entry
         String csv = "name,city\nTenant Scope Test," + UUID.randomUUID().toString().substring(0, 6) + "\n";
@@ -424,7 +433,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_emptyFile_returns400() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         HttpEntity<MultiValueMap<String, Object>> request =
                 buildMultipartRequest(headers, "", "empty.csv");
 
@@ -440,7 +449,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_headersOnly_returns400() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String headersOnlyCsv = "name,address,city,state,zip,phone\n";
         HttpEntity<MultiValueMap<String, Object>> request =
                 buildMultipartRequest(headers, headersOnlyCsv, "headers-only.csv");
@@ -457,7 +466,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_malformedCsv_returns400() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String malformed = "name,address\n\"Unclosed Quote,123 Main\n";
         HttpEntity<MultiValueMap<String, Object>> request =
                 buildMultipartRequest(headers, malformed, "malformed.csv");
@@ -475,7 +484,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_csvInjection_sanitized() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String injectionCsv = "name,address,city,state,zip,phone\n" +
                 "=CMD('calc'),123 Main St,Raleigh,NC,27601,919-555-0100\n" +
                 "+cmd|'/C calc',456 Oak Ave,Raleigh,NC,27601,919-555-0200\n" +
@@ -501,7 +510,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_fieldLengthExceeded_reportsRowError() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String longName = "A".repeat(300);
         String csv = "name,address,city,state,zip,phone\n" +
                 longName + ",123 Main St,Raleigh,NC,27601,919-555-0100\n";
@@ -525,7 +534,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_missingNameColumn_reportsError() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         // CSV with address but no name column — name will be null
         String csv = "address,city,state,zip,phone\n" +
                 "123 Main St,Raleigh,NC,27601,919-555-0100\n";
@@ -552,7 +561,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_fullColumns_createsWithCapacityAndConstraints() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String csv = "name,address,city,state,zip,phone,dvShelter,populationTypesServed,bedsTotal,bedsOccupied,sobrietyRequired,referralRequired,petsAllowed,wheelchairAccessible,maxStayDays\n"
                 + "Full Import Shelter " + UUID.randomUUID().toString().substring(0, 6) + ",100 Full St,Raleigh,NC,27601,919-555-0100,false,SINGLE_ADULT,50,30,true,false,true,true,90\n";
 
@@ -570,7 +579,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_booleanParsing_flexibleValues() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         // Test all recognized boolean formats: true/yes/1/Y + false/no/0/N
         String csv = "name,city,sobrietyRequired,petsAllowed,wheelchairAccessible,idRequired\n"
                 + "Bool Test Yes " + UUID.randomUUID().toString().substring(0, 6) + ",Raleigh,yes,true,1,Y\n"
@@ -588,7 +597,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_semicolonPopulationTypes() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String csv = "name,city,populationTypesServed,bedsTotal\n"
                 + "Multi Pop Shelter " + UUID.randomUUID().toString().substring(0, 6) + ",Raleigh,SINGLE_ADULT;VETERAN;FAMILY_WITH_CHILDREN,50\n";
 
@@ -604,7 +613,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_invalidPopulationType_reportsError() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String csv = "name,city,populationTypesServed,bedsTotal\n"
                 + "Bad Pop Shelter " + UUID.randomUUID().toString().substring(0, 6) + ",Raleigh,ADULTS,50\n";
 
@@ -620,7 +629,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_bedsOccupiedExceedsTotal_reportsError() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String csv = "name,city,populationTypesServed,bedsTotal,bedsOccupied\n"
                 + "Overcap Shelter " + UUID.randomUUID().toString().substring(0, 6) + ",Raleigh,SINGLE_ADULT,20,30\n";
 
@@ -637,7 +646,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_dvShelter_created() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String csv = "name,city,dvShelter,populationTypesServed,bedsTotal\n"
                 + "DV Import Shelter " + UUID.randomUUID().toString().substring(0, 6) + ",Raleigh,true,DV_SURVIVOR,20\n";
 
@@ -653,7 +662,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_upsert_reImportUpdates() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String uniqueName = "Upsert Test " + UUID.randomUUID().toString().substring(0, 6);
         String csv = "name,city,phone\n" + uniqueName + ",Raleigh,919-555-0001\n";
 
@@ -674,7 +683,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_partialSuccess_validAndInvalidRows() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String csv = "name,city,populationTypesServed,bedsTotal\n"
                 + "Valid Shelter " + UUID.randomUUID().toString().substring(0, 6) + ",Raleigh,SINGLE_ADULT,50\n"
                 + "Bad Shelter " + UUID.randomUUID().toString().substring(0, 6) + ",Raleigh,INVALID_TYPE,50\n";
@@ -695,7 +704,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211PreviewImport_showsUpsertCounts() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String uniqueName = "Preview Upsert " + UUID.randomUUID().toString().substring(0, 6);
 
         // Create a shelter first
@@ -721,7 +730,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_211Import_dvFlagChange_logsSafetyNotice() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String uniqueName = "DV Change Test " + UUID.randomUUID().toString().substring(0, 6);
 
         // Create as non-DV
@@ -743,7 +752,7 @@ class ImportIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void test_hsdsImport_csvInjection_sanitized() {
-        HttpHeaders headers = authHelper.cocAdminHeaders();
+        HttpHeaders headers = importerHeaders();
         String injectionJson = """
                 {
                     "organizations": [

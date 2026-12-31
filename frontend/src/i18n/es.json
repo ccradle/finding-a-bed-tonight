@@ -142,6 +142,7 @@
   "import.previewError": "Error al previsualizar. Verifique el formato del archivo.",
   "import.fileTooLarge": "El archivo supera los 10 MB. Divídalo en archivos más pequeños e impórtelos uno por uno.",
   "import.importError": "Error en la importación. Intente de nuevo.",
+  "import.needsDvAccess": "Para importar refugios en este CoC se necesita acceso VD. Pida a un administrador con acceso VD que haga la importación o que le dé acceso VD.",
   "search.title": "Encontrar una Cama",
   "search.subtitle": "Buscar camas de refugio disponibles en tiempo real",
   "search.placeholder": "Buscar por nombre de refugio o ciudad...",

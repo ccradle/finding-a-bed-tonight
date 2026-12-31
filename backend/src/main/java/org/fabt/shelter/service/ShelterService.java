@@ -291,6 +291,16 @@ public class ShelterService {
         return shelterRepository.countActiveDvSheltersByTenantId(tenantId);
     }
 
+    /**
+     * Whether DV shelter operations are switched on for the CoC. Every CoC admin can see this
+     * setting, so acting on it tells a caller nothing they do not already know.
+     */
+    public boolean isDvPolicyEnabled(UUID tenantId) {
+        Tenant tenant = tenantService.findById(tenantId).orElseThrow(
+                () -> new NoSuchElementException("Tenant not found: " + tenantId));
+        return Tenant.isDvPolicyEnabled(tenant.getConfig(), objectMapper);
+    }
+
     private void requireDvPolicyEnabledOrFail(UUID tenantId) {
         Tenant tenant = tenantService.findById(tenantId).orElseThrow(
                 () -> new NoSuchElementException("Tenant not found: " + tenantId));

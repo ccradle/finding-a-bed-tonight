@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures/auth.fixture';
+import { newIsolatedUserPage } from '../helpers/test-users';
 
 /**
  * Issue #65 — Shelter import documentation + extended adapter Playwright tests.
@@ -191,5 +192,22 @@ test.describe('Shelter Import (Issue #65)', () => {
     await expect(summary).toBeVisible({ timeout: 5000 });
     // The updated count should be > 0
     await expect(summary).toContainText(/will be updated/i);
+  });
+
+  test('an admin without DV access is told why they cannot import (#344)', async ({ browser, baseURL }) => {
+    const { page, close } = await newIsolatedUserPage(browser, baseURL!, { roles: ['COC_ADMIN'], dvAccess: false, label: 'import-nodv' });
+    try {
+      await page.goto('/coordinator/import/211');
+      await expect(page.getByTestId('import-quick-start')).toBeVisible({ timeout: 10000 });
+      const refused = page.waitForResponse((r) => r.url().includes('/api/v1/import/211/preview') && r.request().method() === 'POST');
+      await page.locator('input[type="file"]').setInputFiles(
+        csvFile('no-dv.csv', 'name,addressStreet,addressCity,addressState,addressZip\nPW No DV Import,1 Test St,Raleigh,NC,27601'));
+      await page.getByRole('button', { name: /preview column mapping/i }).click();
+      expect((await refused).status()).toBe(403);
+      await expect(page.getByTestId('import-error')).toContainText('needs DV access');
+      await expect(page.getByTestId('import-preview-summary')).toHaveCount(0);
+    } finally {
+      await close();
+    }
   });
 });

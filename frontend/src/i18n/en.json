@@ -142,6 +142,7 @@
   "import.previewError": "Failed to preview file. Please check the format.",
   "import.fileTooLarge": "File is larger than 10 MB. Split it into smaller files and import them one at a time.",
   "import.importError": "Import failed. Please try again.",
+  "import.needsDvAccess": "Importing shelters needs DV access in this CoC. Ask an administrator who has DV access to run the import, or to give you DV access.",
   "search.title": "Find a Bed",
   "search.subtitle": "Search available shelter beds in real time",
   "search.placeholder": "Search by shelter name or city...",
