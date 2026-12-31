@@ -26,6 +26,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Stopping the local development app left things running (#430).** `./dev-start.sh stop` left the Vite process on port 5173 on Windows, and with no backend running it ended with an error before taking the containers down. It now ends this checkout's Vite, takes the containers down either way, and says which of its ports are still in use instead of always reporting a clean stop. Developer laptops only.
 
+- **The chat kept the last conversation until it was opened again (#370).** Closing the chat panel left the conversation in memory, and it was in the page for an instant the next time the panel opened, before the new conversation replaced it. The conversation is now cleared the moment the panel closes, and an answer that arrives after closing is not kept. A browser test watches every change to the page while the panel reopens.
+
 ## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
 
 An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.
