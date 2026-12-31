@@ -41,7 +41,9 @@ public class AnalyticsController {
     @GetMapping("/utilization")
     @PreAuthorize("hasRole('COC_ADMIN')")
     @Operation(summary = "Utilization rates over time",
-            description = "Returns utilization rates from pre-aggregated daily summaries, filterable by date range and granularity.")
+            description = "Returns utilization rates from pre-aggregated daily summaries, filterable by date range and granularity. "
+                    + "DV shelters are not listed and not part of the average, for any caller: their figures appear only "
+                    + "combined, in the DV summary.")
     public ResponseEntity<Map<String, Object>> getUtilization(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -64,7 +66,10 @@ public class AnalyticsController {
     @GetMapping("/capacity")
     @PreAuthorize("hasRole('COC_ADMIN')")
     @Operation(summary = "System capacity trends",
-            description = "Total beds over time, add/remove deltas.")
+            description = "Total beds over time, add/remove deltas. DV beds are part of a day's totals only for an admin "
+                    + "with DV access, and only on a day when the combined DV figure may be published (at least 3 DV shelters "
+                    + "with beds, at least 5 beds, and no count of people between 1 and 4). Such an admin also gets "
+                    + "dv_included for each day.")
     public ResponseEntity<Map<String, Object>> getCapacity(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {

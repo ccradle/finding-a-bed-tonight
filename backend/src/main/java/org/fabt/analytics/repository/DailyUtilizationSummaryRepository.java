@@ -58,8 +58,11 @@ public class DailyUtilizationSummaryRepository {
                         + "avg_utilization, max_occupied, min_available, snapshot_count "
                         + "FROM daily_utilization_summary "
                         + "WHERE tenant_id = ? AND summary_date BETWEEN ? AND ? "
-                        // the summary table has no DV policy of its own; the shelter table's hides DV rows
-                        + "AND EXISTS (SELECT 1 FROM shelter s WHERE s.id = daily_utilization_summary.shelter_id) "
+                        // DV shelters are never listed shelter by shelter, whoever asks (#425, coc-analytics D4):
+                        // their figures appear only combined, under the small-count rule. For a caller without
+                        // DV access the shelter table's policy already hides them.
+                        + "AND EXISTS (SELECT 1 FROM shelter s WHERE s.id = daily_utilization_summary.shelter_id "
+                        + "AND s.dv_shelter = false) "
                         + "ORDER BY summary_date, shelter_id, population_type",
                 this::mapRow, tenantId, from, to);
     }
