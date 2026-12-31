@@ -24,6 +24,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A load test changed what a demo user sees (#409).** The notification load test signed in as the demo DV coordinator and marked that user's notifications read. On a database kept between runs, a browser test of the critical-notification banner then had nothing to show and failed. The load test now creates and uses its own coordinator. Tests only; nothing changes for people using the application.
 
+- **Stopping the local development app left things running (#430).** `./dev-start.sh stop` left the Vite process on port 5173 on Windows, and with no backend running it ended with an error before taking the containers down. It now ends this checkout's Vite, takes the containers down either way, and says which of its ports are still in use instead of always reporting a clean stop. Developer laptops only.
+
 ## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
 
 An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.
