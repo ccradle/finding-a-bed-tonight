@@ -61,7 +61,7 @@ not-applicable:
 - Migrations, `docker-compose.yml`, `deploy/`, dashboards, env files, Prometheus, Alertmanager, Postgres settings, Cloudflare, KEK, backups.
 - **Host nginx: no edit.** Read on the VM 2026-12-31: `/etc/nginx/sites-available/fabt` contains no `Permissions-Policy`, and the live site sends exactly one such header (from the container).
 - Review of new wording by a DV advocate and a native Spanish speaker (#396): open. One new Spanish message ships in this release (the import pages).
-- The server's waiting kernel update and reboot (`/var/run/reboot-required` is present): separate, with its own go.
+- The server's kernel: rebooted into `6.8.0-1074-oracle` on 2026-12-31 23:10Z, before this release. Nothing waiting.
 
 **What users on the demo site will see.** Errors for up to a minute while the app restarts, then the sign-in screen, once. The chat's microphone button can be used in browsers that support it. On the demo site the import pages are refused by the demo protection, as before, so the import change is not visible there.
 
@@ -95,7 +95,7 @@ docker exec fabt-frontend sh -c 'grep -rl "needs DV access" /usr/share/nginx/htm
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, green, on the release code**, including the `Permissions-Policy` assertion with the new value: _fill in the run, its log and id._ Run it again if the release code changes.
+- [x] **Rehearsal within 72 h, green, on the release code**, including the `Permissions-Policy` assertion with the new value: PASS 2026-12-31 23:22Z on the release branch with pom `0.77.0` (`logs/rehearsal-v0.77.0-run2-20261231T2322Z.log`, id 20261231-182255; 174 checks, 0 failed). Run 1 is discarded: the checkout was switched to another branch while it ran. Run it again if the release code changes.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.77.0`, CHANGELOG `[v0.77.0]` with its date, this runbook.
