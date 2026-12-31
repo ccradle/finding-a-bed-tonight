@@ -1037,7 +1037,19 @@ export function reduce(state: DialogueState, event: Event, deps: Deps): Step {
 
 function reduceEvent(state: DialogueState, event: Event, deps: Deps): Step {
   const ctx = state.ctx;
+  if (state.closed && event.type !== 'open') {
+    // Closed: nothing is on screen and nothing starts. An answer that arrives now (a search or a hold that
+    // was still running when the panel closed) is not kept as a message, so it cannot appear when the panel
+    // is opened again. What it taught about which shelters are DV shelters is kept; its list is not.
+    const patch = event.type === 'context' || event.type === 'executed' ? event.patch : undefined;
+    return { state: patch ? { ...state, ctx: { ...mergeContext(ctx, patch), lastResults: [] } } : state, effects: [] };
+  }
   switch (event.type) {
+    case 'close':
+      // The conversation goes when the panel closes. It used to go when the panel was next opened, so the old
+      // one was in the page for one render (#370).
+      return { state: { ...initialState({ ...ctx, lastResults: [] }), closed: true }, effects: [] };
+
     case 'open':
       // Opened again: the messages go, so the list they showed goes too. A question about it would be answered
       // from nothing on screen. Which shelters are DV shelters is still remembered.

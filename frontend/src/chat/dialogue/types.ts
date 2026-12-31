@@ -220,10 +220,14 @@ export interface DialogueState {
   ctx: Context;
   /** chat asked which shelter a rules question is about: the next message may name it */
   askedRule?: Rule;
+  /** the panel is closed: the conversation is gone, and nothing is added to it until it is opened again (#370) */
+  closed?: boolean;
 }
 
 export type Event =
   | { type: 'open' }
+  /** the panel closed: the conversation is cleared now, not when the panel is next opened */
+  | { type: 'close' }
   | { type: 'utterance'; text: string }
   | { type: 'chip'; chip: Chip }
   | { type: 'cancel' }

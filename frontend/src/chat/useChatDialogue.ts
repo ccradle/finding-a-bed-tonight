@@ -126,7 +126,8 @@ export function useChatDialogue({ open, onClose }: { open: boolean; onClose: () 
       if (cancelled) return;
       dispatch({ type: 'context', patch: { myHolds, myShelters } });
     })();
-    return () => { cancelled = true; };
+    // closing clears the conversation at once, so the next opening never renders the old one (#370)
+    return () => { cancelled = true; dispatch({ type: 'close' }); };
     // roles is stable for a session; re-running on every roles identity change would re-greet
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, dispatch]);
