@@ -22,6 +22,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The chat's microphone button could never work (#342).** The site told browsers that no page may use the microphone, so pressing the button in chat failed every time. The site's own pages may now ask for the microphone (`Permissions-Policy: microphone=(self)`); content from any other site still may not, and the camera stays off for everyone. The browser still asks the person for permission first. If the microphone is ever forbidden again, the button is hidden instead of failing. The tests did not catch this because they replaced the browser's speech feature with a stand-in; they now check the header as well.
 
+- **A load test changed what a demo user sees (#409).** The notification load test signed in as the demo DV coordinator and marked that user's notifications read. On a database kept between runs, a browser test of the critical-notification banner then had nothing to show and failed. The load test now creates and uses its own coordinator. Tests only; nothing changes for people using the application.
+
 ## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
 
 An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.
