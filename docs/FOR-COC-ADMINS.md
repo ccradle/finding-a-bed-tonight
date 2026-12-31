@@ -125,6 +125,8 @@ The analytics module includes HIC/PIT data export aligned with the HUD Inventory
 
 **DV shelters:** Combined into a single row in both exports, never listed one by one. The row is left out altogether unless at least 3 DV shelters have beds in it and the combined total is at least 5 beds; the PIT row, which is a count of people, is also left out when it would show 1 to 4 people (small-count protection). A DV shelter that is on file but reports no beds does not count toward the 3. DV shelters report HMISParticipation=2 (Comparable Database).
 
+**DV shelters on the Analytics tab:** The utilization chart and its figures never list a DV shelter, for any admin. The capacity table includes DV beds in a day's totals only for an admin with DV access, and only on a day when the combined DV figure could be published under the same rule (at least 3 DV shelters with beds, at least 5 beds, and no count of people between 1 and 4). On other days the totals are for the other shelters alone, so a total never gives away a DV figure that is being held back.
+
 **Important clarification:** The export is designed to support HUD reporting requirements. It has not been certified by HUD. You should review exported data against your existing submission process before relying on it as your sole source.
 
 The [CoC Analytics SPM Mapping](coc-analytics-spm-mapping.md) document details how platform metrics align with HUD System Performance Measures.

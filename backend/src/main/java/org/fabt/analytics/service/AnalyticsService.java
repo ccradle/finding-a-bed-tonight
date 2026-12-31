@@ -67,6 +67,7 @@ public class AnalyticsService {
 
     /**
      * Utilization rates over time from daily_utilization_summary (not raw snapshots).
+     * DV shelters are left out for every caller: this answer lists shelters one by one.
      */
     public Map<String, Object> getUtilization(UUID tenantId, LocalDate from, LocalDate to, String granularity) {
         String cacheKey = from + ":" + to + ":" + granularity + callerSuffix();
@@ -125,7 +126,8 @@ public class AnalyticsService {
     }
 
     /**
-     * Total system capacity over time, beds added/removed.
+     * Total system capacity over time, beds added/removed. DV beds are in a day's totals only for an
+     * admin with DV access, and only when that day's combined DV figure may be published.
      */
     public Map<String, Object> getCapacity(UUID tenantId, LocalDate from, LocalDate to) {
         String cacheKey = from + ":" + to + callerSuffix();
@@ -134,25 +136,62 @@ public class AnalyticsService {
                 CacheNames.ANALYTICS_CAPACITY, cacheKey, (Class<Map<String, Object>>) (Class<?>) Map.class);
         if (cached.isPresent()) return cached.get();
 
-        // Current total beds from latest snapshots
-        List<Map<String, Object>> capacityByDate = analyticsJdbc.queryForList(
+        // Latest snapshot of each shelter and group on each day, with DV shelters counted apart.
+        // A caller without DV access reads no DV rows at all (row-level security), so their DV sums are zero.
+        List<Map<String, Object>> byDate = analyticsJdbc.queryForList(
                 """
-                SELECT DATE(snapshot_ts) AS snapshot_date,
-                       SUM(beds_total) AS total_beds,
-                       SUM(beds_occupied) AS total_occupied,
-                       SUM(beds_on_hold) AS total_on_hold
+                SELECT snapshot_date,
+                       COUNT(*) FILTER (WHERE NOT dv) AS open_rows,
+                       COALESCE(SUM(beds_total) FILTER (WHERE NOT dv), 0) AS total_beds,
+                       COALESCE(SUM(beds_occupied) FILTER (WHERE NOT dv), 0) AS total_occupied,
+                       COALESCE(SUM(beds_on_hold) FILTER (WHERE NOT dv), 0) AS total_on_hold,
+                       COUNT(DISTINCT shelter_id) FILTER (WHERE dv AND beds_total > 0) AS dv_shelters,
+                       COALESCE(SUM(beds_total) FILTER (WHERE dv), 0) AS dv_beds,
+                       COALESCE(SUM(beds_occupied) FILTER (WHERE dv), 0) AS dv_occupied,
+                       COALESCE(SUM(beds_on_hold) FILTER (WHERE dv), 0) AS dv_on_hold
                 FROM (
-                    SELECT DISTINCT ON (shelter_id, population_type, DATE(snapshot_ts))
-                           shelter_id, population_type, beds_total, beds_occupied,
-                           beds_on_hold, snapshot_ts
-                    FROM bed_availability
-                    WHERE tenant_id = ? AND snapshot_ts BETWEEN ?::date AND (?::date + INTERVAL '1 day')
-                    ORDER BY shelter_id, population_type, DATE(snapshot_ts), snapshot_ts DESC
+                    SELECT DISTINCT ON (ba.shelter_id, ba.population_type, DATE(ba.snapshot_ts))
+                           ba.shelter_id, ba.beds_total, ba.beds_occupied, ba.beds_on_hold,
+                           DATE(ba.snapshot_ts) AS snapshot_date, s.dv_shelter AS dv
+                    FROM bed_availability ba
+                    JOIN shelter s ON s.id = ba.shelter_id
+                    WHERE ba.tenant_id = ? AND ba.snapshot_ts BETWEEN ?::date AND (?::date + INTERVAL '1 day')
+                    ORDER BY ba.shelter_id, ba.population_type, DATE(ba.snapshot_ts), ba.snapshot_ts DESC
                 ) latest
-                GROUP BY DATE(snapshot_ts)
-                ORDER BY DATE(snapshot_ts)
+                GROUP BY snapshot_date
+                ORDER BY snapshot_date
                 """,
                 tenantId, from, to);
+
+        // DV beds are part of a day's totals only when that day's combined DV figure may be published
+        // (#425, the small-count rule of #259). Otherwise the total would give away what the DV
+        // summary holds back. DV shelters never appear as rows of their own.
+        boolean dvAccess = TenantContext.getDvAccess();
+        List<Map<String, Object>> capacityByDate = new ArrayList<>();
+        for (Map<String, Object> day : byDate) {
+            long beds = number(day, "total_beds");
+            long occupied = number(day, "total_occupied");
+            long onHold = number(day, "total_on_hold");
+            long dvBeds = number(day, "dv_beds");
+            long dvOccupied = number(day, "dv_occupied");
+            boolean dvIncluded = dvBeds > 0
+                    && DvAggregatePolicy.forOccupancy(number(day, "dv_shelters"), dvBeds, dvOccupied).publish();
+            if (dvIncluded) {
+                beds += dvBeds;
+                occupied += dvOccupied;
+                onHold += number(day, "dv_on_hold");
+            } else if (number(day, "open_rows") == 0) {
+                continue; // a day with nothing but DV figures that are held back
+            }
+            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("snapshot_date", day.get("snapshot_date"));
+            row.put("total_beds", beds);
+            row.put("total_occupied", occupied);
+            row.put("total_on_hold", onHold);
+            // told only to an admin who has DV access, so they know what the total contains
+            if (dvAccess) row.put("dv_included", dvIncluded);
+            capacityByDate.add(row);
+        }
 
         Map<String, Object> result = new HashMap<>();
         result.put("from", from.toString());
@@ -161,6 +200,11 @@ public class AnalyticsService {
 
         cacheService.put(CacheNames.ANALYTICS_CAPACITY, cacheKey, result, CACHE_TTL);
         return result;
+    }
+
+    private static long number(Map<String, Object> row, String column) {
+        Object value = row.get(column);
+        return value == null ? 0L : ((Number) value).longValue();
     }
 
     /**

@@ -2,6 +2,7 @@ package org.fabt.analytics;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.fabt.BaseIntegrationTest;
@@ -119,44 +120,121 @@ class AnalyticsIntegrationTest extends BaseIntegrationTest {
         assertTrue(response.getBody().containsKey("dailyCapacity"));
     }
 
-    // --- DV figures never reach an admin without dvAccess, whoever asked first ---
+    // --- DV in capacity and utilization (#425). One DV shelter is too few to publish, so nobody's
+    //     totals contain it, and no DV shelter is ever listed, whoever asked first. ---
     @Test
     @SuppressWarnings("unchecked")
-    void capacityAndUtilization_forAdminWithoutDvAccess_leaveOutDvShelters_whoeverAskedFirst() {
+    void capacityAndUtilization_leaveOutADvFigureTooSmallToPublish_forEveryAdmin() {
+        DvAnalyticsTenant t = dvAnalyticsTenant();
+        UUID open = t.shelter(false, 20, 0);
+        UUID dv = t.shelter(true, 7, 0);
+
+        // the admin with dvAccess asks first, so their figures are the ones saved
+        for (HttpHeaders who : List.of(t.withDv, t.withoutDv)) {
+            var day = ((List<Map<String, Object>>) analytics("/capacity" + t.range, who).get("dailyCapacity")).get(0);
+            assertEquals(20L, ((Number) day.get("total_beds")).longValue(), "one DV shelter is never part of a total");
+            assertEquals(who == t.withDv ? Boolean.FALSE : null, day.get("dv_included"));
+            assertEquals(Set.of(open.toString()), shelterIds(analytics("/utilization" + t.range + "&granularity=daily", who)));
+        }
+        assertNotNull(dv);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void capacity_includesDvBedsForAnAdminWithDvAccess_onlyWhileTheCombinedFigureIsPublishable() {
+        DvAnalyticsTenant t = dvAnalyticsTenant();
+        UUID open = t.shelter(false, 20, 4);
+        List<UUID> dvShelters = List.of(t.shelter(true, 7, 3), t.shelter(true, 6, 2), t.shelter(true, 5, 0));
+
+        var withDv = ((List<Map<String, Object>>) analytics("/capacity" + t.range, t.withDv).get("dailyCapacity")).get(0);
+        assertEquals(38L, ((Number) withDv.get("total_beds")).longValue(), "3 DV shelters, 18 beds, 5 people: publishable");
+        assertEquals(9L, ((Number) withDv.get("total_occupied")).longValue());
+        assertEquals(Boolean.TRUE, withDv.get("dv_included"));
+
+        var withoutDv = ((List<Map<String, Object>>) analytics("/capacity" + t.range, t.withoutDv).get("dailyCapacity")).get(0);
+        assertEquals(20L, ((Number) withoutDv.get("total_beds")).longValue());
+        assertEquals(4L, ((Number) withoutDv.get("total_occupied")).longValue());
+        assertFalse(withoutDv.containsKey("dv_included"), "an admin without DV access is told nothing about DV");
+
+        // even when the combined figure is publishable, no DV shelter is listed on its own
+        for (HttpHeaders who : List.of(t.withDv, t.withoutDv)) {
+            Map<String, Object> utilization = analytics("/utilization" + t.range + "&granularity=daily", who);
+            assertEquals(Set.of(open.toString()), shelterIds(utilization));
+            assertEquals(1, ((Number) utilization.get("dataPoints")).intValue());
+        }
+        assertEquals(3, dvShelters.size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void capacity_leavesOutDvBeds_whenFewerThanFivePeopleAreInDvShelters() {
+        DvAnalyticsTenant t = dvAnalyticsTenant();
+        t.shelter(false, 20, 4);
+        t.shelter(true, 7, 2);
+        t.shelter(true, 6, 1);
+        t.shelter(true, 5, 0);
+
+        var day = ((List<Map<String, Object>>) analytics("/capacity" + t.range, t.withDv).get("dailyCapacity")).get(0);
+        assertEquals(20L, ((Number) day.get("total_beds")).longValue(), "3 people in DV shelters is too few to publish");
+        assertEquals(4L, ((Number) day.get("total_occupied")).longValue());
+        assertEquals(Boolean.FALSE, day.get("dv_included"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void capacity_hasNoDay_whenTheOnlyFiguresAreDvFiguresHeldBack() {
+        DvAnalyticsTenant t = dvAnalyticsTenant();
+        t.shelter(true, 7, 0);
+
+        assertTrue(((List<Map<String, Object>>) analytics("/capacity" + t.range, t.withDv).get("dailyCapacity")).isEmpty());
+        assertTrue(((List<Map<String, Object>>) analytics("/capacity" + t.range, t.withoutDv).get("dailyCapacity")).isEmpty());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Set<String> shelterIds(Map<String, Object> utilization) {
+        return ((List<Map<String, Object>>) utilization.get("details")).stream()
+                .map(d -> String.valueOf(d.get("shelterId"))).collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** A tenant of its own, an admin with DV access and one without, and shelters with one snapshot today. */
+    private final class DvAnalyticsTenant {
+        final UUID tenant;
+        final HttpHeaders withDv;
+        final HttpHeaders withoutDv;
+        final String range;
+
+        DvAnalyticsTenant(UUID tenant, HttpHeaders withDv, HttpHeaders withoutDv) {
+            this.tenant = tenant;
+            this.withDv = withDv;
+            this.withoutDv = withoutDv;
+            java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+            this.range = "?from=" + today.minusDays(2) + "&to=" + today.plusDays(1);
+        }
+
+        UUID shelter(boolean dv, int beds, int occupied) {
+            UUID id = UUID.randomUUID();
+            String group = dv ? "DV_SURVIVOR" : "SINGLE_ADULT";
+            TenantContext.runWithContext(tenant, true, () -> {
+                jdbcTemplate.update("INSERT INTO shelter (id, tenant_id, name, dv_shelter, shelter_type, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, NOW(), NOW())", id, tenant, "S-" + id, dv, dv ? "DV" : "EMERGENCY");
+                jdbcTemplate.update("INSERT INTO bed_availability (id, shelter_id, tenant_id, population_type, beds_total, beds_occupied, "
+                        + "beds_on_hold, accepting_new_guests, snapshot_ts, updated_by) VALUES (?, ?, ?, ?, ?, ?, 0, true, NOW(), 'test')",
+                        UUID.randomUUID(), id, tenant, group, beds, occupied);
+                jdbcTemplate.update("INSERT INTO daily_utilization_summary (tenant_id, shelter_id, population_type, summary_date, "
+                        + "avg_utilization, max_occupied, min_available, snapshot_count) VALUES (?, ?, ?, CURRENT_DATE, 0.5, 1, 1, 1)",
+                        tenant, id, group);
+            });
+            return id;
+        }
+    }
+
+    private DvAnalyticsTenant dvAnalyticsTenant() {
         authHelper.setupTestTenant("analytics-dv-" + UUID.randomUUID().toString().substring(0, 8));
         UUID tenant = authHelper.getTestTenantId();
         HttpHeaders withDv = authHelper.headersForUser(authHelper.setupUserWithDvAccess(
                 "dv-" + UUID.randomUUID() + "@test.fabt.org", "Admin With", new String[]{"COC_ADMIN"}));
         authHelper.setupCocAdminUser();
-        HttpHeaders withoutDv = authHelper.cocAdminHeaders();
-
-        UUID open = UUID.randomUUID();
-        UUID dv = UUID.randomUUID();
-        TenantContext.runWithContext(tenant, true, () -> {
-            for (UUID id : List.of(open, dv)) {
-                jdbcTemplate.update("INSERT INTO shelter (id, tenant_id, name, dv_shelter, shelter_type, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, NOW(), NOW())", id, tenant, "S-" + id, id.equals(dv), id.equals(dv) ? "DV" : "EMERGENCY");
-                jdbcTemplate.update("INSERT INTO bed_availability (id, shelter_id, tenant_id, population_type, beds_total, beds_occupied, "
-                        + "beds_on_hold, accepting_new_guests, snapshot_ts, updated_by) VALUES (?, ?, ?, ?, ?, 0, 0, true, NOW(), 'test')",
-                        UUID.randomUUID(), id, tenant, id.equals(dv) ? "DV_SURVIVOR" : "SINGLE_ADULT", id.equals(dv) ? 7 : 20);
-                jdbcTemplate.update("INSERT INTO daily_utilization_summary (tenant_id, shelter_id, population_type, summary_date, "
-                        + "avg_utilization, max_occupied, min_available, snapshot_count) VALUES (?, ?, ?, CURRENT_DATE, 0.5, 1, 1, 1)",
-                        tenant, id, id.equals(dv) ? "DV_SURVIVOR" : "SINGLE_ADULT");
-            }
-        });
-        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
-        String range = "?from=" + today.minusDays(2) + "&to=" + today.plusDays(1);
-
-        // the admin with dvAccess asks first, so their figures are the ones saved
-        for (HttpHeaders who : List.of(withDv, withoutDv)) {
-            long expectedBeds = who == withDv ? 27 : 20;
-            List<String> expectedShelters = who == withDv ? List.of(open.toString(), dv.toString()) : List.of(open.toString());
-            var capacity = (List<Map<String, Object>>) analytics("/capacity" + range, who).get("dailyCapacity");
-            assertEquals(expectedBeds, ((Number) capacity.get(0).get("total_beds")).longValue());
-            var details = (List<Map<String, Object>>) analytics("/utilization" + range + "&granularity=daily", who).get("details");
-            assertEquals(new java.util.HashSet<>(expectedShelters),
-                    details.stream().map(d -> String.valueOf(d.get("shelterId"))).collect(java.util.stream.Collectors.toSet()));
-        }
+        return new DvAnalyticsTenant(tenant, withDv, authHelper.cocAdminHeaders());
     }
 
     private Map<String, Object> analytics(String path, HttpHeaders headers) {

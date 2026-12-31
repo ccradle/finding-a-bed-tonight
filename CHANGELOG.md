@@ -28,6 +28,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The chat kept the last conversation until it was opened again (#370).** Closing the chat panel left the conversation in memory, and it was in the page for an instant the next time the panel opened, before the new conversation replaced it. The conversation is now cleared the moment the panel closes, and an answer that arrives after closing is not kept. A browser test watches every change to the page while the panel reopens.
 
+- **Analytics could show DV shelters one by one, and totals could give away a held-back DV figure (#425).** For an admin with DV access, the utilization figures listed each DV shelter by day, and the capacity totals always contained the DV beds, even when the combined DV figure was being held back as too small. Now no DV shelter is ever listed in utilization, for any admin, and DV beds are part of a day's capacity total only when that day's combined DV figure may be published. An admin with DV access sees smaller capacity totals on days when the DV figure is held back; each day says whether DV is included. Nothing changes for an admin without DV access.
+
 ## [v0.76.0] — 2026-12-29 — My Requests: bed holds and screening requests on one page
 
 An outreach worker's screening requests now have a place of their own. "My Holds" becomes "My Requests": one page with a worker's bed holds and, for people with DV access, their screening requests, with the intake phone as a call link once a shelter accepts. The search page shows the requests above the results and confirms when one is sent. No migration and no new setting. Everyone signs in again once.
