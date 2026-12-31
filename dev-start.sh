@@ -66,12 +66,14 @@ if [[ "${1:-}" == "stop" ]]; then
         IS_WINDOWS=true
     fi
 
+    # `|| true`: with nothing listening, grep finds no line and `set -o pipefail` would end the
+    # script here, before the containers are taken down.
     # Find the actual JVM PID by port. spring-boot:run forks a child JVM, so
     # .pid-backend holds the Maven PID, not the JVM PID.
     if $IS_WINDOWS; then
-        JAVA_PID=$(netstat -ano 2>/dev/null | grep ":8080 .*LISTENING" | awk '{print $NF}' | head -1)
+        JAVA_PID=$(netstat -ano 2>/dev/null | grep ":8080 .*LISTENING" | awk '{print $NF}' | head -1 || true)
     else
-        JAVA_PID=$(lsof -ti:8080 2>/dev/null | head -1)
+        JAVA_PID=$(lsof -ti:8080 2>/dev/null | head -1 || true)
     fi
 
     BACKEND_STOPPED=false
@@ -112,9 +114,35 @@ if [[ "${1:-}" == "stop" ]]; then
     fi
     $BACKEND_STOPPED && log "Backend stopped." || true
 
+    # .pid-frontend holds the npm wrapper's PID. Vite is a child of it and outlives it
+    # on Windows (#430), so find the listener on 5173 as well, the way the backend is found.
+    # Only a Vite that belongs to this checkout is stopped; anything else on 5173 is left
+    # alone and reported below.
     if [[ -f .pid-frontend ]]; then
-        kill "$(cat .pid-frontend)" 2>/dev/null && log "Frontend stopped." || true
+        kill "$(cat .pid-frontend)" 2>/dev/null || true
         rm -f .pid-frontend
+    fi
+    if $IS_WINDOWS; then
+        VITE_PID=$(netstat -ano 2>/dev/null | grep ":5173 .*LISTENING" | awk '{print $NF}' | head -1 || true)
+    else
+        VITE_PID=$(lsof -ti:5173 2>/dev/null | head -1 || true)
+    fi
+    if [[ -n "${VITE_PID:-}" && "$VITE_PID" != "0" ]]; then
+        if $IS_WINDOWS; then
+            VITE_CMD=$(powershell.exe -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=$VITE_PID').CommandLine" 2>/dev/null | tr -d '\r' | tr '\\' '/' || true)
+            HERE=$(pwd -W 2>/dev/null | tr '\\' '/')
+        else
+            VITE_CMD=$(ps -o args= -p "$VITE_PID" 2>/dev/null; readlink -f "/proc/$VITE_PID/cwd" 2>/dev/null || lsof -a -p "$VITE_PID" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' || true)
+            HERE=$(pwd)
+        fi
+        if [[ "$VITE_CMD" == *vite* && "${VITE_CMD,,}" == *"${HERE,,}/frontend"* ]]; then
+            if $IS_WINDOWS; then
+                powershell.exe -NoProfile -Command "Stop-Process -Id $VITE_PID -Force" 2>/dev/null || true
+            else
+                kill "$VITE_PID" 2>/dev/null || true
+            fi
+            log "Frontend stopped (Vite PID $VITE_PID)."
+        fi
     fi
     # Tear down all containers including optional profiles (including nginx dev proxy).
     # Include docker-compose.dev-observability.yml so `down` uses the same override
@@ -122,7 +150,20 @@ if [[ "${1:-}" == "stop" ]]; then
     docker compose -f docker-compose.yml -f docker-compose.dev-nginx.yml \
         -f docker-compose.dev-observability.yml \
         --profile observability --profile oauth2 --profile nginx down 2>/dev/null && log "All containers stopped." || true
-    log "All services stopped."
+    # Say so when a port of ours is still taken, instead of reporting a clean stop.
+    STILL=""
+    for PORT in 8080 8081 5173; do
+        if $IS_WINDOWS; then
+            netstat -ano 2>/dev/null | grep -q ":$PORT .*LISTENING" && STILL="$STILL $PORT"
+        else
+            lsof -ti:"$PORT" >/dev/null 2>&1 && STILL="$STILL $PORT"
+        fi
+    done
+    if [[ -n "$STILL" ]]; then
+        warn "Still in use after stop:$STILL. Another program holds it; it was not started from this checkout, or could not be stopped."
+    else
+        log "All services stopped."
+    fi
     exit 0
 fi
 
