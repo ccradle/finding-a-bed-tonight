@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * task 7.1). Feeds the same parser as typed text; nothing here is sent to FABT.
  *
  * - Hidden entirely when the Web Speech API is absent (`supported === false`).
+ * - Hidden as well when the page's Permissions-Policy forbids the microphone (#342).
  * - `lang` comes from the UI locale (en-US / es-US), `interimResults` off.
  * - Requests on-device processing (`processLocally`) where the browser exposes it
  *   (desktop Chrome 139+, Edge). Android Chrome and iOS Safari are cloud-based:
@@ -32,6 +33,21 @@ function getCtor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/**
+ * Whether the page may use the microphone at all. The site's `Permissions-Policy`
+ * header decides this before any prompt: with `microphone=()` the browser refuses
+ * every request, so a microphone button would only ever fail (#342).
+ *
+ * Chromium browsers can say what the policy allows. Where the browser cannot say
+ * (Safari, Firefox), the answer is "not known to be forbidden" and the button stays.
+ */
+export function microphoneAllowedByPolicy(doc: unknown = typeof document === 'undefined' ? undefined : document): boolean {
+  const d = doc as { featurePolicy?: { allowsFeature?: (feature: string) => boolean }; permissionsPolicy?: { allowsFeature?: (feature: string) => boolean } } | undefined;
+  const policy = d?.permissionsPolicy ?? d?.featurePolicy;
+  if (!policy || typeof policy.allowsFeature !== 'function') return true;
+  try { return policy.allowsFeature('microphone') !== false; } catch { return true; }
+}
+
 export interface SpeechState {
   supported: boolean;
   /** true = on-device requested and accepted; false = vendor service; null = unknown until first start */
@@ -48,7 +64,7 @@ export function useSpeechRecognition(onTranscript: (text: string) => void): Spee
     // so the control can carry the right label before the first press.
     let onDevice: boolean | null = null;
     if (ctor) { try { onDevice = 'processLocally' in new ctor(); } catch { onDevice = null; } }
-    return { supported: ctor !== null, onDevice, listening: false, error: null };
+    return { supported: ctor !== null && microphoneAllowedByPolicy(), onDevice, listening: false, error: null };
   });
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const cbRef = useRef(onTranscript);
@@ -58,7 +74,7 @@ export function useSpeechRecognition(onTranscript: (text: string) => void): Spee
 
   const start = useCallback((lang: 'en' | 'es') => {
     const Ctor = getCtor();
-    if (!Ctor) return;
+    if (!Ctor || !microphoneAllowedByPolicy()) return;
     recRef.current?.abort();
     const rec = new Ctor();
     recRef.current = rec;

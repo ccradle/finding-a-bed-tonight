@@ -1212,13 +1212,14 @@ else
         fail "EDGE_PROTO" "HSTS with X-Forwarded-Proto=https: $HSTS_WITH, without: $HSTS_WITHOUT (expected 1 / 0; pass-through or valve protocol-header broken)"
     fi
     # k2. Permissions-Policy (location-and-map L4): the site's own pages may ask for the device's location
-    #     and nothing else may. Both the static page (nginx) and an API path (Spring, behind nginx) say so.
+    #     (bed search) and its microphone (chat voice input, #342)
+    #     and nothing else may. No other site may use either. Both the static page (nginx) and an API path (Spring, behind nginx) say so.
     for PP_PATH in / /api/v1/version; do
         PP="$(curl -s -D - -o /dev/null -H 'X-Real-IP: 203.0.113.13' "$NGX$PP_PATH" | tr -d '\r' | grep -i '^permissions-policy:' || true)"
-        if [[ "$(printf '%s\n' "$PP" | grep -c .)" -eq 1 ]] && printf '%s' "$PP" | grep -q 'geolocation=(self), microphone=(), camera=()'; then
-            ok "  Permissions-Policy on $PP_PATH: geolocation=(self), microphone=(), camera=() (one header)"
+        if [[ "$(printf '%s\n' "$PP" | grep -c .)" -eq 1 ]] && printf '%s' "$PP" | grep -q 'geolocation=(self), microphone=(self), camera=()'; then
+            ok "  Permissions-Policy on $PP_PATH: geolocation=(self), microphone=(self), camera=() (one header)"
         else
-            fail "EDGE_PERMISSIONS_POLICY" "$PP_PATH sent '$PP' (expected exactly one header with geolocation=(self), microphone=(), camera=())"
+            fail "EDGE_PERMISSIONS_POLICY" "$PP_PATH sent '$PP' (expected exactly one header with geolocation=(self), microphone=(self), camera=())"
         fi
     done
     # l. restore the .env.rehearsal rates and re-assert the rendered file
