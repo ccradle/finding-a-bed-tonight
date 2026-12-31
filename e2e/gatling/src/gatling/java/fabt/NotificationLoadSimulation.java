@@ -29,7 +29,7 @@ import static io.gatling.javaapi.http.HttpDsl.status;
  * streams are open and bed counts change every second, each change being sent to all the streams.
  *
  * Setup starts and ends surges, because each one leaves two notifications for every coordinator.
- * The bell users are therefore many sessions of one coordinator.
+ * The bell users are therefore many sessions of one coordinator, which the test creates for itself.
  */
 public class NotificationLoadSimulation extends FabtSimulation {
 
@@ -38,7 +38,9 @@ public class NotificationLoadSimulation extends FabtSimulation {
     private static final int STREAMS = 50;
     private static final Duration HALF = Duration.ofSeconds(35);
 
-    private static final String COORDINATOR_TOKEN = acquireToken("dv-coordinator@dev.fabt.org", "admin123");
+    // The test's own coordinator: it marks notifications read, and the seeded coordinators'
+    // notifications are what the browser tests look at (#409).
+    private static final String COORDINATOR_TOKEN = loadTestUserToken("load-coordinator@dev.fabt.org", "Load test coordinator", "COORDINATOR");
     private static final List<String> TOKENS = outreachWorkerTokens(STREAMS);
 
     private static final HttpClient CLIENT = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();

@@ -60,28 +60,36 @@ public abstract class FabtSimulation extends Simulation {
      * them because the server limits the streams one user may hold and closes the oldest beyond that.
      */
     protected static List<String> outreachWorkerTokens(int count) {
-        return IntStream.rangeClosed(1, count).parallel().mapToObj(i -> {
-            String email = "load-outreach-" + i + "@dev.fabt.org";
-            HttpRequest create = HttpRequest.newBuilder(URI.create(BASE_URL + "/api/v1/users"))
-                    .header("Authorization", "Bearer " + COCADMIN_TOKEN)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(String.format(
-                            "{\"email\":\"%s\",\"displayName\":\"Load test %d\",\"password\":\"LoadTest-2026!\",\"roles\":[\"OUTREACH_WORKER\"]}",
-                            email, i)))
-                    .build();
-            try {
-                int status = SETUP_CLIENT.send(create, HttpResponse.BodyHandlers.discarding()).statusCode();
-                if (status != 201 && status != 409) {
-                    throw new IllegalStateException("Creating a load test user answered " + status);
-                }
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
+        return IntStream.rangeClosed(1, count).parallel()
+                .mapToObj(i -> loadTestUserToken("load-outreach-" + i + "@dev.fabt.org", "Load test " + i, "OUTREACH_WORKER"))
+                .toList();
+    }
+
+    /**
+     * Signs in a user that belongs to the load tests, creating it when it is missing. A load test
+     * that changes what a user sees (marking notifications read, for one) uses its own user, so the
+     * seeded demo users are left as the browser tests expect them (#409).
+     */
+    protected static String loadTestUserToken(String email, String displayName, String role) {
+        HttpRequest create = HttpRequest.newBuilder(URI.create(BASE_URL + "/api/v1/users"))
+                .header("Authorization", "Bearer " + COCADMIN_TOKEN)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(String.format(
+                        "{\"email\":\"%s\",\"displayName\":\"%s\",\"password\":\"LoadTest-2026!\",\"roles\":[\"%s\"]}",
+                        email, displayName, role)))
+                .build();
+        try {
+            int status = SETUP_CLIENT.send(create, HttpResponse.BodyHandlers.discarding()).statusCode();
+            if (status != 201 && status != 409) {
+                throw new IllegalStateException("Creating a load test user answered " + status);
             }
-            return acquireToken(email, "LoadTest-2026!");
-        }).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+        return acquireToken(email, "LoadTest-2026!");
     }
 
     protected HttpProtocolBuilder httpProtocol = http
