@@ -101,15 +101,15 @@ curl -s -o /dev/null -m 15 -w '%{http_code}\n' https://geocoding.geo.census.gov/
 ## 4. Pre-Deploy Gates
 
 - [x] **Rehearsal within 72 h, green, on the release code**: PASS 2027-01-01 15:27Z on the release branch with pom `0.78.0` (`logs/rehearsal-v0.78.0-run1-20270101T1527Z.log`, id 20270101-102732; the checkout stayed on the release branch throughout). Step 8.11b, the rotation drill, passed on schema 106: routine with its window, immediate with none, both audited. Step 3's file-owner check ran for both images (user 65534), the first release rehearsal in which it did (#436). The three lines under `WARNINGS` are the two known ones in #440 (the mail drill cannot tell a new password from a cached one; no `api_addr` line yet); neither concerns what this release changes. Run it again if the release code changes.
-- [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
-- [ ] **Legal-language scan** — 0 flagged in tracked files.
-- [ ] **Release PR merged; CI green on main** — pom `0.78.0`, CHANGELOG `[v0.78.0]` with its date, this runbook.
-- [ ] **Re-login notice, or the operator's waiver.**
-- [ ] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
-- [ ] **Git tag + GitHub release** — notes lead with the key rotation and say that the address lookup contacts an outside service.
-- [ ] **SSH access confirmed.**
-- [ ] **VM: before-values** — bundle hash; errors in 24 h; active alerts; the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
+- [x] **Legal-language scan** — 0 flagged in tracked files.
+- [x] **Release PR merged; CI green on main** — pom `0.78.0`, CHANGELOG `[v0.78.0]` with its date, this runbook.
+- [x] **Re-login notice, or the operator's waiver.** Waived by the operator, 2027-01-01.
+- [x] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
+- [x] **Git tag + GitHub release** — notes lead with the key rotation and say that the address lookup contacts an outside service.
+- [x] **SSH access confirmed.**
+- [x] **VM: before-values** — bundle hash; errors in 24 h; active alerts; the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -233,14 +233,30 @@ DELETE FROM flyway_schema_history WHERE version = '106';
 
 ## 8. Post-Deploy Housekeeping
 
-- [ ] `project_live_deployment_status.md` — v0.78.0; both image ids; bundle hash; HWM 106; 36 rules.
-- [ ] Execution record below.
+- [x] `project_live_deployment_status.md` — v0.78.0; both image ids; bundle hash; HWM 106; 36 rules.
+- [x] Execution record below.
 - [ ] At least 24 h after: remove the `v0.73.x` to `v0.76.0` image tags. After a week: the v0.77.0 and v0.78.0 dumps (the dump alert fires at 10 days).
 - [ ] First live rotation of the platform signing key: its own operator go, by `docs/operations/runbooks/rotate-platform-jwt-key.md`; then the ledger entry.
-- [ ] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
+- [x] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
 
 ---
 
 ## 9. Execution record
 
-_Not yet deployed._
+**Deployed 2027-01-01, live at 16:59Z.** Operator go: "Waive and deploy". Re-login notice waived.
+
+| Step | Result |
+|---|---|
+| Before (16:57Z) | v0.77.0 / build 0.77.0 / HWM 105 / one key row `1|t|32`, 6 columns / 36 rules / 0 alerts / 9 containers / 0 exported vars / umask 0002 / 0 backend errors in 24 h; the Census service answers 200 from the host; bundle `index-Qkqb9Jpw.js` |
+| §5.0 dump | `fabt-pre-v0.78.0-20270101-165740.dump`, 4.4 MB, mode 600, 43 tables; its own SSH command, umask 0002 |
+| Script | Copied to the VM, checksums equal, started detached in a new SSH command at 16:57:57Z |
+| §5.1 to §5.3 | Last-good tags kept; tag `v0.78.0`; window exactly `V106__platform_key_rotation.sql`; one `finding-a-bed-tonight-0.78.0.jar` holding V106; both images built; image reads its JAR, `same-jar`; frontend image carries the address lookup |
+| §5.4 | Recreate at 16:59:10Z; backend UP and script done at 16:59:27Z. Flyway: "Successfully applied 1 migration", now at v106. |
+| §6.1 (17:00Z) | `{"version":"0.78"}` / build 0.78.0 / 9 containers / HWM 106, V106 success / key row `1|t|t|t|32`, untouched / `fabt_app` rights `f|t` / 36 rules, 0 unhealthy / JAR `-rw-r--r--` / rotate, geocode and missing-coordinates without sign-in 401 / backup metric 1 / 0 alerts / 0 errors; bundle `index-KPNEVhpl.js` |
+| §6.2 smoke | 23 of 23 passed on the first attempt, from the operator laptop (`logs/post-deploy-smoke-v0.78.0.log`) |
+| §6.3, by API on the VM as the demo CoC admin | A public landmark address: `FOUND`, one candidate, coordinates correct to the building. `"dvShelter": true`: 400 `shelter.geocode.dv_address_not_sent`. Missing-coordinates: `{"count":0}`. The looked-up address does not appear in the backend log. 0 errors after. |
+| §6.3, platform operator | The operator signed in as platform operator with an authenticator code after the deploy: works. |
+| §6.3, not done | The shelter form and the Shelters tab were not opened by hand in a browser on the live site. |
+| Rollback images | `fabt-backend:v0.77.0-lastgood`, `fabt-frontend:v0.77.0-lastgood` |
+
+**No key was rotated.** The first live rotation remains a separate operator step.
