@@ -55,6 +55,14 @@ function SheltersTab() {
 
   useEffect(() => { fetchShelters(); }, [fetchShelters]);
 
+  // Active non-DV shelters with no coordinates get no distance in a location search.
+  const [missingCoordinates, setMissingCoordinates] = useState(0);
+  useEffect(() => {
+    api.get<{ count: number }>('/api/v1/shelters/missing-coordinates')
+      .then((r) => setMissingCoordinates(r?.count ?? 0))
+      .catch(() => setMissingCoordinates(0));
+  }, [shelters]);
+
   // C-5 fix: focus dialog on open
   useEffect(() => {
     if (deactivatingId && deactDialogRef.current) deactDialogRef.current.focus();
@@ -123,6 +131,12 @@ function SheltersTab() {
   return (
     <div>
       {error && <ErrorBox message={error} onRetry={fetchShelters} testId="admin-shelters-error" />}
+
+      {missingCoordinates > 0 && (
+        <p data-testid="shelters-missing-coordinates" style={{ margin: '0 0 12px', fontSize: text.sm, color: color.text }}>
+          <FormattedMessage id="admin.shelters.missingCoordinates" values={{ count: missingCoordinates }} />
+        </p>
+      )}
 
       <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <button

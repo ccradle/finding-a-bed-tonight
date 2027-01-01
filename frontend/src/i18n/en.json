@@ -1327,5 +1327,16 @@
   "whatsNew.chatSurge.body": "Type \"start a surge\" in chat, pick a reason and an end time, and confirm. \"End the surge\" ends the active one.",
   "chat.counts.removeTooMany": "You cannot remove {n} beds ({population}): the total is {total}. Nothing was changed.",
   "chat.counts.refusedNow": "The server did not accept those counts; they may have changed a moment ago. Nothing was changed. {population} now: {total} total, {occupied} occupied, {held} held, {overflow} temporary.",
-  "chat.counts.refusedPartial": "The server did not accept one of those counts, and an earlier one in the same message was saved. Check the counts in the form."
+  "chat.counts.refusedPartial": "The server did not accept one of those counts, and an earlier one in the same message was saved. Check the counts in the form.",
+  "shelter.findCoordinates": "Find coordinates from the address",
+  "shelter.findCoordinates.busy": "Looking up the address…",
+  "shelter.findCoordinates.hint": "Sends the street address above to the US Census Bureau's address service. Not available for a DV shelter, and do not use it for an address that must stay private.",
+  "shelter.findCoordinates.found": "Matched: {address}. Latitude {latitude}, longitude {longitude}.",
+  "shelter.findCoordinates.several": "{count} addresses matched; this is the first. Check it before you use it.",
+  "shelter.findCoordinates.accept": "Use these coordinates",
+  "shelter.findCoordinates.reject": "Don't use them",
+  "shelter.findCoordinates.notFound": "No match for that address. Check the street, city, state and ZIP code, or type the coordinates.",
+  "shelter.findCoordinates.unavailable": "The address service did not answer. Try again later, or type the coordinates.",
+  "shelter.findCoordinates.failed": "The lookup could not be done. Type the coordinates instead.",
+  "admin.shelters.missingCoordinates": "{count, plural, one {# active shelter has} other {# active shelters have}} no coordinates, so a location search shows no distance for {count, plural, one {it} other {them}}. Open a shelter to add them."
 }

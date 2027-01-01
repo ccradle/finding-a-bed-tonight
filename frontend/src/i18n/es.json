@@ -1327,5 +1327,16 @@
   "whatsNew.chatSurge.body": "Escribe \"activar emergencia\" en el chat, elige una razón y una hora de fin, y confirma. \"Terminar la emergencia\" termina la que está activa.",
   "chat.counts.removeTooMany": "No puedes quitar {n} camas ({population}): el total es {total}. No se cambió nada.",
   "chat.counts.refusedNow": "El servidor no aceptó esos conteos; puede que hayan cambiado hace un momento. No se cambió nada. {population} ahora: {total} en total, {occupied} ocupadas, {held} reservadas, {overflow} temporales.",
-  "chat.counts.refusedPartial": "El servidor no aceptó uno de esos conteos, y otro anterior del mismo mensaje sí se guardó. Revisa los conteos en el formulario."
+  "chat.counts.refusedPartial": "El servidor no aceptó uno de esos conteos, y otro anterior del mismo mensaje sí se guardó. Revisa los conteos en el formulario.",
+  "shelter.findCoordinates": "Buscar coordenadas a partir de la dirección",
+  "shelter.findCoordinates.busy": "Buscando la dirección…",
+  "shelter.findCoordinates.hint": "Envía la dirección de arriba al servicio de direcciones de la Oficina del Censo de EE. UU. No está disponible para un refugio de violencia doméstica, y no lo use para una dirección que deba mantenerse privada.",
+  "shelter.findCoordinates.found": "Coincidencia: {address}. Latitud {latitude}, longitud {longitude}.",
+  "shelter.findCoordinates.several": "Coincidieron {count} direcciones; esta es la primera. Revísela antes de usarla.",
+  "shelter.findCoordinates.accept": "Usar estas coordenadas",
+  "shelter.findCoordinates.reject": "No usarlas",
+  "shelter.findCoordinates.notFound": "No hay coincidencia para esa dirección. Revise la calle, la ciudad, el estado y el código postal, o escriba las coordenadas.",
+  "shelter.findCoordinates.unavailable": "El servicio de direcciones no respondió. Inténtelo más tarde o escriba las coordenadas.",
+  "shelter.findCoordinates.failed": "No se pudo hacer la búsqueda. Escriba las coordenadas.",
+  "admin.shelters.missingCoordinates": "{count, plural, one {# refugio activo no tiene} other {# refugios activos no tienen}} coordenadas, así que una búsqueda por ubicación no muestra la distancia. Abra un refugio para agregarlas."
 }
