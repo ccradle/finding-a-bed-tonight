@@ -312,7 +312,8 @@ test.describe('Post-deploy smoke tests', () => {
     await expect(page.locator('header').getByTestId('brand-mark')).toBeVisible();
     await expect(page.locator('header')).toBeInViewport();
     // Read-only: the strip is looked at, not dismissed (dismissal is per browser anyway).
-    await expect(page.getByTestId('whats-new-entry-chat-plain-questions')).toBeVisible();
+    // Any entry, not a named one: entries are retired as newer ones arrive, and a named one broke this gate once.
+    await expect(page.getByTestId('whats-new-strip').locator('[data-testid^="whats-new-entry-"]').first()).toBeVisible();
   });
 
   test('19. Chat reaches the Confirm card for a total-beds change and for a surge start, and sends no change (v0.68.0, #316)', async ({ dvCoordinatorPage: coordinator, adminPage: admin }) => {

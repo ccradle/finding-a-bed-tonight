@@ -12,6 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **The search results can be shown on a map the site serves itself (location-and-map L7).** A "Map" button above the results loads the map as its own chunk (about 81 KB gzipped), drawn from one PMTiles file on the site's own address: no request goes to another host and the content-security policy is unchanged. Each marker carries the shelter's open-bed count as text, has the shelter's name as its label, and opens the same card as the list by click, Enter or Space. A DV shelter is never drawn and nothing marks its absence. Offline the button is disabled and says why; a deployment with no map data has no button. `docs/map-tiles.md` says how to supply the file. New dependency: `protomaps-leaflet` 5.1.0 (BSD-3-Clause). Map data © OpenStreetMap contributors. The Spanish text is unreviewed (#396).
 
+### Changed
+- **"What's new" in the app is brought up to date.** Added: the map, searching from a place and My Requests for outreach workers, and the address lookup for CoC admins. Retired: the Bed Maintenance and first chat entries, which newer ones cover. When the strip appears by itself it shows the newest three; the "What's new" link lists them all. The new Spanish text is unreviewed (#396).
+
 ### Removed
 - **`react-leaflet` is no longer a dependency (#445).** It was imported nowhere, so nothing of it was in the built app, and it is under the Hippocratic License 2.1, which is not an OSI-approved licence. The planned map uses plain Leaflet.
 

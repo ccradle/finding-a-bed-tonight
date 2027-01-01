@@ -6,7 +6,7 @@
 
 ## What's new in v0.79.0 (one-paragraph summary)
 
-The search page has a "Map" button above the results (location-and-map L7). Pressing it loads the map as its own chunk and draws it from one PMTiles file on the site's own address; no request goes to another host and the content-security policy is unchanged. Each marker carries the open-bed count as text, has the shelter's name as its label, and opens the same card as the list by click, Enter or Space. A DV shelter is never drawn and nothing marks its absence. Offline the button is disabled and says why; a site with no map data has no button. `react-leaflet`, which nothing imported, is no longer a dependency (#445); `protomaps-leaflet` 5.1.0 is new. The backend's code is unchanged; it is rebuilt so the version it reports matches the release.
+The search page has a "Map" button above the results (location-and-map L7). Pressing it loads the map as its own chunk and draws it from one PMTiles file on the site's own address; no request goes to another host and the content-security policy is unchanged. Each marker carries the open-bed count as text, has the shelter's name as its label, and opens the same card as the list by click, Enter or Space. A DV shelter is never drawn and nothing marks its absence. Offline the button is disabled and says why; a site with no map data has no button. "What's new" in the app announces the map, the place search, My Requests and the address lookup, retires two old entries, and shows the newest three when it appears by itself. `react-leaflet`, which nothing imported, is no longer a dependency (#445); `protomaps-leaflet` 5.1.0 is new. The backend's code is unchanged; it is rebuilt so the version it reports matches the release.
 
 ---
 
@@ -50,6 +50,7 @@ not-applicable:
 ## 2. Scope & Non-Scope
 
 **In scope** (from `git diff --name-status v0.78.0..HEAD`)
+- Frontend: `src/whatsNew/` (four entries added, two retired, the strip shows the newest three by itself) and their text.
 - Frontend: new `src/map/` (`ResultsMap.tsx`, `ShelterMap.tsx`, `mapShelters.ts`, `mapTiles.ts`, `shelterMap.css`); `pages/OutreachSearch.tsx` (the button); `en.json`, `es.json`; `package.json` and its lock (`protomaps-leaflet` 5.1.0 added, `react-leaflet` removed).
 - Frontend image: `infra/docker/nginx.conf.template` gains `location /tiles/` (a real 404 for a missing file, byte ranges, the same security headers); `infra/docker/Dockerfile.frontend` creates the empty directory it serves. **On this server that location is not reached**: the host web server answers `/tiles/` from its static directory first.
 - `pom.xml` `0.79.0`. No backend source change.
@@ -104,7 +105,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-126' https://findabe
 
 ## 4. Pre-Deploy Gates
 
-- [x] **Rehearsal within 72 h, green, on the release code**: PASS 2027-01-01 19:47Z on the release branch with pom `0.79.0` (`logs/rehearsal-v0.79.0-run1-20270101T1946Z.log`, id 20270101-144700; the checkout stayed on the release branch throughout). One `Permissions-Policy` header on pages and the API; the file-owner check ran for both images; Step 8.11b passed. The three lines under `WARNINGS` are the two known ones in #440. The rehearsal stack has no map file, so it exercises the release with no "Map" button; the map itself is covered by the eight browser tests in CI.
+- [x] **Rehearsal within 72 h, green, on the release code**: PASS 2027-01-01 21:27Z on the final code, commit `0e4176ec` with pom `0.79.0` (`logs/rehearsal-v0.79.0-run3-20270101T2126Z.log`, id 20270101-162659; the checkout stayed on that branch throughout). One `Permissions-Policy` header on pages and the API; the file-owner check ran for both images; Step 8.11b passed; all 21 smoke tests passed. The three lines under `WARNINGS` are the two known ones in #440. **Run 1** (19:47Z, id 20270101-144700) passed on the code before the "What's new" update. **Run 2** (21:04Z) FAILED at the smoke gate: smoke test 18 looked for the "What's new" entry `chat-plain-questions` by name, and that entry was retired in this release; the test now looks for any entry. The rehearsal stack has no map file, so it exercises the release with no "Map" button; the map itself is covered by the eight browser tests in CI.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.79.0`, CHANGELOG `[v0.79.0]` with its date, this runbook.

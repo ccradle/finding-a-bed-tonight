@@ -158,16 +158,22 @@ const SCREENS: Screen[] = [
   } },
   { name: 'outreach-search', who: 'outreach', open: async (page) => {
     await page.goto('/outreach');
+    // the Map button arrives a moment after the results and moves them down: wait for it, or the picture is a race
+    await expect(page.getByTestId('map-toggle')).toBeVisible();
     await expect(page.getByTestId('search-results-region')).toBeVisible();
     await expect(page.locator('[data-testid^="hold-bed-"]').first()).toBeVisible();
   } },
   { name: 'hold-dialog', who: 'outreach', open: async (page) => {
     await page.goto('/outreach');
+    // the Map button arrives a moment after the results and moves them down: wait for it, or the picture is a race
+    await expect(page.getByTestId('map-toggle')).toBeVisible();
     await page.locator('[data-testid^="hold-bed-"]').first().click();
     await expect(page.getByTestId('hold-dialog')).toBeVisible();
   } },
   { name: 'notifications', who: 'outreach', open: async (page) => {
     await page.goto('/outreach');
+    // the Map button arrives a moment after the results and moves them down: wait for it, or the picture is a race
+    await expect(page.getByTestId('map-toggle')).toBeVisible();
     await expect(page.getByTestId('search-results-region')).toBeVisible();
     await page.getByTestId('notification-bell-button').click();
     await expect(page.getByTestId('notification-panel')).toBeVisible();
@@ -184,6 +190,8 @@ const SCREENS: Screen[] = [
   } },
   { name: 'whats-new-outreach', who: 'outreach', strip: true, data: 'outreach-search', open: async (page) => {
     await page.goto('/outreach');
+    // the Map button arrives a moment after the results and moves them down: wait for it, or the picture is a race
+    await expect(page.getByTestId('map-toggle')).toBeVisible();
     await expect(page.getByTestId('search-results-region')).toBeVisible();
     await expect(page.getByTestId('whats-new-strip')).toBeVisible();
   } },

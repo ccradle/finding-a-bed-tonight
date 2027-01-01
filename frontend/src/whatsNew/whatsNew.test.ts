@@ -15,14 +15,14 @@ function memoryStore(initial: Record<string, string> = {}) {
 const ids = (roles: string[], chatEnabled = true) => entriesForRoles(roles, { chatEnabled }).map((e) => e.id);
 
 describe("what's new: who sees which entry", () => {
-  it('a CoC admin sees the chat entries for counts and surges, Bed Maintenance, and not the plain-questions entry', () => {
-    expect(ids(['COC_ADMIN'])).toEqual(['accepting-new-guests', 'chat-capacity', 'chat-surge', 'bed-maintenance']);
+  it('a CoC admin sees the address lookup and the chat entries for counts and surges, and nothing meant for outreach', () => {
+    expect(ids(['COC_ADMIN'])).toEqual(['find-coordinates', 'accepting-new-guests', 'chat-capacity', 'chat-surge']);
   });
-  it('an outreach worker sees chat and never Bed Maintenance', () => {
-    expect(ids(['OUTREACH_WORKER'])).toEqual(['result-rules-on-cards', 'chat-everyday-tasks', 'chat-shelter-rules', 'chat-plain-questions']);
+  it('an outreach worker sees the map, My Requests and the place search first, and never the address lookup', () => {
+    expect(ids(['OUTREACH_WORKER'])).toEqual(['results-on-a-map', 'my-requests', 'search-near-a-place', 'result-rules-on-cards', 'chat-everyday-tasks', 'chat-shelter-rules']);
   });
   it('a coordinator sees the chat entries, and never the surge one', () => {
-    expect(ids(['COORDINATOR'])).toEqual(['accepting-new-guests', 'chat-everyday-tasks', 'counts-still-right', 'chat-capacity', 'chat-plain-questions']);
+    expect(ids(['COORDINATOR'])).toEqual(['accepting-new-guests', 'chat-everyday-tasks', 'counts-still-right', 'chat-capacity']);
   });
   it('a platform operator, and a user with no roles, see nothing', () => {
     expect(ids(['PLATFORM_ADMIN'])).toEqual([]);
@@ -30,11 +30,11 @@ describe("what's new: who sees which entry", () => {
     expect(ids([])).toEqual([]);
   });
   it('a user with two roles sees both, newest first', () => {
-    expect(ids(['COC_ADMIN', 'COORDINATOR'])).toEqual(['accepting-new-guests', 'chat-everyday-tasks', 'counts-still-right', 'chat-capacity', 'chat-surge', 'chat-plain-questions', 'bed-maintenance']);
+    expect(ids(['COC_ADMIN', 'COORDINATOR'])).toEqual(['find-coordinates', 'accepting-new-guests', 'chat-everyday-tasks', 'counts-still-right', 'chat-capacity', 'chat-surge']);
   });
   it('the chat entry is hidden when the build has chat off', () => {
-    expect(ids(['OUTREACH_WORKER'], false)).toEqual(['result-rules-on-cards']);
-    expect(ids(['COC_ADMIN', 'COORDINATOR'], false)).toEqual(['accepting-new-guests', 'counts-still-right', 'bed-maintenance']);
+    expect(ids(['OUTREACH_WORKER'], false)).toEqual(['results-on-a-map', 'my-requests', 'search-near-a-place', 'result-rules-on-cards']);
+    expect(ids(['COC_ADMIN', 'COORDINATOR'], false)).toEqual(['find-coordinates', 'accepting-new-guests', 'counts-still-right']);
   });
   it('orders versions as numbers, not text', () => {
     expect(compareVersions('0.9.0', '0.10.0')).toBeLessThan(0);
@@ -57,11 +57,16 @@ describe("what's new: entries are well formed", () => {
       expect(e.version).toMatch(/^\d+\.\d+\.\d+$/);
     }
   });
-  it('the chat entry names the form as the fallback and does not oversell', () => {
+  it('the map entry says the list works without it and does not oversell', () => {
     for (const messages of [en, es] as Record<string, string>[]) {
-      const body = messages['whatsNew.chat.body'];
-      expect(body).toMatch(/form/i);
-      expect(body).not.toMatch(/\b(any|every|all|always|cualquier|siempre|todas?)\b/i);
+      const body = messages['whatsNew.map.body'];
+      expect(body).toMatch(/list works the same without it|lista funciona igual sin el mapa/i);
+      expect(body).not.toMatch(/\b(any|every|all|always|cualquier|siempre|todas?|todos)\b/i);
+    }
+  });
+  it('no retired entry leaves text behind', () => {
+    for (const messages of [en, es] as Record<string, string>[]) {
+      expect(Object.keys(messages).filter((k) => /^whatsNew\.(bedMaintenance|chat)\./.test(k))).toEqual([]);
     }
   });
   it('no entry text mentions DV or a safety shelter', () => {
@@ -77,23 +82,23 @@ describe("what's new: dismissal on this device", () => {
   const entries = entriesForRoles(['COC_ADMIN', 'COORDINATOR'], { chatEnabled: true });
 
   it('nothing is dismissed at first', () => {
-    expect(pendingEntries(entries, readDismissed('u1', memoryStore()))).toHaveLength(7);
+    expect(pendingEntries(entries, readDismissed('u1', memoryStore()))).toHaveLength(6);
   });
   it('a dismissed entry stays dismissed after a reload, and the list still holds it', () => {
     const store = memoryStore();
     dismissEntries('u1', entries.map((e) => e.id), store);
     expect(pendingEntries(entries, readDismissed('u1', store))).toEqual([]);
-    expect(entries).toHaveLength(7);
+    expect(entries).toHaveLength(6);
   });
   it('dismissal is per user', () => {
     const store = memoryStore();
-    dismissEntries('u1', ['bed-maintenance'], store);
+    dismissEntries('u1', ['chat-surge'], store);
     expect(readDismissed('u2', store).size).toBe(0);
   });
   it('an entry added later shows even after earlier ones were dismissed', () => {
     const store = memoryStore();
-    dismissEntries('u1', ['bed-maintenance'], store);
-    expect(pendingEntries(entries, readDismissed('u1', store)).map((e) => e.id)).toEqual(['accepting-new-guests', 'chat-everyday-tasks', 'counts-still-right', 'chat-capacity', 'chat-surge', 'chat-plain-questions']);
+    dismissEntries('u1', ['chat-surge', 'bed-maintenance'], store);
+    expect(pendingEntries(entries, readDismissed('u1', store)).map((e) => e.id)).toEqual(['find-coordinates', 'accepting-new-guests', 'chat-everyday-tasks', 'counts-still-right', 'chat-capacity']);
   });
   it('bad stored data, a missing store and a throwing store are all treated as nothing dismissed', () => {
     expect(readDismissed('u1', memoryStore({ 'fabt.whatsNew.dismissed.u1': '{not json' })).size).toBe(0);
@@ -106,7 +111,7 @@ describe("what's new: dismissal on this device", () => {
   });
   it('no user id means nothing is read or written', () => {
     const store = memoryStore();
-    dismissEntries('', ['bed-maintenance'], store);
+    dismissEntries('', ['chat-surge'], store);
     expect(store.data.size).toBe(0);
   });
 });

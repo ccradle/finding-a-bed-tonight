@@ -15,11 +15,13 @@ const violations = (v: { id: string; nodes: { html: string }[] }[]) =>
   v.map((x) => `[${x.id}] ${x.nodes.slice(0, 2).map((n) => n.html.slice(0, 120)).join(' | ')}`).join('\n');
 
 test.describe("what's new strip", () => {
-  test('outreach worker: chat entry, never takes focus, dismissed stays dismissed, the link brings it back', async ({ outreachPage: page }) => {
+  test('outreach worker: the map entry, never takes focus, dismissed stays dismissed, the link brings it back', async ({ outreachPage: page }) => {
     await page.goto('/outreach');
     await expect(strip(page)).toBeVisible();
-    await expect(page.getByTestId('whats-new-entry-chat-plain-questions')).toBeVisible();
-    await expect(page.getByTestId('whats-new-entry-bed-maintenance')).toHaveCount(0);
+    await expect(page.getByTestId('whats-new-entry-results-on-a-map')).toBeVisible();
+    await expect(page.getByTestId('whats-new-entry-find-coordinates')).toHaveCount(0);
+    // by itself the strip shows the newest three
+    await expect(strip(page).locator('[data-testid^="whats-new-entry-"]')).toHaveCount(3);
     // not a dialog: focus stays where the page put it, and the page did not scroll
     await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('main-content');
     await expect(page.locator('header')).toBeInViewport();
@@ -31,14 +33,22 @@ test.describe("what's new strip", () => {
     await expect(strip(page)).toHaveCount(0);
 
     await page.getByTestId('whats-new-open').click();
-    await expect(page.getByTestId('whats-new-entry-chat-plain-questions')).toBeVisible();
+    await expect(page.getByTestId('whats-new-entry-results-on-a-map')).toBeVisible();
+    // asked for, it lists every entry for the role
+    await expect(page.getByTestId('whats-new-entry-result-rules-on-cards')).toBeVisible();
   });
 
-  test('CoC admin: Bed Maintenance entry, and its link opens the page', async ({ coordinatorPage: page }) => {
+  test('outreach worker: the My Requests entry, and its link opens the page', async ({ outreachPage: page }) => {
+    await page.goto('/outreach');
+    await expect(page.getByTestId('whats-new-entry-my-requests')).toBeVisible();
+    await page.getByTestId('whats-new-link-my-requests').click();
+    await expect(page).toHaveURL(/\/outreach\/my-holds$/);
+  });
+
+  test('CoC admin: the address lookup entry, and nothing meant for outreach', async ({ coordinatorPage: page }) => {
     await page.goto('/coordinator');
-    await expect(page.getByTestId('whats-new-entry-bed-maintenance')).toBeVisible();
-    await page.getByTestId('whats-new-link-bed-maintenance').click();
-    await expect(page).toHaveURL(/\/bed-maintenance$/);
+    await expect(page.getByTestId('whats-new-entry-find-coordinates')).toBeVisible();
+    await expect(page.getByTestId('whats-new-entry-results-on-a-map')).toHaveCount(0);
   });
 
   test('a user with DV access sees the same strip as one without', async ({ outreachPage, dvOutreachPage }) => {
@@ -107,7 +117,7 @@ test.describe("what's new strip", () => {
     await expect(strip(page)).toHaveCount(0);
     await page.getByTestId('header-kebab-menu').click();
     await page.getByTestId('header-overflow-whats-new').click();
-    await expect(page.getByTestId('whats-new-entry-chat-plain-questions')).toBeVisible();
+    await expect(page.getByTestId('whats-new-entry-results-on-a-map')).toBeVisible();
     await expect(page.getByTestId('header-overflow-dropdown')).toHaveCount(0);
   });
 });
