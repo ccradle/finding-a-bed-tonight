@@ -119,7 +119,9 @@ class V87MigrationIntegrationTest extends BaseIntegrationTest {
         assertThat(columns)
                 .extracting(c -> c.get("column_name").toString())
                 .containsExactlyInAnyOrder(
-                        "id", "generation", "kid", "key_bytes", "active", "created_at");
+                        "id", "generation", "kid", "key_bytes", "active", "created_at",
+                        // V106 (#215): when a generation was retired and until when it is accepted
+                        "rotated_at", "accept_until");
 
         // Partial UNIQUE index enforces "at most one row with active=true"
         // — same semantics as the originally-spec'd EXCLUDE constraint but

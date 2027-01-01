@@ -359,6 +359,7 @@ public class PlatformAdminLogger {
                     PLATFORM_TENANT_HARD_DELETED, PLATFORM_KEY_ROTATED,
                     PLATFORM_HMIS_EXPORTED, PLATFORM_OAUTH2_TESTED -> "tenant";
             case PLATFORM_BATCH_JOB_TRIGGERED -> "batch_job";
+            case PLATFORM_SIGNING_KEY_ROTATION_REQUESTED, PLATFORM_SIGNING_KEY_ROTATED -> "platform_key_material";
             case PLATFORM_TEST_RESET_INVOKED -> "test_reset";
             case PLATFORM_USER_LOCKED_OUT, PLATFORM_USER_CREATED,
                     PLATFORM_USER_RESET_TO_BOOTSTRAP -> "platform_user";

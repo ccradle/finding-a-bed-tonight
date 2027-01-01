@@ -138,7 +138,20 @@ class MigrationLintTest {
             //     Requirement: Platform operator metadata endpoint
             //   openspec/changes/platform-operator-ui/specs/platform-operator-ui/spec.md
             //     Requirement: MFA verify error states
-            "V90__platform_user_get_me_function.sql"
+            "V90__platform_user_get_me_function.sql",
+
+            // V106 — one SECURITY DEFINER function, platform_key_material_rotate
+            // (#215): retires the active platform signing key and inserts the
+            // next generation. Same exemption as V87: platform_key_material has
+            // no tenant_id column, so there is no tenant scope to bypass, and
+            // fabt_app keeps SELECT only on the table; this function is the one
+            // write path. It validates its arguments (key length, window 0-900 s),
+            // sets search_path = pg_catalog, is revoked from PUBLIC and granted
+            // to fabt_app. See:
+            //   openspec/changes/platform-jwt-key-rotation-tooling/design.md
+            //     (the write path; the bounded window)
+            //   docs/operations/secret-rotation-plan.md §4 #5
+            "V106__platform_key_rotation.sql"
     );
 
     private static final Pattern SECURITY_DEFINER = Pattern.compile(

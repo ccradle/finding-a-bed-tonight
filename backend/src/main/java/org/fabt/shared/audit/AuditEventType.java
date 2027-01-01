@@ -639,6 +639,24 @@ public enum AuditEventType {
     PLATFORM_KEY_ROTATED,
 
     /**
+     * A PLATFORM_OPERATOR called {@code POST /api/v1/platform/key-material/rotate}
+     * (#215). Written by the {@code @PlatformAdminOnly} aspect BEFORE the action
+     * runs, with the justification. A row of this type with no
+     * {@link #PLATFORM_SIGNING_KEY_ROTATED} after it is a rotation that did not
+     * happen. Platform-owned, SYSTEM-scoped.
+     */
+    PLATFORM_SIGNING_KEY_ROTATION_REQUESTED,
+
+    /**
+     * The platform sign-in token signing key was rotated (#215). Written in the
+     * rotation's own transaction. Details: {@code {oldGeneration, newGeneration,
+     * oldKid, newKid, immediate, acceptOldUntil, actorUserId}}. Never key
+     * material. Distinct from {@link #PLATFORM_KEY_ROTATED}, which is a tenant's
+     * key rotated by a platform operator.
+     */
+    PLATFORM_SIGNING_KEY_ROTATED,
+
+    /**
      * A PLATFORM_OPERATOR triggered an HMIS export via
      * {@code POST /api/v1/hmis/export}. AE.tenant_id = source tenant.
      */
