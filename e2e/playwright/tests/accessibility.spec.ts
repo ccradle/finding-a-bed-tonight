@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import type { AxeResults } from 'axe-core';
 
 /**
@@ -77,7 +77,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
     await page.goto('/login');
     await page.waitForTimeout(1000);
 
-    const results = await new AxeBuilder({ page })
+    const results = await axeScan(page)
       .withTags(AXE_TAGS)
       .analyze();
 
@@ -88,7 +88,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
     await outreachPage.goto('/');
     await outreachPage.waitForTimeout(2000);
 
-    const results = await new AxeBuilder({ page: outreachPage })
+    const results = await axeScan(outreachPage)
       .withTags(AXE_TAGS)
       .analyze();
 
@@ -107,7 +107,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
       await outreachPage.waitForTimeout(1000);
     }
 
-    const results = await new AxeBuilder({ page: outreachPage })
+    const results = await axeScan(outreachPage)
       .withTags(AXE_TAGS)
       .analyze();
 
@@ -135,7 +135,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
       const surgeBanner = outreachPage.locator('text=/SURGE ACTIVE|EMERGENCIA ACTIVA/i');
       await expect(surgeBanner).toBeVisible({ timeout: 5000 });
 
-      const results = await new AxeBuilder({ page: outreachPage })
+      const results = await axeScan(outreachPage)
         .withTags(AXE_TAGS)
         .analyze();
 
@@ -151,7 +151,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
     await coordinatorPage.goto('/coordinator');
     await coordinatorPage.waitForTimeout(2000);
 
-    const results = await new AxeBuilder({ page: coordinatorPage })
+    const results = await axeScan(coordinatorPage)
       .withTags(AXE_TAGS)
       .analyze();
 
@@ -162,7 +162,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
     await adminPage.goto('/admin');
     await adminPage.waitForTimeout(2000);
 
-    const results = await new AxeBuilder({ page: adminPage })
+    const results = await axeScan(adminPage)
       .withTags(AXE_TAGS)
       .analyze();
 
@@ -175,7 +175,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
     await adminPage.locator('button[role="tab"]', { hasText: /^Shelters$/i }).click();
     await adminPage.waitForTimeout(2000);
 
-    const results = await new AxeBuilder({ page: adminPage })
+    const results = await axeScan(adminPage)
       .withTags(AXE_TAGS)
       .analyze();
 
@@ -188,7 +188,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
     await adminPage.locator('button[role="tab"]', { hasText: /Analytics/i }).click();
     await adminPage.waitForTimeout(3000);
 
-    const results = await new AxeBuilder({ page: adminPage })
+    const results = await axeScan(adminPage)
       .withTags(AXE_TAGS)
       .analyze();
 
@@ -204,7 +204,7 @@ test.describe('WCAG 2.1 AA Accessibility Scan', () => {
     await expect(surgeTab).toHaveAttribute('aria-selected', 'true');
     await expect(adminPage.getByTestId('surge-temperature-settings')).toBeVisible();
 
-    const results = await new AxeBuilder({ page: adminPage })
+    const results = await axeScan(adminPage)
       .withTags(AXE_TAGS)
       .analyze();
 

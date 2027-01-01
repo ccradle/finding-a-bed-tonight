@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Tests
+- **Three browser tests that needed a retry in CI no longer race (#370).** Accessibility scans now go through one helper that runs the scan inside the page under test instead of opening a second page, after which the page sometimes stopped drawing and the next click waited until the test timed out. The My Requests test no longer closes a panel that had opened by itself, and the overflow-beds test no longer reads a card while the results refresh. The typecheck fails if a test builds its own scanner.
+
 ## [v0.77.0] — 2026-12-31 — DV figures and DV shelters stay protected in reports, analytics and import; chat fixes
 
 Three changes tighten how DV shelters are protected. A combined DV figure is now held back everywhere when it is too small to protect anyone. Analytics never lists a DV shelter and never lets a total give away a figure that is being held back. Importing shelters needs DV access wherever DV shelter operations are on. The chat gets four fixes, among them a microphone button that can now work.

@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * Color system and dark mode tests.
@@ -20,7 +20,7 @@ test.describe('Light Mode Regression Guard (T-22)', () => {
     await outreachPage.goto('/outreach');
     await outreachPage.waitForTimeout(2000);
 
-    const results = await new AxeBuilder({ page: outreachPage })
+    const results = await axeScan(outreachPage)
       .withRules(['color-contrast'])
       .analyze();
 
@@ -31,7 +31,7 @@ test.describe('Light Mode Regression Guard (T-22)', () => {
     await adminPage.goto('/admin');
     await adminPage.waitForTimeout(2000);
 
-    const results = await new AxeBuilder({ page: adminPage })
+    const results = await axeScan(adminPage)
       .withRules(['color-contrast'])
       .analyze();
 
@@ -132,7 +132,7 @@ test.describe('Dark Mode Accessibility (T-21)', () => {
     await page.goto('/outreach');
     await page.waitForTimeout(2000);
 
-    const results = await new AxeBuilder({ page })
+    const results = await axeScan(page)
       .withRules(['color-contrast'])
       .analyze();
 

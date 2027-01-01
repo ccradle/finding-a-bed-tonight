@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import { createIsolatedUser, newIsolatedUserPage } from '../helpers/test-users';
 import { animationsSettled } from '../helpers/settle';
 
@@ -63,7 +63,7 @@ async function expectAxeCleanBothSchemes(page: import('@playwright/test').Page, 
 }
 
 async function expectNoSeriousAxeViolations(page: import('@playwright/test').Page, label: string) {
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const results = await axeScan(page).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   if (serious.length) console.log(`axe (${label}):`, JSON.stringify(serious.map((v) => ({ id: v.id, nodes: v.nodes.length })), null, 0));
   expect(serious, `serious/critical axe violations on ${label}`).toEqual([]);

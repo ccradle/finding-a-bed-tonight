@@ -1,4 +1,4 @@
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import { test, expect, type Page } from '../fixtures/auth.fixture';
 import { loginAsSeedUser, retireTestShelter, setupTestReferral } from '../helpers/dv-escalation-helpers';
 
@@ -20,7 +20,7 @@ async function retire(shelterId: string) {
   await retireTestShelter(await loginAsSeedUser('admin'), shelterId);
 }
 async function noSeriousAxe(page: Page, label: string) {
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const results = await axeScan(page).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   expect(serious.map((v) => ({ id: v.id, nodes: v.nodes.map((n) => n.target) })), `serious axe violations: ${label}`).toEqual([]);
 }
@@ -58,9 +58,15 @@ test.describe('My Requests', () => {
       await page.emulateMedia({ colorScheme: 'light' });
 
       await page.goto('/outreach');
+      // The panel opens by itself when a live update about a request arrives, so it may be open
+      // already: a plain click would then close it (#370). Open it only if it is closed.
       const toggle = page.getByTestId('my-referrals-toggle');
-      await toggle.click();
-      await page.getByTestId('my-referrals-see-all').click();
+      const seeAll = page.getByTestId('my-referrals-see-all');
+      await expect(async () => {
+        if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+        await expect(seeAll).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 15000 });
+      await seeAll.click();
       await expect(page).toHaveURL(/\/outreach\/my-holds$/);
       await expect(page.getByTestId(`referral-${referralId}`)).toBeVisible();
     } finally {

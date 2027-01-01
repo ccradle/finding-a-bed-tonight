@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import fs from 'fs';
 import path from 'path';
 
@@ -58,7 +58,7 @@ for (const pg of PAGES) {
     await page.goto(`file://${filePath.replace(/\\/g, '/')}`);
     await page.waitForTimeout(500);
 
-    const results = await new AxeBuilder({ page })
+    const results = await axeScan(page)
       .withTags(AXE_TAGS)
       .analyze();
 

@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * WCAG VPAT Verification Tests
@@ -191,7 +191,7 @@ test.describe('WCAG 1.4.3 Contrast (Light + Dark)', () => {
   async function assertColorContrastForPage(page: any, pagePath: string) {
     await page.goto(pagePath);
     await page.waitForTimeout(2000);
-    const results = await new AxeBuilder({ page })
+    const results = await axeScan(page)
       .withRules(['color-contrast'])
       .analyze();
     expect(results.violations, formatViolations(results.violations)).toEqual([]);
@@ -233,7 +233,7 @@ test.describe('WCAG 1.4.3 Contrast (Light + Dark)', () => {
 
     await page.goto('/outreach');
     await page.waitForTimeout(2000);
-    const results = await new AxeBuilder({ page })
+    const results = await axeScan(page)
       .withRules(['color-contrast'])
       .analyze();
     expect(results.violations, formatViolations(results.violations)).toEqual([]);
@@ -630,28 +630,28 @@ test.describe('Full axe-core scan (comprehensive baseline)', () => {
   test('login page: zero WCAG violations', async ({ page }) => {
     await page.goto('/login');
     await page.waitForTimeout(1000);
-    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    const results = await axeScan(page).withTags(AXE_TAGS).analyze();
     expect(results.violations, formatViolations(results.violations)).toEqual([]);
   });
 
   test('outreach page: zero WCAG violations', async ({ outreachPage }) => {
     await outreachPage.goto('/outreach');
     await outreachPage.waitForTimeout(2000);
-    const results = await new AxeBuilder({ page: outreachPage }).withTags(AXE_TAGS).analyze();
+    const results = await axeScan(outreachPage).withTags(AXE_TAGS).analyze();
     expect(results.violations, formatViolations(results.violations)).toEqual([]);
   });
 
   test('coordinator page: zero WCAG violations', async ({ coordinatorPage }) => {
     await coordinatorPage.goto('/coordinator');
     await coordinatorPage.waitForTimeout(2000);
-    const results = await new AxeBuilder({ page: coordinatorPage }).withTags(AXE_TAGS).analyze();
+    const results = await axeScan(coordinatorPage).withTags(AXE_TAGS).analyze();
     expect(results.violations, formatViolations(results.violations)).toEqual([]);
   });
 
   test('admin page: zero WCAG violations', async ({ adminPage }) => {
     await adminPage.goto('/admin');
     await adminPage.waitForTimeout(2000);
-    const results = await new AxeBuilder({ page: adminPage }).withTags(AXE_TAGS).analyze();
+    const results = await axeScan(adminPage).withTags(AXE_TAGS).analyze();
     expect(results.violations, formatViolations(results.violations)).toEqual([]);
   });
 });

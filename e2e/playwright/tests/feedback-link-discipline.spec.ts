@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import { test as baseTest } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -203,7 +203,7 @@ test.describe('§5.7 axe-core scan on /outreach after feedback wiring', () => {
     // same `<a role="menuitem">` shape as the other menu items already
     // scanned in that companion spec.
 
-    const results = await new AxeBuilder({ page: outreachPage })
+    const results = await axeScan(outreachPage)
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();
 

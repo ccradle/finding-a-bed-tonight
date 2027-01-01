@@ -1,4 +1,4 @@
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/auth.fixture';
 
@@ -70,7 +70,7 @@ test.describe("what's new strip", () => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto('/outreach');
       await expect(strip(page)).toBeVisible();
-      const inApp = await new AxeBuilder({ page })
+      const inApp = await axeScan(page)
         .include('[data-testid="whats-new-strip"]').include('header').withTags(AXE_TAGS).analyze();
       expect(inApp.violations, violations(inApp.violations)).toEqual([]);
 
@@ -78,7 +78,7 @@ test.describe("what's new strip", () => {
       const anon = await ctx.newPage();
       await anon.goto('/login');
       await expect(anon.getByTestId('brand-mark')).toBeVisible();
-      const signIn = await new AxeBuilder({ page: anon }).withTags(AXE_TAGS).analyze();
+      const signIn = await axeScan(anon).withTags(AXE_TAGS).analyze();
       expect(signIn.violations, violations(signIn.violations)).toEqual([]);
       await ctx.close();
     });

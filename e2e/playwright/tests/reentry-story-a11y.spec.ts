@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import fs from 'fs';
 import path from 'path';
 
@@ -48,7 +48,7 @@ test('reentry-story.html has zero axe-core violations (strict — TO-RR-2)', asy
   await page.goto(`file://${REENTRY_STORY_PATH.replace(/\\/g, '/')}`);
   await page.waitForTimeout(500);
 
-  const results = await new AxeBuilder({ page })
+  const results = await axeScan(page)
     .withTags(AXE_TAGS)
     .analyze();
 

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * chat-natural-questions — tasks 7.2 and 7.3.
@@ -46,7 +46,7 @@ function watchSearches(page: Page): Array<Record<string, unknown>> {
 
 async function expectNoAxeViolations(page: Page, label: string) {
   await expect(page.getByTestId('chat-sheet')).toHaveCSS('opacity', '1');
-  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).include('[data-testid="chat-sheet"]').analyze();
+  const results = await axeScan(page).withTags(AXE_TAGS).include('[data-testid="chat-sheet"]').analyze();
   expect(results.violations, `${label}: ${results.violations.map((v) => `[${v.id}] ${v.description} ×${v.nodes.length}`).join('\n')}`).toEqual([]);
 }
 

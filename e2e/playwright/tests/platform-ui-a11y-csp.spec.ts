@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import { mockPlatformObservability } from '../helpers/auth/platform-ui-mocks';
 
 /**
@@ -137,7 +137,7 @@ test.describe('Platform-operator UI — a11y (axe-core)', () => {
         // wait used by the canonical accessibility.spec.ts:78.
         await page.waitForTimeout(1000);
 
-        const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const results = await axeScan(page).withTags(AXE_TAGS).analyze();
         expect(
           results.violations,
           formatViolations(results.violations as AxeViolation[]),
@@ -149,7 +149,7 @@ test.describe('Platform-operator UI — a11y (axe-core)', () => {
         await page.goto('/platform/mfa-verify');
         await page.waitForTimeout(1000);
 
-        const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const results = await axeScan(page).withTags(AXE_TAGS).analyze();
         expect(
           results.violations,
           formatViolations(results.violations as AxeViolation[]),
@@ -165,7 +165,7 @@ test.describe('Platform-operator UI — a11y (axe-core)', () => {
           timeout: 5000,
         });
 
-        const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const results = await axeScan(page).withTags(AXE_TAGS).analyze();
         expect(
           results.violations,
           formatViolations(results.violations as AxeViolation[]),
@@ -186,7 +186,7 @@ test.describe('Platform-operator UI — a11y (axe-core)', () => {
           timeout: 5000,
         });
 
-        const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+        const results = await axeScan(page).withTags(AXE_TAGS).analyze();
         expect(
           results.violations,
           formatViolations(results.violations as AxeViolation[]),
