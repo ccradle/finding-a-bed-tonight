@@ -96,15 +96,15 @@ docker exec fabt-frontend sh -c 'grep -rl "needs DV access" /usr/share/nginx/htm
 ## 4. Pre-Deploy Gates
 
 - [x] **Rehearsal within 72 h, green, on the release code**, including the `Permissions-Policy` assertion with the new value: PASS 2026-12-31 23:22Z on the release branch with pom `0.77.0` (`logs/rehearsal-v0.77.0-run2-20261231T2322Z.log`, id 20261231-182255; 174 checks, 0 failed). Run 1 is discarded: the checkout was switched to another branch while it ran. Run it again if the release code changes.
-- [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
-- [ ] **Legal-language scan** — 0 flagged in tracked files.
-- [ ] **Release PR merged; CI green on main** — pom `0.77.0`, CHANGELOG `[v0.77.0]` with its date, this runbook.
-- [ ] **Re-login notice, or the operator's waiver.**
-- [ ] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
-- [ ] **Git tag + GitHub release** — notes lead with the DV protections.
-- [ ] **SSH access confirmed.**
-- [ ] **VM: before-values** — bundle hash; errors in 24 h; active alerts; the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
+- [x] **Legal-language scan** — 0 flagged in tracked files.
+- [x] **Release PR merged; CI green on main** — pom `0.77.0`, CHANGELOG `[v0.77.0]` with its date, this runbook.
+- [x] **Re-login notice, or the operator's waiver.** Waived by the operator, 2027-01-01.
+- [x] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
+- [x] **Git tag + GitHub release** — notes lead with the DV protections.
+- [x] **SSH access confirmed.**
+- [x] **VM: before-values** — bundle hash; errors in 24 h; active alerts; the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -215,14 +215,32 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## 8. Post-Deploy Housekeeping
 
-- [ ] `project_live_deployment_status.md` — v0.77.0; both image ids; bundle hash; HWM 105; 36 rules.
-- [ ] Execution record below.
+- [x] `project_live_deployment_status.md` — v0.77.0; both image ids; bundle hash; HWM 105; 36 rules.
+- [x] Execution record below.
 - [ ] At least 24 h after: remove the `v0.73.x`, `v0.74.0` and `v0.75.0` image tags. After a week: the v0.76.0 and v0.77.0 dumps (the dump alert fires at 10 days).
-- [ ] `project_dv_import_access_gap.md` — mark resolved and live.
-- [ ] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
+- [x] `project_dv_import_access_gap.md` — mark resolved and live.
+- [x] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
 
 ---
 
 ## 9. Execution record
 
-_Not yet run._
+**Deployed 2027-01-01, live at 00:41Z.** Operator go: "Waived and go for deploy". Re-login notice waived.
+
+| Step | Result |
+|---|---|
+| Before (00:38Z) | v0.76.0 / build 0.76.0 / HWM 105 / 36 rules / 0 alerts / 9 containers / 0 exported vars / umask 0002 / 0 backend errors in 24 h; host nginx sets no `Permissions-Policy`; live header `microphone=()`; bundle `index-BBX4gJWq.js` |
+| §5.0 dump | `fabt-pre-v0.77.0-20270101-003857.dump`, 4.3 MB, mode 600, 43 tables; its own SSH command, umask 0002 |
+| Script | Copied to the VM, checksums equal, started detached in a new SSH command at 00:39:17Z |
+| §5.1 to §5.3 | Last-good tags kept; tag `v0.77.0`; window exactly `infra/docker/nginx.conf.template`; one `finding-a-bed-tonight-0.77.0.jar`; both images built; image reads its JAR, `same-jar`; frontend image carries the new header value in its four places |
+| §5.4 | Recreate at 00:40:47Z; backend UP and script done at 00:41:04Z. Site errors for under 20 s. |
+| §6.1 (00:42Z) | `{"version":"0.77"}` / build 0.77.0 / 9 containers / HWM 105 / 36 rules, 0 unhealthy / JAR `-rw-r--r--` / import without sign-in 401 / backup metric 1 / 0 alerts / 0 errors; bundle `index-Qkqb9Jpw.js` |
+| Header | Exactly one `Permissions-Policy` on `/login`, `/api/v1/version` and a missing asset: `geolocation=(self), microphone=(self), camera=()` |
+| §6.2 smoke | 23 of 23 passed on the first attempt, from the operator laptop (`logs/post-deploy-smoke-v0.77.0.log`) |
+| §6.3, by API as the demo CoC admin | Utilization 200 with 10 shelters listed, none of the CoC's 3 DV shelters among them; capacity 200 with `dv_included` on each day; DV summary 200 |
+| §6.3, not done | The chat microphone, chat reopening and coordinator's shelter list were not checked by hand in a browser on the live site. The import page was not opened. |
+| Rollback images | `fabt-backend:v0.76.0-lastgood`, `fabt-frontend:v0.76.0-lastgood` |
+
+**Not part of the runbook, same evening:** kernel reboot at 2026-12-31 23:10Z (see `docs/operations/runbooks/oracle-vm-kernel-reboot.md`, run 3).
+
+**Found while preparing:** the rehearsal's file-owner check has been skipping for the Prometheus and Alertmanager images (#436).
