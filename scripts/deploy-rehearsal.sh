@@ -45,6 +45,9 @@ ENV_FILE="$REPO_ROOT/.env.rehearsal"
 NTFY_STUB_PID=""
 FAIL=0
 FAIL_GATE=""
+# Every warning is kept and repeated in the final verdict, so a run with warnings
+# does not read the same as a run without (#436).
+WARNINGS=()
 
 # ── Colour helpers ─────────────────────────────────────────────────────────────
 GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC='\033[0m'
@@ -53,7 +56,7 @@ mkdir -p "$ARTIFACT_DIR"
 
 log()  { local msg="[$(date -u +%H:%M:%S)] $*"; echo -e "${BLUE}[REHEARSAL]${NC} $*"; echo "$msg" >> "$LOG"; }
 ok()   { local msg="[$(date -u +%H:%M:%S)] ✓ $*"; echo -e "${GREEN}[REHEARSAL]${NC} ✓ $*"; echo "$msg" >> "$LOG"; }
-warn() { local msg="[$(date -u +%H:%M:%S)] WARN: $*"; echo -e "${YELLOW}[REHEARSAL]${NC} WARN: $*"; echo "$msg" >> "$LOG"; }
+warn() { local msg="[$(date -u +%H:%M:%S)] WARN: $*"; echo -e "${YELLOW}[REHEARSAL]${NC} WARN: $*"; echo "$msg" >> "$LOG"; WARNINGS+=("$*"); }
 fail() {
     local msg="[$(date -u +%H:%M:%S)] FAIL [$1]: $2"
     echo -e "${RED}[REHEARSAL]${NC} FAIL [$1]: $2" >&2
@@ -164,7 +167,11 @@ log "=== Step 3: Container UID vs host file perm verification ==="
 # Use parallel indexed arrays rather than associative arrays — bash 3.2 (macOS
 # system default) does not support declare -A.
 UID_CHECK_SVCS=(alertmanager prometheus)
-UID_CHECK_IMAGES=(prom/alertmanager:v0.27.0 prom/prometheus:v2.51.0)
+# The images are read from docker-compose.yml, so the check follows a version bump.
+UID_CHECK_IMAGES=(
+    "$(grep -oE 'prom/alertmanager:[A-Za-z0-9._-]+' "$REPO_ROOT/docker-compose.yml" | head -1)"
+    "$(grep -oE 'prom/prometheus:[A-Za-z0-9._-]+' "$REPO_ROOT/docker-compose.yml" | head -1)"
+)
 UID_CHECK_FILES=("$RENDERED_AM" "$REPO_ROOT/prometheus.yml")
 
 for i in 0 1; do
@@ -172,15 +179,21 @@ for i in 0 1; do
     image="${UID_CHECK_IMAGES[$i]}"
     host_file="${UID_CHECK_FILES[$i]}"
 
+    if [[ -z "$image" ]]; then
+        fail "UID_PERM" "$svc: no image found in docker-compose.yml, so its user cannot be checked"
+        continue
+    fi
     if [[ ! -f "$host_file" ]]; then
-        warn "Host file for $svc not found: $host_file — skipping UID check"
+        fail "UID_PERM" "$svc: host file not found: $host_file"
         continue
     fi
 
     log "  Checking $svc ($image) against $host_file"
-    CONTAINER_UID=$(docker run --rm "$image" id -u 2>/dev/null || echo "unknown")
-    if [[ "$CONTAINER_UID" == "unknown" ]]; then
-        warn "  Could not determine UID for $image — skipping (image pull may be needed)"
+    # --entrypoint: these images start their own program, which took "id -u" as its
+    # arguments and failed, so this check skipped on every run until #436.
+    CONTAINER_UID=$(docker run --rm --entrypoint id "$image" -u 2>/dev/null < /dev/null || echo "unknown")
+    if ! [[ "$CONTAINER_UID" =~ ^[0-9]+$ ]]; then
+        fail "UID_PERM" "$svc: could not determine the user $image runs as (got '$CONTAINER_UID'). The check cannot be skipped."
         continue
     fi
 
@@ -1943,6 +1956,12 @@ log "═════════════════════════
 echo -e "${GREEN}REHEARSAL PASS — safe to tag [${TIMESTAMP}]${NC}"
 echo -e "Artifacts: $ARTIFACT_DIR"
 log "REHEARSAL PASS — safe to tag [$TIMESTAMP]"
+if [[ ${#WARNINGS[@]} -gt 0 ]]; then
+    log "WARNINGS: ${#WARNINGS[@]} — read each one before tagging:"
+    for w in "${WARNINGS[@]}"; do log "  - $w"; done
+else
+    log "WARNINGS: 0"
+fi
 log "Artifacts: $ARTIFACT_DIR"
 log "NOTE: Receivers are stubbed. This run does NOT validate real-Gmail deliverability."
 log "═══════════════════════════════════════════════════════════════"
