@@ -10,7 +10,7 @@ Two files under `/tiles/` on the site's own origin:
 
 | Path | What it is |
 |---|---|
-| `/tiles/current.json` | Says which file is in use: `{"file": "/tiles/<build>/<name>.pmtiles", "maxZoom": 13, "build": "<build>"}` |
+| `/tiles/current.json` | Says which file is in use: `{"file": "/tiles/<build>/<name>.pmtiles", "maxZoom": 15, "build": "<build>"}` |
 | `/tiles/<build>/<name>.pmtiles` | The map, one [PMTiles](https://docs.protomaps.com/pmtiles/) archive of vector tiles |
 
 `file` must be a path under `/tiles/` ending in `.pmtiles`; the app refuses anything else,
@@ -28,12 +28,27 @@ With the `pmtiles` command line tool:
 
 ```bash
 pmtiles extract https://build.protomaps.com/<build>.pmtiles nc.pmtiles \
-    --bbox=-84.33,33.84,-75.40,36.59 --maxzoom=13
+    --bbox=-84.33,33.84,-75.40,36.59 --maxzoom=15
 sha256sum nc.pmtiles      # keep this beside the file, and compare after every copy
 ```
 
-Measured for North Carolina on the 2026-12-31 build: zoom 12 is 74 MB, zoom 13 is 173 MB,
-zoom 14 is 379 MB. Zoom 13 still shows street names when viewed one or two levels closer.
+## How much detail
+
+Use the full detail, zoom 15, unless disk is short. A more detailed file costs disk on the
+server and nothing for a person on a slow connection: the browser reads only the pieces for
+the area and zoom on screen. Measured for North Carolina on the 2026-12-31 build, on a
+phone-sized screen:
+
+| Highest zoom in the file | File size | Closest view | Zoomed all the way in | Data read to get there |
+|---|---|---|---|---|
+| 13 | 173 MB | 15 | Most street names, building outlines | about 760 KB |
+| 15 | 799 MB | 17 | Every street name, individual buildings | about 940 KB |
+
+The first view, before any zooming, reads about 190 KB with either file. Zoom 12 is 74 MB and
+zoom 14 is 379 MB. The map can be viewed two levels closer than the file's highest zoom.
+
+To see a fuller file locally, put it and its `current.json` in a directory and start the
+nginx frontend with `FABT_TILES_DIR` set to that directory.
 
 ## Replacing it
 
