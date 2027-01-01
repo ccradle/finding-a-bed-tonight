@@ -106,15 +106,15 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-126' https://findabe
 ## 4. Pre-Deploy Gates
 
 - [x] **Rehearsal within 72 h, green, on the release code**: PASS 2027-01-01 21:27Z on the final code, commit `0e4176ec` with pom `0.79.0` (`logs/rehearsal-v0.79.0-run3-20270101T2126Z.log`, id 20270101-162659; the checkout stayed on that branch throughout). One `Permissions-Policy` header on pages and the API; the file-owner check ran for both images; Step 8.11b passed; all 21 smoke tests passed. The three lines under `WARNINGS` are the two known ones in #440. **Run 1** (19:47Z, id 20270101-144700) passed on the code before the "What's new" update. **Run 2** (21:04Z) FAILED at the smoke gate: smoke test 18 looked for the "What's new" entry `chat-plain-questions` by name, and that entry was retired in this release; the test now looks for any entry. The rehearsal stack has no map file, so it exercises the release with no "Map" button; the map itself is covered by the eight browser tests in CI.
-- [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
-- [ ] **Legal-language scan** — 0 flagged in tracked files.
-- [ ] **Release PR merged; CI green on main** — pom `0.79.0`, CHANGELOG `[v0.79.0]` with its date, this runbook.
-- [ ] **Re-login notice, or the operator's waiver.**
-- [ ] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
-- [ ] **Git tag + GitHub release** — notes lead with the map, say that it asks no other host for anything and never draws a DV shelter, and credit OpenStreetMap.
-- [ ] **SSH access confirmed.**
-- [ ] **VM: before-values** — bundle hash; errors in 24 h; active alerts; the §2 lines.
-- [ ] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
+- [x] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
+- [x] **Legal-language scan** — 0 flagged in tracked files.
+- [x] **Release PR merged; CI green on main** — pom `0.79.0`, CHANGELOG `[v0.79.0]` with its date, this runbook.
+- [x] **Re-login notice, or the operator's waiver.**
+- [x] **Time of day** — not between 03:00 and 03:45 UTC, when the nightly backup runs. Check with `systemctl list-timers fabt-db-backup.timer`.
+- [x] **Git tag + GitHub release** — notes lead with the map, say that it asks no other host for anything and never draws a DV shelter, and credit OpenStreetMap.
+- [x] **SSH access confirmed.**
+- [x] **VM: before-values** — bundle hash; errors in 24 h; active alerts; the §2 lines.
+- [x] **Laptop**: `rm -rf e2e/playwright/deploy/.auth`.
 
 ---
 
@@ -227,8 +227,8 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## 8. Post-Deploy Housekeeping
 
-- [ ] `project_live_deployment_status.md` — v0.79.0; both image ids; bundle hash; HWM 106; 36 rules; the map file and its build.
-- [ ] Execution record below.
+- [x] `project_live_deployment_status.md` — v0.79.0; both image ids; bundle hash; HWM 106; 36 rules; the map file and its build.
+- [x] Execution record below.
 - [ ] At least 24 h after: remove the `v0.73.x` to `v0.77.0` image tags. After a week: the v0.78.0 and v0.79.0 dumps (the dump alert fires at 10 days).
 - [ ] The map file is refreshed by `docs/map-tiles.md`; once a year is enough.
 - [ ] `project_resume_point.md` per `feedback_periodic_resume_save.md`.
@@ -237,4 +237,26 @@ FABT_BASE_URL=https://findabed.org SMOKE_RETRIES=0 npx playwright test --config=
 
 ## 9. Execution record
 
-_Not yet deployed._
+**Deployed 2027-01-01 22:46Z. Live and verified.** Tag `v0.79.0` on `a52b8680`. Sign-in notice waived by the operator.
+
+| Step | Result |
+|---|---|
+| §2 from-state, 22:44Z | checkout `v0.78.0`; backend `0.78.0`; HWM 106; 36 rules; 0 alerts; 0 errors in 24 h; 9 containers; no exported app variables; umask 0002; map chunk 0; map file 799,431,128 bytes, mode 644, pointer as recorded; bundle `index-KPNEVhpl.js` |
+| §5.0 dump | Own SSH command; 4,382,483 bytes; 43 tables |
+| Script | Copied as a file; checksums equal; started detached in a new SSH command (umask 0002 there; the script sets 022) |
+| §5.1 to §5.3 | Last-good tags kept; window exactly the two expected files; one `*-0.79.0.jar`; both images built; `same-jar`; frontend image readable and carries the map chunk |
+| §5.4 recreate | 22:46:31Z; backend UP by 22:46:48Z (17 s); 9 containers |
+| §6.1 | Public `{"version":"0.79"}`; backend `0.79.0`; HWM 106; 36 rules, 0 unhealthy; map chunk 1; `app.jar` `-rw-r--r--`; pointer answers as JSON; byte range 206 with 127 bytes; one `Permissions-Policy` header; policy still `connect-src 'self'`; backup metric 1; 0 alerts; 0 errors |
+| §6.2 smoke | 23 passed on the first attempt (`logs/post-deploy-smoke-v0.79.0.log`) |
+| Images | backend `624e6c3d079f`, frontend `9267781cce3a`; last-good `2db8297cd8fb` / `7ab8e236a3ae`; bundle `index-BHN_1_aW.js` |
+
+**§6.3 behaviour, in a real browser from the operator laptop, read-only**
+- Demo outreach worker, phone width: "Map" above the results; 10 markers for 10 listed shelters; every map request went to the site's own address and answered 206; first view read about 380 KB in 6 requests, and four zoom steps brought the total to about 1.1 MB in 20; a marker opened the shelter's card by keyboard. These are higher than the figures measured on the laptop (about 190 KB and 940 KB) with a file of the Raleigh area only.
+- Demo DV outreach worker: 13 results, 3 of them DV shelters, none with a position in the server's answer; 10 markers, none for a DV shelter; no DV shelter's name in the map's text or labels; nothing beside the map says anything is missing.
+- **Not checked by hand:** the "What's new" strip on the live site, Safari, a real phone. Platform operator sign-in is the operator's check.
+
+**Found during the check, both filed**
+- #455: Cloudflare adds its analytics script to pages in a browser; the content-security policy refuses it, leaving one console error per page. Not from this release. Switching it off is an operator step in Cloudflare.
+- #456: the map's credit line repeats itself. The required OpenStreetMap credit is shown.
+
+**Rehearsal history for this release:** three runs; run 2 failed at the smoke gate on a test that named a retired "What's new" entry (§4).
