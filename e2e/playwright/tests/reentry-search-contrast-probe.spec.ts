@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * Targeted color-contrast probe on the post-§10 outreach search surface.
@@ -18,7 +18,7 @@ test('post-§10 outreach search: zero color-contrast violations', async ({ outre
   await outreachPage.goto('/outreach');
   await outreachPage.waitForTimeout(2000);
 
-  const results = await new AxeBuilder({ page: outreachPage })
+  const results = await axeScan(outreachPage)
     .withRules(['color-contrast'])
     .analyze();
 

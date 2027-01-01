@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * "near ..." in chat (OpenSpec location-and-map L4, L5, L6). Only the place is sent, never the sentence.
@@ -54,7 +54,7 @@ test.describe('Chat: search from a place', () => {
 
     const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + location.href);
     expect(kept).not.toMatch(/27601|"latitude"/);
-    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('[data-testid="chat-sheet"]').analyze();
+    const axe = await axeScan(page).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('[data-testid="chat-sheet"]').analyze();
     expect(axe.violations.map((v) => v.id)).toEqual([]);
   });
 

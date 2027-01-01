@@ -10,6 +10,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **A shelter's coordinates can be found from its address (location-and-map L8).** In a shelter's form a CoC admin can press "Find coordinates from the address". The server asks the US Census Bureau's address service and shows the match; nothing changes until the admin accepts it. The Shelters tab says how many active shelters have no coordinates. **A DV shelter's address is never sent:** the button is absent for one, the server refuses when the form or the record says DV shelter, and an address that belongs to any DV shelter in the CoC is answered as "no match" without being sent, whoever asks. A slow or failing service is reported as unavailable and leaves hand typing. New endpoints `POST /api/v1/shelters/geocode` and `GET /api/v1/shelters/missing-coordinates`, CoC admin only. The lookup can be switched off with `fabt.geocoder.census.enabled=false`.
 
+### Tests
+- **Three browser tests that needed a retry in CI no longer race (#370).** Accessibility scans now go through one helper that runs the scan inside the page under test instead of opening a second page, after which the page sometimes stopped drawing and the next click waited until the test timed out. The My Requests test no longer closes a panel that had opened by itself, and the overflow-beds test no longer reads a card while the results refresh. The typecheck fails if a test builds its own scanner.
+
 ## [v0.77.0] — 2026-12-31 — DV figures and DV shelters stay protected in reports, analytics and import; chat fixes
 
 Three changes tighten how DV shelters are protected. A combined DV figure is now held back everywhere when it is too small to protect anyone. Analytics never lists a DV shelter and never lets a total give away a figure that is being held back. Importing shelters needs DV access wherever DV shelter operations are on. The chat gets four fixes, among them a microphone button that can now work.

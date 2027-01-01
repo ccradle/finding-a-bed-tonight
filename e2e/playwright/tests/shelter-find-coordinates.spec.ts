@@ -1,6 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
-// After #370's helper is on main this becomes axeScan(page); its typecheck guard will insist.
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * "Find coordinates from the address" in the shelter form (location-and-map L8).
@@ -36,7 +35,7 @@ test('a match is shown and fills the fields only when accepted', async ({ coordi
   expect(sent).toMatchObject({ street: '100 Main St', city: 'Raleigh', state: 'NC', zip: '27601', dvShelter: false, shelterId: null });
   await expect(page.locator('#latitude')).toHaveValue('');
 
-  const scan = await new AxeBuilder({ page }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  const scan = await axeScan(page).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 
   await page.getByTestId('find-coordinates-reject').click();
