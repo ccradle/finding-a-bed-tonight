@@ -255,7 +255,8 @@ DELETE FROM flyway_schema_history WHERE version = '106';
 | §6.1 (17:00Z) | `{"version":"0.78"}` / build 0.78.0 / 9 containers / HWM 106, V106 success / key row `1|t|t|t|32`, untouched / `fabt_app` rights `f|t` / 36 rules, 0 unhealthy / JAR `-rw-r--r--` / rotate, geocode and missing-coordinates without sign-in 401 / backup metric 1 / 0 alerts / 0 errors; bundle `index-KPNEVhpl.js` |
 | §6.2 smoke | 23 of 23 passed on the first attempt, from the operator laptop (`logs/post-deploy-smoke-v0.78.0.log`) |
 | §6.3, by API on the VM as the demo CoC admin | A public landmark address: `FOUND`, one candidate, coordinates correct to the building. `"dvShelter": true`: 400 `shelter.geocode.dv_address_not_sent`. Missing-coordinates: `{"count":0}`. The looked-up address does not appear in the backend log. 0 errors after. |
-| §6.3, not done | Platform operator sign-in on the new verifier (needs the operator's own session). The shelter form and the Shelters tab were not opened by hand in a browser on the live site. |
+| §6.3, platform operator | The operator signed in as platform operator with an authenticator code after the deploy: works. |
+| §6.3, not done | The shelter form and the Shelters tab were not opened by hand in a browser on the live site. |
 | Rollback images | `fabt-backend:v0.77.0-lastgood`, `fabt-frontend:v0.77.0-lastgood` |
 
 **No key was rotated.** The first live rotation remains a separate operator step.
