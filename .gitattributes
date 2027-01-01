@@ -1,3 +1,5 @@
 # Shell scripts run on Linux (VM) and Git Bash (operator laptop); CRLF breaks bash on the former.
 *.sh text eol=lf
 Makefile text eol=lf
+# Map tile archives are binary.
+*.pmtiles binary

@@ -201,6 +201,23 @@ server {
         proxy_set_header X-Tenant-Id "";
     }
 
+    # Map data the site serves itself (location-and-map L7): /tiles/current.json names one
+    # PMTiles file, read by the browser in byte ranges. The directory is empty in the image;
+    # a deployment that has map data mounts it or serves /tiles/ from the layer in front.
+    # A missing file is a real 404, never the app's page, so "no map here" can be told apart.
+    location /tiles/ {
+        root /usr/share/nginx;
+        try_files $uri =404;
+        types { application/json json; application/octet-stream pmtiles; }
+        add_header Cache-Control "no-cache" always;
+        add_header Accept-Ranges "bytes" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "geolocation=(self), microphone=(self), camera=()" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+    }
+
     # SPA entry point — never cache (ensures fresh deploys)
     location = /index.html {
         add_header Cache-Control "no-cache, no-store, must-revalidate" always;

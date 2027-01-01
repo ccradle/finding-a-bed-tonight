@@ -364,6 +364,7 @@ jobs:
           docker run -d --name fabt-frontend-nginx \
             -p 8081:80 \
             --add-host backend:host-gateway \
+            -v "$PWD/e2e/fixtures/tiles:/usr/share/nginx/tiles:ro" \
             -e FABT_NGINX_TRUSTED_PROXY_CIDR=172.16.0.0/12 \
             -e FABT_NGINX_LIMIT_REQ_DRY_RUN=on \
             -e FABT_NGINX_RATE_API_USER=50r/s   -e FABT_NGINX_BURST_API_USER=200 \

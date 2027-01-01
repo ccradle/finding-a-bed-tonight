@@ -9,6 +9,8 @@ import { RuleTags } from '../components/RuleTags';
 import { clockTime } from '../utils/clock';
 import { OldCountAdvice } from '../components/OldCountAdvice';
 import { NearPlaceFilter, type StartPoint } from '../components/NearPlaceFilter';
+import { ResultsMap } from '../map/ResultsMap';
+import { mapShelters } from '../map/mapShelters';
 import { isOldCount } from '../utils/countAge';
 import { text, weight, leading } from '../theme/typography';
 import { color } from '../theme/colors';
@@ -1158,6 +1160,10 @@ export function OutreachSearch() {
         <div data-testid="offline-referral-msg-page" role="alert" style={{ marginBottom: 10, padding: '10px 14px', borderRadius: 8, backgroundColor: color.warningBg, color: color.warning, fontSize: text.xs, fontWeight: weight.medium }}>
           <FormattedMessage id="search.referralOfflineNoPhone" />
         </div>
+      )}
+      {/* second to the list: every shelter it draws is in the list below, and a DV shelter is never drawn (location-and-map L7) */}
+      {!loading && filtered.length > 0 && (
+        <ResultsMap shelters={mapShelters(filtered, totalBedsAvailable)} onOpen={openDetail} isOnline={isOnline} />
       )}
       {/* always mounted, so the count is announced when it changes and not on every refresh */}
       <p role="status" data-testid="near-no-distance-count" style={{ margin: resultsLocated && withoutDistance > 0 ? '0 0 10px' : 0, fontSize: text.sm, color: color.textSecondary }}>

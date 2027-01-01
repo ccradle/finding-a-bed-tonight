@@ -1,0 +1,24 @@
+/* The map is its own stacking context, so Leaflet's controls (z-index up to 1000)
+   never sit above the app's dialogs. */
+.fabt-map {
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
+  width: 100%;
+  height: min(60vh, 420px);
+  min-height: 260px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--color-bg-secondary, var(--color-bg));
+}
+
+.fabt-pin { background: none; border: 0; cursor: pointer; }
+.fabt-pin:focus-visible { outline: 3px solid var(--color-primary-text); outline-offset: 2px; border-radius: 8px; }
+.fabt-pin-shape { stroke: #ffffff; stroke-width: 2; }
+.fabt-pin-open .fabt-pin-shape { fill: #0b5cad; }
+.fabt-pin-none .fabt-pin-shape { fill: #4b5563; stroke-dasharray: 4 3; }
+.fabt-pin-text { fill: #ffffff; font: 700 15px system-ui, sans-serif; }
+
+.fabt-map .leaflet-control-attribution { font-size: 12px; }
+.fabt-map .leaflet-control-attribution a { color: #0b4f99; }

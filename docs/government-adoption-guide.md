@@ -36,6 +36,8 @@ The software sends no usage tracking to the project. These connections do reach 
 | HMIS vendor | Only if you set it up | Bed inventory data. Not yet tested with a real vendor ([#350](https://github.com/ccradle/finding-a-bed-tonight/issues/350)) |
 | Webhooks, email, off-site backups and audit copies | Only if you set them up | What each one is configured to send |
 
+The map on the search page adds no connection: it is drawn from a file your own deployment serves ([map-tiles.md](map-tiles.md)), and it never shows a DV shelter.
+
 ## What the City Operates and Decides
 
 **If you host it, your staff or contractor will need to:**
