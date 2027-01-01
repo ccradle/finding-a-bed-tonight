@@ -1,6 +1,6 @@
 # Oracle VM kernel-reboot runbook
 
-**Version:** v3.2 (2026-11-28 — kernel versions parameterized as `$OLD_K`/`$NEW_K` so the file no longer needs editing per run; three run-#1 bugs fixed in body; READY TO EXECUTE)
+**Version:** v3.3 (2026-12-31 — Flyway query reads the last applied migration, nine containers) · v3.2 (2026-11-28 — kernel versions parameterized as `$OLD_K`/`$NEW_K` so the file no longer needs editing per run; three run-#1 bugs fixed in body; READY TO EXECUTE)
 **Scope:** Activate an already-installed kernel by rebooting the FABT prod VM. First authored against live state captured 2026-05-30 (`6.8.0-1049` → `1050`); re-validated 2026-11-28 against live state (`1050` running, `1068` installed by unattended-upgrades, nine security kernels + three libc6 updates pending activation).
 **Template:** [`_template.md`](_template.md)
 **Out of scope:** Applying the non-security upgradable packages (Docker stack, netplan, JDK, etc. — 36 as of 2026-11-28). Those need their own window and their own runbook. See §8.
@@ -60,7 +60,7 @@ SNAP=~/fabt-reboot-snapshot-$(date -u +%Y%m%dT%H%M%SZ).txt
     echo "--- reboot-required.pkgs ---"; cat /var/run/reboot-required.pkgs 2>/dev/null | sort -u
     echo "--- containers ---"; docker ps --format "table {{.Names}}\t{{.Status}}\t{{.RunningFor}}"
     echo "--- flyway HWM ---"
-    docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -t -c "SELECT MAX(version) FROM flyway_schema_history;"
+    docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -tAc "SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1"
     echo "--- pgdata volume ---"
     docker inspect finding-a-bed-tonight-postgres-1 --format "{{ range .Mounts }}{{ .Type }}: {{ .Source }} -> {{ .Destination }}{{ println }}{{ end }}"
   '
@@ -73,9 +73,9 @@ echo "Snapshot: $SNAP"
 - [ ] Snapshot file written.
 - [ ] Snapshot file contents reviewed for any unexpected secret values (this script only emits version + container metadata + Flyway version — no secrets — but per `feedback_never_print_rendered_secrets` we audit anyway).
 - [ ] Postgres data lives on a **named volume**, confirmed by `Type: volume` in the inspect output. (A bind mount for `init-app-user.sql` is also present — that is fine; it is only consumed on first-boot of an empty volume.)
-- [ ] Flyway HWM recorded (currently expected: V98).
+- [ ] Flyway HWM recorded. The query reads the last migration applied; `MAX(version)` must not be used, because the column is text and `99` sorts above `105`.
 - [ ] `OLD_K` and `NEW_K` noted from the snapshot; they differ (if equal, there is nothing to activate — abort).
-- [ ] All 8 containers have restart policy `unless-stopped` (verified 2026-05-30; if any are `no` or `on-failure:N` the cold-boot assumption breaks). Verify with:
+- [ ] All 9 containers have restart policy `unless-stopped` (verified 2026-12-31; if any are `no` or `on-failure:N` the cold-boot assumption breaks). Verify with:
   ```bash
   ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> 'for c in $(docker ps --format "{{.Names}}"); do echo "$c: $(docker inspect $c --format "{{.HostConfig.RestartPolicy.Name}}")"; done'
   ```
@@ -157,7 +157,7 @@ ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> '
   # nginx does not proxy /actuator to the outside world (correctly). Do not "fix" this.
   echo "--- backend health (in-container) ---"; docker exec fabt-backend wget -qO- http://localhost:9091/actuator/health
   echo "--- flyway HWM ---"
-  docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -t -c "SELECT MAX(version) FROM flyway_schema_history;"
+  docker exec finding-a-bed-tonight-postgres-1 psql -U fabt -d fabt -tAc "SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1"
   echo "--- dmesg tail (look for anything red) ---"; sudo dmesg -T | tail -50
 '
 ```
@@ -165,10 +165,10 @@ ssh -i ~/.ssh/fabt-oracle -o StrictHostKeyChecking=accept-new ubuntu@<VM_HOST> '
 - [ ] Kernel == `$NEW_K` from the §2 snapshot.
 - [ ] `grub-editenv list` is **empty** (proves the one-shot was consumed by this boot; if it still shows `next_entry=...`, GRUB took a different path than we set — investigate before doing this again).
 - [ ] `/var/run/reboot-required` returns "No such file or directory".
-- [ ] All 8 containers Up (`fabt-backend`, `fabt-frontend`, `finding-a-bed-tonight-{postgres,prometheus,alertmanager,grafana,otel-collector,jaeger}-1`).
+- [ ] All 9 containers Up (`fabt-backend`, `fabt-frontend`, `finding-a-bed-tonight-{node-exporter,postgres,prometheus,alertmanager,grafana,otel-collector,jaeger}-1`).
 - [ ] Postgres `Status` includes `(healthy)`.
 - [ ] Backend `/actuator/health` returns `{"status":"UP"`.
-- [ ] Flyway HWM == V98 (unchanged from §2 snapshot).
+- [ ] Flyway HWM unchanged from the §2 snapshot.
 - [ ] `dmesg` has no obvious kernel oopses, MCEs, or hardware errors.
 
 Then from local (end-to-end through nginx, not just root URL):
@@ -215,9 +215,9 @@ Escalation contacts: the project operator is the sole on-call. There is no secon
   kernel_after: <NEW_K>
   ssh_down_seconds: ___
   total_recovery_seconds: ___
-  containers_restarted: 8
-  flyway_hwm_before: V98
-  flyway_hwm_after: V98
+  containers_restarted: 9
+  flyway_hwm_before: V___
+  flyway_hwm_after: V___
   # Get runbook_sha with: git rev-parse HEAD:docs/operations/runbooks/oracle-vm-kernel-reboot.md
   runbook_sha: ___
   verified_by: sole_operator
@@ -280,3 +280,12 @@ Pending packages were `libc6` and `dbus`; the newest installed kernel was alread
 - One-shot GRUB pin consumed (`next_entry=` empty); `/var/run/reboot-required` cleared; `needrestart` KSTA 3 → 1; 0 alerts; 0 backend ERROR lines in first 3 min; dmesg clean
 - External: `/`, `/login`, `/api/v1/version`, `/api/v1/public/contact-info` all 200 within ~0.16 s
 - v3.2 parameterized commands ran unmodified — no hand edits needed. Observation for §4: the SSH poll reports "down" ~45 s *before* the scheduled fire time because systemd creates `/run/nologin` once a shutdown is pending; treat the first failed SSH as "nologin gate", not as the actual power-off.
+
+### Run #3 — 2026-12-31 23:10Z (v3.2, corrected to v3.3 afterwards)
+- Kernel: 6.8.0-1071-oracle → 6.8.0-1074-oracle. Application v0.76.0, unchanged.
+- T_issue 23:09:59Z, scheduled fire 23:10:58Z, T_recovery 23:11:44Z = **105 s** total (60 s grace + about 46 s down).
+- All 9 containers came back through `unless-stopped`; postgres `(healthy)`; backend `UP`; Flyway HWM 105 before and after; 36 rules; 0 alerts; 0 backend ERROR lines; dmesg clean; backup timer still scheduled.
+- GRUB one-shot consumed (`next_entry=` empty); `/var/run/reboot-required` cleared.
+- External: `/` 200, `/api/v1/version`, `/api/v1/public/contact-info` answered.
+- The emergency console password was in place before the reboot (set by the operator 2026-12-27).
+- **Runbook defect found and fixed:** the §2 and §5 Flyway query used `MAX(version)` on a text column and returned 99 where the level was 105. Runs #1 and #2 recorded 98 for the same reason; those figures are text maxima, not the level at the time. Also corrected: the container count (9 since node-exporter).
