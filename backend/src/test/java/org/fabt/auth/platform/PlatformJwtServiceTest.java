@@ -55,6 +55,7 @@ class PlatformJwtServiceTest {
                 new SecretKeySpec(keyBytes, "HmacSHA256"));
         keyService = mock(PlatformKeyRotationService.class);
         when(keyService.findActiveKey()).thenReturn(activeKey);
+        when(keyService.resolveVerificationKey(activeKey.kid())).thenReturn(activeKey.key());
         objectMapper = JsonMapper.builder().build();
         jwtService = new PlatformJwtService(keyService, objectMapper);
     }
@@ -183,22 +184,36 @@ class PlatformJwtServiceTest {
     }
 
     @Test
-    @DisplayName("kid that does not match active platform_key_material is rejected")
+    @DisplayName("a kid the key service does not accept is rejected")
     void rejectsKidMismatch() {
-        // Generate a token, then re-stub keyService to return a different
-        // active row. The kid in the header no longer matches.
+        // The key service refuses the kid (no such row, or retired outside its
+        // window, #215); the token service passes the refusal on.
         String token = jwtService.generateAccessToken(stubUser());
-
-        byte[] otherBytes = new byte[32];
-        new SecureRandom().nextBytes(otherBytes);
-        when(keyService.findActiveKey()).thenReturn(
-                new PlatformKeyRotationService.ActiveKey(
-                        UUID.randomUUID(), 2, "kid-different",
-                        new SecretKeySpec(otherBytes, "HmacSHA256")));
+        when(keyService.resolveVerificationKey(activeKey.kid())).thenThrow(
+                new PlatformJwtException("Platform JWT kid does not match any platform_key_material row"));
 
         assertThatThrownBy(() -> jwtService.validateToken(token))
                 .isInstanceOf(PlatformJwtException.class)
                 .hasMessageContaining("kid does not match");
+    }
+
+    @Test
+    @DisplayName("a token verifies against the key its kid names, not against the active key (#215)")
+    void verifiesAgainstTheKeyTheKidNames() {
+        // Signed by generation 1; generation 2 is active now, generation 1 is
+        // retired and still inside its window, so the key service returns it.
+        String token = jwtService.generateAccessToken(stubUser());
+        byte[] otherBytes = new byte[32];
+        new SecureRandom().nextBytes(otherBytes);
+        when(keyService.findActiveKey()).thenReturn(
+                new PlatformKeyRotationService.ActiveKey(
+                        UUID.randomUUID(), 2, "kid-generation-2",
+                        new SecretKeySpec(otherBytes, "HmacSHA256")));
+
+        assertThat(jwtService.validateToken(token).sub()).isNotNull();
+        assertThat(jwtService.generateAccessToken(stubUser()).split("\\.")[0])
+                .as("new tokens are signed by the active generation")
+                .isNotEqualTo(token.split("\\.")[0]);
     }
 
     @Test
@@ -211,10 +226,8 @@ class PlatformJwtServiceTest {
 
         byte[] otherBytes = new byte[32];
         new SecureRandom().nextBytes(otherBytes);
-        when(keyService.findActiveKey()).thenReturn(
-                new PlatformKeyRotationService.ActiveKey(
-                        activeKey.id(), activeKey.generation(), activeKey.kid(),
-                        new SecretKeySpec(otherBytes, "HmacSHA256")));
+        when(keyService.resolveVerificationKey(activeKey.kid()))
+                .thenReturn(new SecretKeySpec(otherBytes, "HmacSHA256"));
 
         assertThatThrownBy(() -> jwtService.validateToken(token))
                 .isInstanceOf(PlatformJwtException.class)

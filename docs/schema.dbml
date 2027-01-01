@@ -524,6 +524,8 @@ Table "platform_key_material" {
   "key_bytes" bytea [not null]
   "active" boolean [not null, default: true]
   "created_at" timestamp [not null, default: `now()`]
+  "rotated_at" timestamp [note: 'When this generation was retired. NULL while active (V106).']
+  "accept_until" timestamp [note: 'Tokens signed by this retired generation are accepted until this time at most; the application also refuses them after rotated_at plus the token lifetime (V106).']
 
   Indexes {
     kid [type: btree, name: "platform_key_material_active_kid"]

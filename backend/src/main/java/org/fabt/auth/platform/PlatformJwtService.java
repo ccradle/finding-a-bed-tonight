@@ -86,7 +86,8 @@ public class PlatformJwtService {
     public static final String SCOPE_MFA_VERIFY = "mfa-verify";
 
     private static final String ALGORITHM = "HmacSHA256";
-    private static final long ACCESS_TOKEN_TTL_SECONDS = 15L * 60;
+    /** Package-visible: the retired-key window in {@link PlatformKeyRotationService} is this long. */
+    static final long ACCESS_TOKEN_TTL_SECONDS = 15L * 60;
     private static final long MFA_SETUP_TOKEN_TTL_SECONDS = 10L * 60;
     private static final long MFA_VERIFY_TOKEN_TTL_SECONDS = 5L * 60;
 
@@ -187,14 +188,12 @@ public class PlatformJwtService {
         }
         String presentedKid = kidObj.toString();
 
-        PlatformKeyRotationService.ActiveKey active = keyService.findActiveKey();
-        if (!active.kid().equals(presentedKid)) {
-            throw new PlatformJwtException(
-                    "Platform JWT kid does not match active platform_key_material row");
-        }
+        // The key the kid names: the active generation, or a retired one still
+        // inside its window (#215). Throws for anything else.
+        SecretKey verificationKey = keyService.resolveVerificationKey(presentedKid);
 
         String signingInput = parts[0] + "." + parts[1];
-        byte[] expected = hmac(active.key(), signingInput.getBytes(StandardCharsets.UTF_8));
+        byte[] expected = hmac(verificationKey, signingInput.getBytes(StandardCharsets.UTF_8));
         byte[] actual;
         try {
             actual = Base64.getUrlDecoder().decode(parts[2]);

@@ -32,7 +32,7 @@ This costs ~10 min per rotation (rehearsal wall-clock) and pays for itself the f
 |---|---|---|---|
 | Periodic infra | DB×2 passwords, SMTP password, encryption key | **Yes — fully** | New Step 8.8 / 8.9 (Step 8.10 stays TBD until Tier 3 design lands) |
 | Code-supported rotation | JWT secret (per-tenant kid-rotation) | **Yes — and highest-value** because never end-to-end exercised | New Step 8.11 |
-| Tooling-deferred | Platform JWT signing key | When rotation-mint tooling ships, yes (schema already has `kid`) | (Step 8.12, ships with the tooling) |
+| Tooling shipped (#215) | Platform JWT signing key | Yes: `POST /api/v1/platform/key-material/rotate`, runbook `runbooks/rotate-platform-jwt-key.md` | Step 8.11b |
 | External SaaS | OCI svc principal, Cloudflare token, GH PAT | **No — managed in vendor consoles** | n/a |
 
 ---
@@ -340,7 +340,14 @@ ROLLBACK (beyond grace window): restore from the §4 DB step 0a pg_dump.
 Out-of-band; treat as incident.
 ```
 
-### #5 Platform JWT signing key (Tier 2 — needs tooling)
+### #5 Platform JWT signing key (Tier 2 — tooling shipped, #215)
+
+> **As built (2027-01-01, change `platform-jwt-key-rotation-tooling`).** Runbook: `runbooks/rotate-platform-jwt-key.md`. Differences from the draft below, each deliberate:
+> - **Window is 15 minutes, not 1 hour.** It equals the platform access-token lifetime; after it no token the old key signed can be unexpired. The end of the window is stored on the retired row (`accept_until`, V106), and the verifier also refuses anything past `rotated_at` + 15 minutes, so a hand-edited row cannot extend it.
+> - **An immediate form** (`{"immediate": true}`) for a suspected exposure: no window, every earlier window ended, all retired key bytes erased.
+> - **Audit event names.** `PLATFORM_KEY_ROTATED` already meant "a tenant's key rotated by a platform operator", so this uses `PLATFORM_SIGNING_KEY_ROTATION_REQUESTED` (before the action, with the justification) and `PLATFORM_SIGNING_KEY_ROTATED` (the outcome, in the rotation's own transaction).
+> - **No re-activation of an earlier generation.** Rotate again instead. A flip made by writing to the table directly is not audited by the application; detection stays with item 18 (#214).
+> - **The drill is Step 8.11b**, because Step 8.12 was taken by the edge rate-limit drill.
 
 - Build `POST /api/v1/platform/key-material/rotate` endpoint, `@PlatformAdminOnly`
 - Calls `KeyDerivationService.derivePlatformJwtKeyBytes(new UUID)` → INSERT new row with new kid + active=true + generation=N+1 → flip previous to active=false (partial-unique prevents two active rows)
@@ -562,9 +569,9 @@ HTTP=$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:18080/api/v1/me 
 echo "[OK] Step 8.11: per-tenant kid-rotation drill (tenant=$TENANT_ID, $OLD_KID→$NEW_KID)"
 ```
 
-### §6.5 — Step 8.12 (ships with Tier 2 tooling)
+### §6.5 — Step 8.11b: platform signing-key rotation drill (SHIPPED, #215)
 
-Once `POST /api/v1/platform/key-material/rotate` exists, drill the rotation against the real `platform_key_material` table — assert generation N+1 active, kid distinct, prior generation tokens still validate within grace.
+Runs against the rehearsal stack's real `platform_key_material` table with a real platform-operator session: a routine rotation (generation N+1 active, one active row, the earlier token still accepted, a new sign-in on the new kid), then an immediate rotation (every earlier token refused, retired key bytes erased, sign-in works), then two outcome rows in the audit log. It is numbered 8.11b because 8.12 is the edge rate-limit drill.
 
 ### §6.6 — Step 8.13: master-KEK rotation drill (SHIPPED v0.58.0; runs LAST in the harness)
 

@@ -981,6 +981,87 @@ if [[ $FAIL -eq 0 ]]; then
 fi
 [[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
 
+# ── Step 8.11b: platform signing-key rotation drill (platform-jwt-key-rotation-tooling / #215) ──
+# Proves, with a real platform-operator session against the rehearsal stack:
+#   - a routine rotation makes generation N+1 active and leaves exactly one active row
+#   - the token from before still works (retired key inside its window)
+#   - a new sign-in is signed by the new kid
+#   - an immediate rotation refuses every earlier token at once and erases retired key bytes
+#   - both rotations left an outcome row in the audit log
+log "=== Step 8.11b: platform signing-key rotation drill (#215) ==="
+[[ "$ENV_FILE" == *.rehearsal ]] \
+    || fail "STEP_8.11B_GUARD" "drill REFUSES to run against non-rehearsal env: $ENV_FILE"
+plat_me_code() {  # $1 platform token -> HTTP code of the platform "who am I" endpoint
+    curl -sS -o /dev/null -w '%{http_code}' "$API/api/v1/auth/platform/me" -H "Authorization: Bearer $1"
+}
+plat_rotate() {  # $1 token $2 body $3 artifact name -> HTTP code
+    curl -sS -o "$ARTIFACT_DIR/$3" -w '%{http_code}' -X POST "$API/api/v1/platform/key-material/rotate" \
+        -H "Authorization: Bearer $1" -H "X-Platform-Justification: $PLAT_JUSTIFICATION" \
+        -H 'Content-Type: application/json' -d "$2"
+}
+if [[ $FAIL -eq 0 ]]; then
+    PK_T1="$(platform_login || true)"
+    [[ -n "$PK_T1" ]] || fail "STEP_8.11B_LOGIN" "platform-operator login failed"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    PK_KID1="$(jwt_kid_of "$PK_T1")"
+    PK_GEN1="$(rehearsal_psql "SELECT generation FROM platform_key_material WHERE kid='${PK_KID1}' AND active;")"
+    [[ -n "$PK_GEN1" ]] || fail "STEP_8.11B_KID" "the sign-in token's kid is not the active platform generation"
+    pk_audit_before="$(rehearsal_psql "SELECT count(*) FROM audit_events WHERE action='PLATFORM_SIGNING_KEY_ROTATED';")"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    c="$(plat_rotate "$PK_T1" '{}' step-8.11b-rotate.json)"
+    [[ "$c" == "200" && "$(jq -r '.newGeneration' "$ARTIFACT_DIR/step-8.11b-rotate.json")" == "$((PK_GEN1 + 1))" ]] \
+        && ok "  routine rotation accepted: $(jq -c '{oldGeneration,newGeneration,immediate}' "$ARTIFACT_DIR/step-8.11b-rotate.json")" \
+        || fail "STEP_8.11B_ROTATE" "rotate returned HTTP $c or the wrong generation — see $ARTIFACT_DIR/step-8.11b-rotate.json"
+    grep -qiE 'key_bytes|keyBytes' "$ARTIFACT_DIR/step-8.11b-rotate.json" \
+        && fail "STEP_8.11B_LEAK" "the rotation response mentions key bytes"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    active_rows="$(rehearsal_psql "SELECT count(*) FROM platform_key_material WHERE active;")"
+    [[ "$active_rows" == "1" ]] && ok "  exactly one active generation" \
+        || fail "STEP_8.11B_ACTIVE" "platform_key_material has $active_rows active rows"
+    c="$(plat_me_code "$PK_T1")"
+    [[ "$c" == "200" ]] && ok "  token from before the rotation still accepted inside its window (HTTP $c)" \
+        || fail "STEP_8.11B_WINDOW" "token signed by the retired key was refused inside its window (HTTP $c)"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    PK_T2="$(platform_login || true)"
+    PK_KID2="$(jwt_kid_of "$PK_T2")"
+    [[ -n "$PK_KID2" && "$PK_KID2" != "$PK_KID1" && "$PK_KID2" == "$(jq -r '.newKid' "$ARTIFACT_DIR/step-8.11b-rotate.json")" ]] \
+        && ok "  new sign-in is signed by the new kid" \
+        || fail "STEP_8.11B_NEW_KID" "new sign-in token does not carry the new kid"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    c="$(plat_rotate "$PK_T2" '{"immediate": true}' step-8.11b-rotate-immediate.json)"
+    [[ "$c" == "200" && "$(jq -r '.immediate' "$ARTIFACT_DIR/step-8.11b-rotate-immediate.json")" == "true" ]] \
+        && ok "  immediate rotation accepted" \
+        || fail "STEP_8.11B_IMMEDIATE" "immediate rotate returned HTTP $c — see $ARTIFACT_DIR/step-8.11b-rotate-immediate.json"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    c1="$(plat_me_code "$PK_T1")"; c2="$(plat_me_code "$PK_T2")"
+    [[ "$c1" == "401" && "$c2" == "401" ]] \
+        && ok "  every earlier token refused at once (HTTP $c1 and $c2)" \
+        || fail "STEP_8.11B_REFUSE" "an earlier token was still accepted after an immediate rotation (HTTP $c1, $c2)"
+    kept="$(rehearsal_psql "SELECT count(*) FROM platform_key_material WHERE NOT active AND octet_length(key_bytes) > 0;")"
+    [[ "$kept" == "0" ]] && ok "  retired generations hold no key bytes" \
+        || fail "STEP_8.11B_ERASE" "$kept retired generation(s) still hold key bytes"
+fi
+if [[ $FAIL -eq 0 ]]; then
+    PK_T3="$(platform_login || true)"
+    c="$(plat_me_code "$PK_T3")"
+    [[ "$c" == "200" ]] && ok "  sign-in after the immediate rotation works (HTTP $c)" \
+        || fail "STEP_8.11B_AFTER" "sign-in after the immediate rotation failed (HTTP $c)"
+    pk_audit_after="$(rehearsal_psql "SELECT count(*) FROM audit_events WHERE action='PLATFORM_SIGNING_KEY_ROTATED';")"
+    [[ "$((pk_audit_after - pk_audit_before))" == "2" ]] && ok "  two rotations, two audit rows" \
+        || fail "STEP_8.11B_AUDIT" "expected 2 new PLATFORM_SIGNING_KEY_ROTATED audit rows, found $((pk_audit_after - pk_audit_before))"
+fi
+unset PK_T1 PK_T2 PK_T3
+if [[ $FAIL -eq 0 ]]; then
+    ok "Step 8.11b: platform signing-key rotation drill PASSED (routine with window, immediate with none, audited)"
+fi
+[[ $FAIL -eq 1 ]] && { echo -e "${RED}REHEARSAL FAIL — DO NOT TAG${NC} (gate: $FAIL_GATE) — artifacts: $ARTIFACT_DIR" >&2; exit 1; }
+
 # ── Step 8.12: Edge identity + rate-limit drill (edge-identity-and-rate-limits) ─
 # Proves, against the rehearsal nginx with enforcement ON:
 #   - the laptop's requests arrive from the pinned compose subnet (preflight)

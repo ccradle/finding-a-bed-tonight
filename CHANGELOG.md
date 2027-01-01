@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **The key that signs platform-operator tokens can be rotated (#215).** A platform operator calls `POST /api/v1/platform/key-material/rotate` (MFA-verified token and a justification). A routine rotation signs nobody out: tokens signed by the old key keep working for at most 15 minutes, their full lifetime. An immediate rotation, for a suspected exposure, refuses every earlier token at once and erases the retired keys. Each rotation is audited twice, the request and the outcome, with no key material. Migration V106 adds two columns and one database function; the application's database role still cannot write the table directly. The deploy rehearsal rotates for real (Step 8.11b). Runbook: `docs/operations/runbooks/rotate-platform-jwt-key.md`.
+
 ## [v0.77.0] — 2026-12-31 — DV figures and DV shelters stay protected in reports, analytics and import; chat fixes
 
 Three changes tighten how DV shelters are protected. A combined DV figure is now held back everywhere when it is too small to protect anyone. Analytics never lists a DV shelter and never lets a total give away a figure that is being held back. Importing shelters needs DV access wherever DV shelter operations are on. The chat gets four fixes, among them a microphone button that can now work.
