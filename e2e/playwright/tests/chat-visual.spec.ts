@@ -75,6 +75,8 @@ for (const vp of VIEWPORTS) {
       await page.goto('/outreach');
       // the What's new strip changes with every release and is not what these pictures are about
       await expect(page.getByTestId('search-results-region')).toBeVisible();
+      // the Map button arrives a moment after the results and moves them down
+      await expect(page.getByTestId('map-toggle')).toBeVisible();
       await page.addStyleTag({ content: '[data-testid="whats-new-strip"] { display: none !important; }' });
       await open(page);
       await expectPicture(page, `sheet-open-${vp.name}-${scheme}.png`);

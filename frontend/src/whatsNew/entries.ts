@@ -6,6 +6,8 @@
  *
  * To add an entry: append it here, add its title and body to en.json and es.json, and keep
  * the body to shipped behaviour only.
+ * To retire one: delete it and its text once a newer entry covers it or it is several
+ * releases old. Keep each role to about five. Retired ids: bed-maintenance, chat-plain-questions.
  */
 export interface WhatsNewEntry {
   /** Stable id; dismissal is stored against it. Never reuse one. */
@@ -24,23 +26,6 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
-  {
-    id: 'bed-maintenance',
-    version: '0.63.0',
-    roles: ['COC_ADMIN'],
-    titleKey: 'whatsNew.bedMaintenance.title',
-    bodyKey: 'whatsNew.bedMaintenance.body',
-    to: '/bed-maintenance',
-    linkKey: 'whatsNew.bedMaintenance.link',
-  },
-  {
-    id: 'chat-plain-questions',
-    version: '0.66.0',
-    roles: ['OUTREACH_WORKER', 'COORDINATOR'],
-    titleKey: 'whatsNew.chat.title',
-    bodyKey: 'whatsNew.chat.body',
-    requiresChat: true,
-  },
   {
     id: 'chat-capacity',
     version: '0.68.0',
@@ -93,6 +78,36 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     titleKey: 'whatsNew.chatEveryday.title',
     bodyKey: 'whatsNew.chatEveryday.body',
     requiresChat: true,
+  },
+  {
+    id: 'search-near-a-place',
+    version: '0.72.0',
+    roles: ['OUTREACH_WORKER'],
+    titleKey: 'whatsNew.searchNear.title',
+    bodyKey: 'whatsNew.searchNear.body',
+  },
+  {
+    id: 'my-requests',
+    version: '0.76.0',
+    roles: ['OUTREACH_WORKER'],
+    titleKey: 'whatsNew.myRequests.title',
+    bodyKey: 'whatsNew.myRequests.body',
+    to: '/outreach/my-holds',
+    linkKey: 'whatsNew.myRequests.link',
+  },
+  {
+    id: 'find-coordinates',
+    version: '0.78.0',
+    roles: ['COC_ADMIN'],
+    titleKey: 'whatsNew.findCoordinates.title',
+    bodyKey: 'whatsNew.findCoordinates.body',
+  },
+  {
+    id: 'results-on-a-map',
+    version: '0.79.0',
+    roles: ['OUTREACH_WORKER'],
+    titleKey: 'whatsNew.map.title',
+    bodyKey: 'whatsNew.map.body',
   },
 ];
 

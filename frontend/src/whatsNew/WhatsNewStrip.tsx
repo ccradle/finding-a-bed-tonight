@@ -7,10 +7,14 @@ import { text, weight } from '../theme/typography';
 import { dismissEntries, pendingEntries, readDismissed } from './dismissal';
 import { entriesForRoles } from './entries';
 
+/** How many entries the strip shows when it appears by itself. The "What's new" link lists them all. */
+const UNPROMPTED_LIMIT = 3;
+
 /**
  * "What's new" strip under the header (OpenSpec brand-refresh, design D8).
  *
- * Shows the entries for the user's roles that they have not dismissed on this device.
+ * Shows the newest three entries for the user's roles that they have not dismissed on this
+ * device, so the strip stays short on a phone. Dismissing it dismisses every entry.
  * `showAll` (set from the "What's new" link) lists every entry for their roles again.
  * It is not a dialog: it never takes focus and never blocks the page. The text is a polite
  * live region so it is announced once; the buttons sit outside that region.
@@ -31,7 +35,7 @@ export function WhatsNewStrip({ userId, roles, showAll, onClose }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [all, userId, dismissedTick],
   );
-  const shown = showAll ? all : pending;
+  const shown = showAll ? all : pending.slice(0, UNPROMPTED_LIMIT);
   if (!userId || (!showAll && shown.length === 0)) return null;
 
   const dismiss = () => {
