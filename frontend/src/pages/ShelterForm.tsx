@@ -193,6 +193,41 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
 
   // The form was never sent this shelter's location, so it neither shows nor sends it.
   const locationWithheld = initialData?.locationWithheld === true;
+
+  // Address lookup (location-and-map L8). The server asks the US Census geocoder and refuses for a
+  // DV shelter; here the button is simply absent for one, so its address is never typed into a
+  // request at all. The result is only a suggestion: nothing changes until the admin accepts it.
+  type Lookup =
+    | { phase: 'idle' | 'busy' | 'notFound' | 'unavailable' | 'failed' }
+    | { phase: 'found'; latitude: number; longitude: number; matchedAddress: string; candidates: number };
+  const [lookup, setLookup] = useState<Lookup>({ phase: 'idle' });
+  const canLookUpAddress = !!user?.roles?.includes('COC_ADMIN') && !locationWithheld && !dvShelter && isOnline;
+
+  const findCoordinates = async () => {
+    setLookup({ phase: 'busy' });
+    try {
+      const r = await api.post<{ status: string; latitude?: number; longitude?: number; matchedAddress?: string; candidates?: number }>(
+        '/api/v1/shelters/geocode',
+        { shelterId: initialData?.id ?? null, street: addressStreet.trim(), city: addressCity.trim(),
+          state: addressState.trim(), zip: addressZip.trim(), dvShelter },
+      );
+      if (r.status === 'FOUND' && typeof r.latitude === 'number' && typeof r.longitude === 'number') {
+        setLookup({ phase: 'found', latitude: r.latitude, longitude: r.longitude,
+          matchedAddress: r.matchedAddress ?? '', candidates: r.candidates ?? 1 });
+      } else {
+        setLookup({ phase: r.status === 'NOT_FOUND' ? 'notFound' : 'unavailable' });
+      }
+    } catch {
+      setLookup({ phase: 'failed' });
+    }
+  };
+
+  const acceptCoordinates = () => {
+    if (lookup.phase !== 'found') return;
+    setLatitude(String(lookup.latitude));
+    setLongitude(String(lookup.longitude));
+    setLookup({ phase: 'idle' });
+  };
   // Removing DV status would publish a location this account may not see; the server refuses it.
   const isFieldReadOnly = (field: string) =>
     readOnlyFields.includes(field) || (locationWithheld && field === 'dvShelter');
@@ -567,6 +602,69 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
             />
           </div>
         </div>
+        )}
+
+        {canLookUpAddress && (
+          <div style={{ marginBottom: '16px' }}>
+            <button
+              type="button"
+              data-testid="find-coordinates"
+              onClick={findCoordinates}
+              disabled={!addressStreet.trim() || lookup.phase === 'busy'}
+              style={{
+                padding: '10px 16px', minHeight: '44px', borderRadius: '8px',
+                border: `1px solid ${color.borderMedium}`, backgroundColor: color.bg, color: color.text,
+                fontSize: text.sm, fontWeight: weight.semibold,
+                cursor: !addressStreet.trim() || lookup.phase === 'busy' ? 'not-allowed' : 'pointer',
+                opacity: !addressStreet.trim() || lookup.phase === 'busy' ? 0.6 : 1,
+              }}
+            >
+              <FormattedMessage id={lookup.phase === 'busy' ? 'shelter.findCoordinates.busy' : 'shelter.findCoordinates'} />
+            </button>
+            <p style={{ margin: '6px 0 0', fontSize: text.xs, color: color.textSecondary }}>
+              <FormattedMessage id="shelter.findCoordinates.hint" />
+            </p>
+            <div role="status" aria-live="polite" data-testid="find-coordinates-result">
+              {lookup.phase === 'found' && (
+                <div style={{ marginTop: '10px', padding: '12px', borderRadius: '8px', border: `1px solid ${color.borderMedium}`, fontSize: text.sm, color: color.text }}>
+                  <p style={{ margin: 0 }}>
+                    <FormattedMessage
+                      id="shelter.findCoordinates.found"
+                      values={{ address: lookup.matchedAddress, latitude: lookup.latitude, longitude: lookup.longitude }}
+                    />
+                  </p>
+                  {lookup.candidates > 1 && (
+                    <p style={{ margin: '6px 0 0', color: color.textSecondary }}>
+                      <FormattedMessage id="shelter.findCoordinates.several" values={{ count: lookup.candidates }} />
+                    </p>
+                  )}
+                  <div style={{ display: 'flex', gap: '12px', marginTop: '10px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      data-testid="find-coordinates-accept"
+                      onClick={acceptCoordinates}
+                      style={{ padding: '10px 16px', minHeight: '44px', borderRadius: '8px', border: 'none', backgroundColor: color.primary, color: color.textInverse, fontSize: text.sm, fontWeight: weight.semibold, cursor: 'pointer' }}
+                    >
+                      <FormattedMessage id="shelter.findCoordinates.accept" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="find-coordinates-reject"
+                      onClick={() => setLookup({ phase: 'idle' })}
+                      style={{ padding: '10px 16px', minHeight: '44px', borderRadius: '8px', border: `1px solid ${color.borderMedium}`, backgroundColor: color.bg, color: color.text, fontSize: text.sm, cursor: 'pointer' }}
+                    >
+                      <FormattedMessage id="shelter.findCoordinates.reject" />
+                    </button>
+                  </div>
+                </div>
+              )}
+              {(lookup.phase === 'notFound' || lookup.phase === 'unavailable' || lookup.phase === 'failed') && (
+                <p style={{ margin: '10px 0 0', fontSize: text.sm, color: color.text }}>
+                  <FormattedMessage id={`shelter.findCoordinates.${lookup.phase}`} />
+                </p>
+              )}
+            </div>
+          </div>
         )}
 
         {/* DV Shelter toggle — edit mode only */}
@@ -963,8 +1061,9 @@ export function ShelterForm({ initialData, readOnlyFields = [], onSaveComplete }
               </select>
             </div>
             <div style={{ flex: 1 }}>
-              <label style={labelStyle}>Total Beds</label>
+              <label htmlFor={`capacity-beds-${index}`} style={labelStyle}>Total Beds</label>
               <input
+                id={`capacity-beds-${index}`}
                 type="number"
                 min="0"
                 value={cap.bedsTotal}

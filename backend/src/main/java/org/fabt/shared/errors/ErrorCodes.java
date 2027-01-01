@@ -134,4 +134,11 @@ public final class ErrorCodes {
     private ErrorCodes() {
         // utility class
     }
+
+    /**
+     * An address lookup was refused because the shelter is a DV shelter: a DV shelter's street
+     * address is never sent to the outside address service (location-and-map L8).
+     */
+    public static final String SHELTER_GEOCODE_DV_ADDRESS_NOT_SENT =
+            "shelter.geocode.dv_address_not_sent";
 }

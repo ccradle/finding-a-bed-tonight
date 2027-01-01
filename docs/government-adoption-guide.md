@@ -31,6 +31,7 @@ The software sends no usage tracking to the project. These connections do reach 
 |---|---|---|
 | National Weather Service | On by default | The location of the weather station being checked |
 | Google Maps | When a user opens a map or directions link | The shelter's address, from the user's own browser |
+| US Census Bureau address service | When a CoC admin presses "Find coordinates" in a shelter's form. Can be switched off (`fabt.geocoder.census.enabled=false`) | That shelter's street address, city, state and ZIP code, from the server. Never for a DV shelter: the button is absent and the server refuses |
 | Google, Microsoft or Keycloak sign-in | Only if you set it up | What that sign-in service needs |
 | HMIS vendor | Only if you set it up | Bed inventory data. Not yet tested with a real vendor ([#350](https://github.com/ccradle/finding-a-bed-tonight/issues/350)) |
 | Webhooks, email, off-site backups and audit copies | Only if you set them up | What each one is configured to send |
