@@ -42,7 +42,8 @@ services:
       FABT_NGINX_BURST_API_GLOBAL: ${FABT_NGINX_BURST_API_GLOBAL:-1000}
     volumes:
       # A small test map of the Raleigh area, so the map can be opened and tested locally.
-      - ./e2e/fixtures/tiles:/usr/share/nginx/tiles:ro
+      # Set FABT_TILES_DIR to a directory holding a fuller file and its current.json to see that instead.
+      - ${FABT_TILES_DIR:-./e2e/fixtures/tiles}:/usr/share/nginx/tiles:ro
     extra_hosts:
       - "backend:host-gateway"
     profiles:
