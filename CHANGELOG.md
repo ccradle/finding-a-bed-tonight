@@ -7,6 +7,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+- **`react-leaflet` is no longer a dependency (#445).** It was imported nowhere, so nothing of it was in the built app, and it is under the Hippocratic License 2.1, which is not an OSI-approved licence. The planned map uses plain Leaflet.
+
 ## [v0.78.0] — 2027-01-01 — The platform sign-in key can be rotated; a shelter's coordinates from its address, never a DV address
 
 The key that signs platform-operator tokens can now be replaced with one authenticated call, routinely or at once after a suspected exposure (#215). A CoC admin can find a shelter's coordinates from its street address; a DV shelter's address is never sent to the outside address service. Migration V106. Deploying restarts the backend, so everyone signs in again once.
