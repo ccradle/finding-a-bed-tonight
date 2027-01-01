@@ -100,7 +100,7 @@ curl -s -o /dev/null -m 15 -w '%{http_code}\n' https://geocoding.geo.census.gov/
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, green, on the release code**, including Step 8.11b (the rotation drill, which applies V106 and rotates twice) and Step 3's file-owner check for both images. Read every line under `WARNINGS` in the verdict.
+- [x] **Rehearsal within 72 h, green, on the release code**: PASS 2027-01-01 15:27Z on the release branch with pom `0.78.0` (`logs/rehearsal-v0.78.0-run1-20270101T1527Z.log`, id 20270101-102732; the checkout stayed on the release branch throughout). Step 8.11b, the rotation drill, passed on schema 106: routine with its window, immediate with none, both audited. Step 3's file-owner check ran for both images (user 65534), the first release rehearsal in which it did (#436). The three lines under `WARNINGS` are the two known ones in #440 (the mail drill cannot tell a new password from a cached one; no `api_addr` line yet); neither concerns what this release changes. Run it again if the release code changes.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.78.0`, CHANGELOG `[v0.78.0]` with its date, this runbook.
