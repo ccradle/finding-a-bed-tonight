@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import { newIsolatedUserPage } from '../helpers/test-users';
 
 /**
@@ -91,7 +91,7 @@ test.describe('Shelter form: curfew and longest stay', () => {
     await expect(days).toHaveAttribute('aria-invalid', 'true');
     expect(await stored()).toEqual({ curfew: '21:00', days: 90 });
 
-    const results = await new AxeBuilder({ page }).include('[data-testid="shelter-stay-rules"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const results = await axeScan(page).include('[data-testid="shelter-stay-rules"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
     expect(results.violations.map((v) => v.id)).toEqual([]);
   });
 });

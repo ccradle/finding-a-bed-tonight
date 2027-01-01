@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * chat-capacity-and-surge (#316), tasks 6.3 and 6.4. The user's shelter list is real; the counts read, the
@@ -24,7 +24,7 @@ const say = (page: Page, text: string) => settled(page, async () => {
 const lastReply = (page: Page) => page.getByTestId('chat-msg-bot').last();
 async function axe(page: Page, label: string) {
   await expect(page.getByTestId('chat-sheet')).toHaveCSS('opacity', '1');
-  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('[data-testid="chat-sheet"]').analyze();
+  const r = await axeScan(page).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('[data-testid="chat-sheet"]').analyze();
   expect(r.violations.map((v) => `${label}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
 }
 

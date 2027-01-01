@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import { createIsolatedUser } from '../helpers/test-users';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
@@ -23,7 +23,7 @@ const TENANT_SLUG = 'dev-coc';
  */
 
 async function runAxe(page: import('@playwright/test').Page, label: string): Promise<void> {
-  const results = await new AxeBuilder({ page })
+  const results = await axeScan(page)
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
   if (results.violations.length > 0) {

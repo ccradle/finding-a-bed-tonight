@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * chat-command-interface (#257) — tasks 6.1, 6.2, 6.4, 6.6, 6.10.
@@ -31,7 +31,7 @@ async function say(page: Page, text: string) {
 async function expectNoAxeViolations(page: Page, label: string) {
   // the sheet fades in: until it is opaque, colours are blended and contrast reads too low
   await expect(page.getByTestId('chat-sheet')).toHaveCSS('opacity', '1');
-  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).include('[data-testid="chat-sheet"]').analyze();
+  const results = await axeScan(page).withTags(AXE_TAGS).include('[data-testid="chat-sheet"]').analyze();
   expect(results.violations, `${label}: ${results.violations.map((v) => `[${v.id}] ${v.description} ×${v.nodes.length}`).join('\n')}`).toEqual([]);
 }
 

@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import type { Page } from '@playwright/test';
 
 /**
@@ -194,7 +194,7 @@ test.describe('Mobile Header — Positive Tests', () => {
     await adminPage.goto('/admin');
     await adminPage.waitForTimeout(2000);
 
-    const results = await new AxeBuilder({ page: adminPage })
+    const results = await axeScan(adminPage)
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();
 
@@ -237,7 +237,7 @@ test.describe('Mobile Header — Positive Tests', () => {
     await adminPage.screenshot({ path: 'mobile-header-positive-11-dark-mode.png' });
 
     // Full-page axe-core contrast check in dark mode — no exceptions
-    const results = await new AxeBuilder({ page: adminPage })
+    const results = await axeScan(adminPage)
       .withTags(['wcag2a', 'wcag2aa'])
       .analyze();
 

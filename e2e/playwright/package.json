@@ -6,7 +6,7 @@
     "test": "npx playwright test",
     "test:headed": "npx playwright test --headed",
     "report": "npx playwright show-report",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p . && node scripts/check-axe-helper.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.11.1",
