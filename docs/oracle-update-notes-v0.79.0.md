@@ -104,7 +104,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-126' https://findabe
 
 ## 4. Pre-Deploy Gates
 
-- [ ] **Rehearsal within 72 h, green, on the release code.**
+- [x] **Rehearsal within 72 h, green, on the release code**: PASS 2027-01-01 19:47Z on the release branch with pom `0.79.0` (`logs/rehearsal-v0.79.0-run1-20270101T1946Z.log`, id 20270101-144700; the checkout stayed on the release branch throughout). One `Permissions-Policy` header on pages and the API; the file-owner check ran for both images; Step 8.11b passed. The three lines under `WARNINGS` are the two known ones in #440. The rehearsal stack has no map file, so it exercises the release with no "Map" button; the map itself is covered by the eight browser tests in CI.
 - [ ] **Backend suite**, **frontend unit suite, lint and build**, and the **browser suites**: CI on the release PR, and on `main` after the merge.
 - [ ] **Legal-language scan** — 0 flagged in tracked files.
 - [ ] **Release PR merged; CI green on main** — pom `0.79.0`, CHANGELOG `[v0.79.0]` with its date, this runbook.
