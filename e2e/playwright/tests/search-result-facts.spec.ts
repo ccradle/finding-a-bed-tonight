@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import { animationsSettled } from '../helpers/settle';
 
 /**
@@ -92,7 +92,7 @@ test.describe('search results: old counts and shelter facts', () => {
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await animationsSettled(page); // colours fade on a theme change: check the settled state
-      const r = await new AxeBuilder({ page }).include('[data-testid="search-results-region"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      const r = await axeScan(page).include('[data-testid="search-results-region"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
     }
     await page.emulateMedia({ colorScheme: 'light' });
@@ -117,7 +117,7 @@ test.describe('search results: old counts and shelter facts', () => {
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await animationsSettled(page); // colours fade on a theme change: check the settled state
-      const r = await new AxeBuilder({ page }).include('[data-testid="hold-dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      const r = await axeScan(page).include('[data-testid="hold-dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length}`)).toEqual([]);
     }
     await page.emulateMedia({ colorScheme: 'light' });

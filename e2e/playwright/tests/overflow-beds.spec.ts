@@ -203,13 +203,16 @@ test.describe('Overflow Beds — Regression', () => {
     await setOverflowOnShelter(OAK_CITY_ID, 0);
 
     await outreachPage.goto('/outreach');
-    await outreachPage.waitForTimeout(3000);
+    await expect(outreachPage.locator('[data-testid^="shelter-card-"]').first()).toBeVisible({ timeout: 15000 });
 
-    const oakCard = outreachPage.locator('[data-testid="shelter-card-oak-city-community-shelter"]');
-    if (await oakCard.count() > 0) {
-      await expect(oakCard).not.toContainText('temporary beds');
-      await expect(oakCard).not.toContainText('overflow');
-    }
+    // Counted, not read from one card: a live refresh can take the card out of the list for a
+    // moment, and reading a card that is gone failed the test (#370). No card at all also passes,
+    // as it did before.
+    const oakCardWithOverflow = outreachPage.locator('[data-testid="shelter-card-oak-city-community-shelter"]')
+      .filter({ hasText: /temporary beds|overflow/i });
+    await expect(oakCardWithOverflow).toHaveCount(0);
+    await outreachPage.waitForTimeout(3000);
+    await expect(oakCardWithOverflow).toHaveCount(0);
   });
 
   test('no surge: coordinator dashboard has no overflow stepper', async ({ coordinatorPage }) => {

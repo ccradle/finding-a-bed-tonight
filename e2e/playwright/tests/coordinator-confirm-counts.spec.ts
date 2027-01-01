@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 import { animationsSettled } from '../helpers/settle';
 
 /**
@@ -71,7 +71,7 @@ test.describe('coordinator: counts are still right', () => {
       await page.emulateMedia({ colorScheme: scheme });
       await animationsSettled(page); // colours fade on a theme change: check the settled state
       // the open shelter card only: one pass over the whole page takes about 20 s with every shelter listed
-      const r = await new AxeBuilder({ page }).include(`div:has(> [data-testid="shelter-card-${id}"])`).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      const r = await axeScan(page).include(`div:has(> [data-testid="shelter-card-${id}"])`).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(r.passes.length).toBeGreaterThan(0);
       expect(r.violations.map((v) => `${scheme}: ${v.id} ×${v.nodes.length} ${JSON.stringify(v.nodes.slice(0, 4).map((n) => ({ at: n.target.join(' '), is: n.any[0]?.data })))}`)).toEqual([]);
     }

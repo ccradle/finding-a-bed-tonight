@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/auth.fixture';
-import AxeBuilder from '@axe-core/playwright';
+import { axeScan } from '../helpers/axe';
 
 /**
  * The danger line in chat: shown from the moment chat opens and through every reply, so it does not
@@ -25,7 +25,7 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['sma
     await expect(page.getByTestId('chat-send')).toBeInViewport({ ratio: 1 });
     expect((await page.getByTestId('chat-log').boundingBox())!.height).toBeGreaterThan(100);
 
-    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('[data-testid="chat-sheet"]').analyze();
+    const axe = await axeScan(page).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).include('[data-testid="chat-sheet"]').analyze();
     expect(axe.violations.map((v) => v.id)).toEqual([]);
   });
 }
