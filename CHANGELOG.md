@@ -7,6 +7,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [v0.79.0] — 2027-01-01 — The search results on a map the site serves itself; a DV shelter is never drawn
+
 ### Added
 - **The search results can be shown on a map the site serves itself (location-and-map L7).** A "Map" button above the results loads the map as its own chunk (about 81 KB gzipped), drawn from one PMTiles file on the site's own address: no request goes to another host and the content-security policy is unchanged. Each marker carries the shelter's open-bed count as text, has the shelter's name as its label, and opens the same card as the list by click, Enter or Space. A DV shelter is never drawn and nothing marks its absence. Offline the button is disabled and says why; a deployment with no map data has no button. `docs/map-tiles.md` says how to supply the file. New dependency: `protomaps-leaflet` 5.1.0 (BSD-3-Clause). Map data © OpenStreetMap contributors. The Spanish text is unreviewed (#396).
 
